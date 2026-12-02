@@ -4,15 +4,18 @@ import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
 import {
   deleteConversationMessage,
+  removeConversationMessageImage,
   toggleConversationMessageReaction,
 } from '@/store/actions/conversationActions';
 import {
   deletePrivateNoteThreadMessageAction,
+  removePrivateNoteThreadMessageImage,
   togglePrivateNoteThreadMessageReaction,
 } from '@/store/actions/privateNoteThreadActions';
 import type { MessageActionId, MessageActionOption } from '@/components/conversation/MessageActionSheet';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
-import type { Message } from '@/models/types';
+import { LAST_CONTENT } from '@/lib/message/messageImageUpload';
+import type { Message, MessageImage } from '@/models/types';
 
 export type MessageActionContext =
   | { kind: 'conversation'; postId: string; canReply?: boolean }
@@ -107,15 +110,16 @@ export function useMessageActions({
     setEmojiPickerMessage(null);
   }, [actionMessage, emojiPickerMessage, toggleReaction]);
 
-  const handleDelete = useCallback(async (message: Message) => {
+  const handleDelete = useCallback(async (message: Message, copy?: { title: string; message: string }) => {
     if (!currentUserId || message.authorId !== currentUserId || !isPersistedMessage(message)) {
       return;
     }
 
     const hasImages = (message.images?.length ?? 0) > 0;
     const ok = await confirm({
-      title: 'Delete this message?',
-      message: hasImages ? 'Its photos will be deleted too. This cannot be undone.' : 'This cannot be undone.',
+      title: copy?.title ?? 'Delete this message?',
+      message: copy?.message
+        ?? (hasImages ? 'Its photos will be deleted too. This cannot be undone.' : 'This cannot be undone.'),
       destructive: true,
     });
     if (!ok) {
@@ -143,6 +147,55 @@ export function useMessageActions({
       });
     }
   }, [addToast, confirm, context, currentUserId, dispatch]);
+
+  const dispatchRemoveImage = useCallback((message: Message, storagePath: string) => {
+    if (context.kind === 'conversation') {
+      return dispatch(removeConversationMessageImage({
+        postId: context.postId,
+        messageId: message.id,
+        storagePath,
+      })).unwrap();
+    }
+    return dispatch(removePrivateNoteThreadMessageImage({
+      postId: context.postId,
+      noteId: context.noteId,
+      messageId: message.id,
+      storagePath,
+    })).unwrap();
+  }, [context, dispatch]);
+
+  /** Unsend one photo/GIF of your own message; offers to delete the message when it's the only content. */
+  const removeImage = useCallback(async (message: Message, image: MessageImage) => {
+    if (!currentUserId || message.authorId !== currentUserId || !isPersistedMessage(message)) {
+      return;
+    }
+
+    const ok = await confirm({
+      title: 'Unsend this photo?',
+      message: "It's removed for everyone.",
+      confirmText: 'Unsend',
+      destructive: true,
+    });
+    if (!ok) {
+      return;
+    }
+
+    try {
+      await dispatchRemoveImage(message, image.storagePath);
+    } catch (err) {
+      if (err === LAST_CONTENT) {
+        await handleDelete(message, {
+          title: 'Delete this message?',
+          message: "This is the message's only photo. Delete the message?",
+        });
+        return;
+      }
+      addToast({
+        type: 'error',
+        title: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to unsend photo',
+      });
+    }
+  }, [addToast, confirm, currentUserId, dispatchRemoveImage, handleDelete]);
 
   const actionOptions = useMemo((): MessageActionOption[] => {
     if (!actionMessage || !currentUserId) {
@@ -209,5 +262,6 @@ export function useMessageActions({
     handleSelectAction,
     handleSelectReaction,
     handleDelete,
+    removeImage,
   };
 }

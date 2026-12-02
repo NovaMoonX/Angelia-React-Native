@@ -12,6 +12,7 @@ import {
   updateMessageText as firestoreUpdateMessageText,
   toggleMessageReaction as firestoreToggleMessageReaction,
   deleteMessage as firestoreDeleteMessage,
+  removeMessageImage as firestoreRemoveMessageImage,
   createAppNotification,
 } from '@/services/firebase/firestore';
 import {
@@ -26,6 +27,7 @@ import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 import { generateId } from '@/utils/generateId';
 import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 import {
+  LAST_CONTENT,
   toOptimisticMessageImages,
   uploadPendingMessageImages,
   validateMessageContent,
@@ -377,6 +379,63 @@ export const deleteConversationMessage = createAsyncThunk(
     } catch (err) {
       dispatch(setMessages({ postId, messages: existingMessages }));
       return rejectWithValue(err instanceof Error ? err.message : 'Failed to delete message');
+    }
+  },
+);
+
+/**
+ * Unsend one photo/GIF from your own message without deleting the message. Rejects with
+ * `LAST_CONTENT` (nothing changed) when the message has no text and this is its only image;
+ * the caller should offer to delete the message instead.
+ */
+export const removeConversationMessageImage = createAsyncThunk(
+  'conversation/removeMessageImage',
+  async (
+    { postId, messageId, storagePath }: { postId: string; messageId: string; storagePath: string },
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) {
+      return rejectWithValue('User not authenticated');
+    }
+
+    const existingMessages = state.conversation.messagesByPost[postId] ?? [];
+    const targetMessage = existingMessages.find((message) => message.id === messageId);
+    if (!targetMessage) {
+      return rejectWithValue('Message not found');
+    }
+    if (targetMessage.authorId !== user.id) {
+      return rejectWithValue('You can only unsend your own photos');
+    }
+    if (targetMessage.isSystem) {
+      return rejectWithValue('System messages cannot be changed');
+    }
+
+    const previousImages = targetMessage.images ?? [];
+    const removedImage = previousImages.find((image) => image.storagePath === storagePath);
+    if (!removedImage || storagePath === '') {
+      return rejectWithValue('Photo not found');
+    }
+    if (previousImages.length === 1 && targetMessage.text.trim() === '') {
+      return rejectWithValue(LAST_CONTENT);
+    }
+
+    const nextImages = previousImages.filter((image) => image.storagePath !== storagePath);
+    dispatch(updateMessageImagesOptimistic({ postId, messageId, images: nextImages }));
+
+    if (isDemoActive(getState)) {
+      return { postId, messageId, storagePath };
+    }
+
+    try {
+      await firestoreRemoveMessageImage(postId, messageId, storagePath);
+      // Best effort: the file also goes with the post when it is deleted or expires.
+      void deleteMessageImages([removedImage]);
+      return { postId, messageId, storagePath };
+    } catch (err) {
+      dispatch(updateMessageImagesOptimistic({ postId, messageId, images: previousImages }));
+      return rejectWithValue(err instanceof Error ? err.message : 'Failed to unsend photo');
     }
   },
 );
