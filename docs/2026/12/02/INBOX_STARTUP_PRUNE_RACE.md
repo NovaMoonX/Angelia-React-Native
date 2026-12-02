@@ -34,4 +34,4 @@ No Cloud Functions, rules, or index changes — nothing to deploy.
 
 ## Manual test
 
-See `apps/mobile/TESTING.md` → Feature 7.
+See `apps/mobile/TESTING.md` → Feature 8.

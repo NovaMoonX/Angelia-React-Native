@@ -59,4 +59,4 @@ No Cloud Functions, rules, or index changes — nothing to deploy.
 
 ## Manual test
 
-See `apps/mobile/TESTING.md` → Feature 6 and `apps/mobile/NOTIFICATION_TESTING.md` Scenario F/F2.
+See `apps/mobile/TESTING.md` → Feature 7 and `apps/mobile/NOTIFICATION_TESTING.md` Scenario F/F2.
