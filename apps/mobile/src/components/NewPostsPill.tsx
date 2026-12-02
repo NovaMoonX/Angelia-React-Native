@@ -25,6 +25,9 @@ export interface NewPostsPillRef {
    * anything about the pill's internal state.
    */
   notifyScrollY: (y: number) => void;
+  /** Marks new posts seen when the newest post is already fully visible at the top (e.g. the feed
+   *  just opened at the top), so the pill doesn't point at posts the person is looking at. */
+  markSeenIfTopVisible: () => void;
 }
 
 interface NewPostsPillProps {
@@ -99,6 +102,12 @@ export const NewPostsPill = forwardRef<NewPostsPillRef, NewPostsPillProps>(
           isCurrentFirstPostFullyVisible &&
           hasNewPostsRef.current
         ) {
+          hasBeenAwayFromTopRef.current = false;
+          markPostsSeenRef.current();
+        }
+      },
+      markSeenIfTopVisible() {
+        if (isCurrentFirstPostFullyVisible && hasNewPostsRef.current) {
           hasBeenAwayFromTopRef.current = false;
           markPostsSeenRef.current();
         }
