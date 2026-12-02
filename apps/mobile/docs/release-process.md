@@ -58,7 +58,7 @@ Do these steps **before** triggering any build. This is mandatory — see the co
 
 ### 1a. Update Beta Update Notes
 
-Edit [`BETA_UPDATE_NOTES.txt`](../BETA_UPDATE_NOTES.txt) with a concise, friendly summary of everything that changed in this release. Write like you're texting a friend — warmly and clearly.
+Add bullets to [`BETA_UPDATE_NOTES.txt`](../BETA_UPDATE_NOTES.txt) for what your PR changed for people, as you go. Write like you're texting a friend — warmly and clearly. The version bump (1c) boils them down for the app; see [Telling people what changed](#telling-people-what-changed).
 
 ### 1a-ii. Archive feature docs in `/docs`
 
@@ -74,14 +74,9 @@ Create or update `versions/<version>.txt` using the same semantic version as `ap
 
 This folder is the source of truth for version release notes.
 
-### 1c. Update the Beta Update Modal
+### 1c. Add this version's "What's new" entry
 
-Open [`src/models/constants.ts`](../src/models/constants.ts)
-Open [`src/components/BetaUpdateModal.tsx`](../src/components/BetaUpdateModal.tsx) and:
-
-1. **Bump `BETA_UPDATE_VERSION`** to a new string (e.g. `"1.1.0"` or a date like `"2026-06-01"`). This is the key that determines whether a user sees the modal — bumping it causes the modal to show again for everyone.
-2. **Update `BETA_UPDATE_TITLE`** with a friendly headline (optional but encouraged).
-3. **Replace `BETA_UPDATE_CHANGES`** with the current list of changes (max 5 entries). Draw from `BETA_UPDATE_NOTES.txt`. Roll minor fixes into a single `"Bug fixes & reliability"` entry.
+Add a release for the new version at the top of `WHATS_NEW` in [`src/constants/whatsNew.ts`](../src/constants/whatsNew.ts) (`version`, `date`, `showModal`, up to 5 `entries`), boiled down from `BETA_UPDATE_NOTES.txt`. Details and rules: [Telling people what changed](#telling-people-what-changed). The release workflow stops a new version that has no entry.
 
 ### 1d. Bump the App Version
 
@@ -116,6 +111,31 @@ Use a new unique value (for example: `"2026-05-post-activity-controls-v2"`).
 > **Why this matters:** The Notifications-screen release notice and the feed-bell release dot are versioned. Bumping the version is what makes the one-time notice/dot appear again for users for that specific release.
 >
 > If a release does **not** add new notification controls, leave this version unchanged so users don't get unnecessary repeat notices.
+
+---
+
+## Telling people what changed
+
+Releases go out automatically on every merge, so what people are told is tied to the **app version**, not to a constant someone remembers to bump. Three places, each with one job:
+
+| Where | Who writes it | What it holds |
+| --- | --- | --- |
+| [`BETA_UPDATE_NOTES.txt`](../BETA_UPDATE_NOTES.txt) | Every PR | Bullets for what changed for people, warm and short. A scratchpad: the raw material |
+| `WHATS_NEW` in [`src/constants/whatsNew.ts`](../src/constants/whatsNew.ts) | The PR that bumps the version | One release per version: `{ version, date, showModal, entries }`, at most **5 entries**, boiled down from the notes. **Bug fixes never get their own entry**: at most one "Fixes and polish" line |
+| A contextual tip in the app | The PR that changes *how* something is done | A small hint at the point of use (see below) |
+
+**How the modal behaves**
+
+- It shows **once per app version**, per **account** (`usersSecret.lastSeenWhatsNewVersion`, so a new phone doesn't repeat it). Dismissing saves the installed version.
+- Someone who skipped versions sees the unseen ones **combined**, newest first: at most the newest **3** releases that are dated within **90 days**, deduped by title and cut to **5** entries (`getUnseenWhatsNew` in `src/lib/whatsNew/whatsNew.utils.ts`).
+- **New accounts skip it**: they are created already at the current version, so their first launch never opens a "what's new".
+- Account has a **What's new** row that lists every release in `WHATS_NEW`, including ones with `showModal: false`.
+- The release workflow runs `npm run release:check-whats-new` for a new version (before deploying or building, and in the dry run) and stops if `WHATS_NEW` has no release for it; `release:check` runs it too. Set `showModal: false` rather than skipping the entry when a version shouldn't open the modal.
+- **After public launch** the modal fires only for `x.Y.0` releases; patch releases (`x.Y.Z`) set `showModal: false` and still get a history entry.
+
+**Changes to *how* something is done get a contextual tip at the point of use**, instead of (or as well as) a modal entry. A modal is read once and forgotten, but a tip is there when the person is about to do the thing. The model is the bar in the conversation screen, "Hold a message or tap ⋯ to reply, react, edit, or delete": it appears where messages are, is dismissed once, and goes away for good after a few weeks. Give a new tip the same shape: shown in context, one dismissal remembered, an end date.
+
+**Possible follow-up (unverified):** filling TestFlight's "What to Test" from the version's `WHATS_NEW` entries, so testers see the same text. Not set up, and not checked against what the EAS submit step can send.
 
 ---
 
@@ -157,9 +177,9 @@ The workflow is the normal path. To release manually (e.g. it's failing on setup
 
 ```
 In the PR (you):
-[ ] BETA_UPDATE_NOTES.txt updated
+[ ] BETA_UPDATE_NOTES.txt updated (each PR adds its bullets)
 [ ] versions/<version>.txt created or updated
-[ ] BetaUpdateModal.tsx version bumped + changes updated
+[ ] WHATS_NEW has a release for the new version (the release workflow fails without one)
 [ ] app.config.js version incremented
 [ ] APP_VERSION in src/models/constants.ts synced to app.config.js version (the release workflow fails if they differ)
 [ ] (If shipping new notification controls) NOTIFICATION_SETTINGS_NOTICE_VERSION bumped

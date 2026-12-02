@@ -267,40 +267,24 @@ Update these when release workflow or modal behavior changes.
 
 Update the relevant section in the doc — the Firestore field table, behavior notes, and "To show / stop showing" instructions.
 
-### BetaUpdateModal (`src/components/BetaUpdateModal.tsx`)
+### What's new modal (`src/constants/whatsNew.ts`)
 
-`BetaUpdateModal` displays a one-time "what's new" modal to beta testers when a new update is pushed. **Update it whenever:**
+The "What's new" modal is driven by **app versions**, not by a constant to bump. `WHATS_NEW` in `apps/mobile/src/constants/whatsNew.ts` has one release per version, newest first: `{ version, date, showModal, entries }`. Each entry is `{ emoji, title, description? }`. The modal shows once per version, per account (`usersSecret.lastSeenWhatsNewVersion`); someone who skipped versions sees the unseen ones combined (newest 3 releases, dated within 90 days, 5 entries); new accounts skip it. Account has a "What's new" history listing every release.
 
-- A **user-visible bug fix, improvement, or new feature** ships that beta testers should be aware of.
-- Changes that are mostly internal (cleanup, refactors, behind-the-scenes reliability work) should usually be grouped into one general bug-fix line, not listed as separate highlights.
+**Add a release in the PR that bumps the version** (`app.config.js` and `APP_VERSION`), boiled down from `BETA_UPDATE_NOTES.txt`. The release workflow fails a new version with no release (`npm run release:check-whats-new`).
 
-**How to update:**
+- **At most 5 entries per release.** Focus on what people will feel in day-to-day use. **Bug fixes never get their own entry**: at most one `{ emoji: '🐛', title: 'Fixes and polish', description: '...' }` line.
+- Keep the tone warm and encouraging, like texting a friend about something cool. `title` is a short, friendly headline (max ~6 words); `description` is one optional sentence.
+- Set `showModal: false` for a version that shouldn't open the modal (after public launch, only `x.Y.0` releases show it; patches are `false`). It still appears in the Account history.
+- A change to *how* something is done also (or instead) gets a contextual tip at the point of use, like the "Hold a message or tap ⋯ to reply, react, edit, or delete" bar in the conversation screen: dismissed once, gone after a few weeks.
 
-1. **Bump `BETA_UPDATE_VERSION`** to a new string (e.g. `"1.1.0"` or a date like `"2026-06-01"`). This is the only thing required to make the modal show again for all users — the AsyncStorage key is derived from this version string.
-2. **Update `BETA_UPDATE_TITLE`** if a new headline fits better (optional).
-3. **Replace `BETA_UPDATE_CHANGES`** with the current list of changes. Each entry has:
-   - `emoji` — a single emoji that represents the change type
-   - `title` — a short, friendly headline (max ~6 words)
-   - `description` — (optional) one sentence elaborating on the change
-
-**Keep the list to 5 entries maximum.** Focus on the most impactful user-facing changes. Minor improvements and multiple bug fixes should be collapsed into a single `{ emoji: '🐛', title: 'Bug fixes & reliability', description: '...' }` entry rather than listed individually. If you have more than 5 things, cut the least impactful ones — users don't need to be told about every tweak.
-
-Only call out a bug or improvement as its own entry when users can clearly feel it in day-to-day use. If the work is mostly background behavior tuning, keep it under a single bug-fixes summary unless it was a serious incident users would care about directly.
-
-Keep the tone warm and encouraging — avoid dry or technical language. Write like you're texting a friend about something cool.
-
-```ts
-// Example entry
-{ emoji: '🐛', title: 'Bug fixes & stability', description: 'A few rough edges smoothed out.' }
-```
-
-**Never** show the modal in demo mode (`isDemo` guard is already in place).
+Full process: `apps/mobile/docs/release-process.md` → "Telling people what changed". **Never** show the modal in demo mode (`isDemo` guard is already in place).
 
 ### Beta update notes (`apps/mobile/BETA_UPDATE_NOTES.txt`)
 
 Keep `apps/mobile/BETA_UPDATE_NOTES.txt` current while working on feature branches that change user-facing behavior.
 
-Use it as the compact source of truth for the next beta update modal:
+Use it as the compact source of truth for the next version's "What's new" entry. Every PR adds its bullets here; the PR that bumps the version boils them down into that version's `WHATS_NEW` release in `apps/mobile/src/constants/whatsNew.ts` (see "What's new modal" above):
 - Keep it brief, but include the meaningful user-visible changes from the branch or PR.
 - Update it whenever a branch lands bug fixes, workflow changes, or new features that beta testers should know about.
 - Write the entries in the same warm, friendly tone used in the app modal copy.
