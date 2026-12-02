@@ -77,30 +77,35 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
 
       - name: Deploy Firebase backend changes
-        env:
-          BEFORE: ${{ github.event.before }}
+        # Deploys whatever changed since the last successful backend deploy, marked by the moving
+        # `mobile-backend-deployed` tag (so changes merged before this workflow existed, or by an
+        # earlier run that failed later, still go out). With no tag yet, it deploys everything once.
         run: |
-          base="$BEFORE"
-          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null || [ "$base" = "0000000000000000000000000000000000000000" ]; then
-            base=$(git rev-parse HEAD~1)
-          fi
-          changed=$(git diff --name-only "$base" HEAD -- firestore.rules firestore.indexes.json storage.rules functions)
+          marker=refs/tags/mobile-backend-deployed
           targets=()
-          echo "$changed" | grep -q '^apps/mobile/firestore.rules$' && targets+=(firestore:rules)
-          echo "$changed" | grep -q '^apps/mobile/firestore.indexes.json$' && targets+=(firestore:indexes)
-          echo "$changed" | grep -q '^apps/mobile/storage.rules$' && targets+=(storage)
-          echo "$changed" | grep -q '^apps/mobile/functions/' && targets+=(functions)
-          if [ ${#targets[@]} -eq 0 ]; then
-            echo "No rules, indexes or functions changed since $base."
-            exit 0
+          if git rev-parse -q --verify "$marker" >/dev/null; then
+            changed=$(git diff --name-only "$marker" HEAD -- firestore.rules firestore.indexes.json storage.rules functions)
+            echo "$changed" | grep -q '^apps/mobile/firestore.rules$' && targets+=(firestore:rules)
+            echo "$changed" | grep -q '^apps/mobile/firestore.indexes.json$' && targets+=(firestore:indexes)
+            echo "$changed" | grep -q '^apps/mobile/storage.rules$' && targets+=(storage)
+            echo "$changed" | grep -q '^apps/mobile/functions/' && targets+=(functions)
+          else
+            echo "No mobile-backend-deployed tag yet: deploying rules, indexes, Storage rules and Functions."
+            targets=(firestore:rules firestore:indexes storage functions)
           fi
-          only=$(IFS=,; echo "${targets[*]}")
-          if [[ "$only" == *functions* ]]; then
-            npm --prefix functions ci
-            npm --prefix functions run build
+          if [ ${#targets[@]} -gt 0 ]; then
+            only=$(IFS=,; echo "${targets[*]}")
+            if [[ "$only" == *functions* ]]; then
+              npm --prefix functions ci
+              npm --prefix functions run build
+            fi
+            echo "Deploying: $only"
+            npx --yes firebase-tools@15 deploy --only "$only" --project angelia-020726 --non-interactive --force
+          else
+            echo "No rules, indexes or Functions changed since the last backend deploy."
           fi
-          echo "Deploying: $only"
-          npx --yes firebase-tools@15 deploy --only "$only" --project angelia-020726 --non-interactive --force
+          git tag -f mobile-backend-deployed "$GITHUB_SHA"
+          git push -f origin "$marker"
 
       - uses: expo/expo-github-action@v8
         with:
