@@ -319,32 +319,43 @@ export default function FeedScreen() {
 		}).length;
 	}, [allowedChannelIds, currentUser, isPostExpiringInFeed, matchesPriorityFilter, posts]);
 
-	const filteredPosts = useMemo(() => {
-		const sorted = [...scopedFeedPosts].sort((a, b) => {
+	const sortedFeedPosts = useMemo(() => {
+		return [...scopedFeedPosts].sort((a, b) => {
 			return sortOrder === 'newest' ? b.timestamp - a.timestamp : a.timestamp - b.timestamp;
 		});
-		return sorted.slice(0, displayCount);
-	}, [displayCount, scopedFeedPosts, sortOrder]);
+	}, [scopedFeedPosts, sortOrder]);
+	const filteredPosts = useMemo(() => {
+		return sortedFeedPosts.slice(0, displayCount);
+	}, [displayCount, sortedFeedPosts]);
 
-	// The two new-posts pills (above / below what is on screen). A post is seen the moment it is
+	// The two new-posts pills (above / below what is on screen). They count the whole sorted feed,
+	// not just the loaded page, so "N new ↓" is the real total. A post is seen the moment it is
 	// viewable, so while the feed is pinned to the top the posts that load in on screen count as
 	// seen as they appear.
-	const newPostPills = useNewPostsPills(filteredPosts);
-	const { onViewableChange } = newPostPills;
-	// "Seen" is any post showing at least 10% of the list's height (or fully on screen). The
-	// default 98%-of-the-post rule would never fire for a post taller than the screen.
+	const isFeedFiltered =
+		channelFilter.mode !== 'all' || priorityFilter.length > 0 || expiringSoonMenuFilter || expiringUnreactedQuickFilter;
+	const newPostPills = useNewPostsPills(sortedFeedPosts, { canAdvanceLastSeen: !isFeedFiltered });
+	const { onViewableChange, markSeen } = newPostPills;
 	const viewabilityConfigCallbackPairs = useMemo(
 		() => [
 			{
-				// Half of a post on screen counts as seen. viewAreaCoveragePercentThreshold over-reported
-				// (posts below the fold came back viewable at launch and were marked seen).
+				// Half of a post on screen counts as seen. viewAreaCoveragePercentThreshold at a low value
+				// over-reported (posts below the fold came back viewable at launch and were marked seen).
 				viewabilityConfig: { itemVisiblePercentThreshold: 50, minimumViewTime: 250 },
 				onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken[] }) => {
 					onViewableChange(viewableItems);
 				},
 			},
+			{
+				// A post taller than two screens never shows half of itself; it counts as seen once it
+				// fills most of the screen.
+				viewabilityConfig: { viewAreaCoveragePercentThreshold: 90, minimumViewTime: 250 },
+				onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+					markSeen(viewableItems);
+				},
+			},
 		],
-		[onViewableChange],
+		[markSeen, onViewableChange],
 	);
 
 	// FlashList only reports viewability when the set of visible indices changes. A post landing at
@@ -586,7 +597,7 @@ export default function FeedScreen() {
 	const handleNewPostsAbovePress = useCallback(() => {
 		const target = newPostPills.above[newPostPills.above.length - 1];
 		if (!target) return;
-		const index = filteredPosts.findIndex((post) => post.id === target.id);
+		const index = sortedFeedPosts.findIndex((post) => post.id === target.id);
 		if (index < 0) return;
 		if (index === 0) {
 			flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -603,20 +614,29 @@ export default function FeedScreen() {
 			viewPosition: 0,
 			viewOffset: -(headerHeight + NEW_POST_SCROLL_GAP),
 		});
-	}, [animateHeader, filteredPosts, headerHeight, newPostPills.above]);
+	}, [animateHeader, headerHeight, newPostPills.above, sortedFeedPosts]);
 
 	const handleNewPostsBelowPress = useCallback(() => {
 		const target = newPostPills.below[0];
 		if (!target) return;
-		const index = filteredPosts.findIndex((post) => post.id === target.id);
+		const index = sortedFeedPosts.findIndex((post) => post.id === target.id);
 		if (index < 0) return;
-		flatListRef.current?.scrollToIndex({
-			index,
-			animated: true,
-			viewPosition: 0,
-			viewOffset: -((headerVisible.current ? headerHeight : 0) + NEW_POST_SCROLL_GAP),
-		});
-	}, [filteredPosts, headerHeight, newPostPills.below]);
+		const scroll = () => {
+			flatListRef.current?.scrollToIndex({
+				index,
+				animated: true,
+				viewPosition: 0,
+				viewOffset: -((headerVisible.current ? headerHeight : 0) + NEW_POST_SCROLL_GAP),
+			});
+		};
+		if (index >= displayCount) {
+			// Not loaded yet: load through it (plus a little after), then scroll once it's laid out.
+			setDisplayCount(index + 3);
+			requestAnimationFrame(() => requestAnimationFrame(scroll));
+			return;
+		}
+		scroll();
+	}, [displayCount, headerHeight, newPostPills.below, sortedFeedPosts]);
 
 	const onScroll = useCallback(
 		(event: NativeSyntheticEvent<NativeScrollEvent>) => {
