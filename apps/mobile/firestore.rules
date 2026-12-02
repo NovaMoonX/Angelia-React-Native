@@ -303,8 +303,13 @@ service cloud.firestore {
           );
 
         // Any authenticated user who has reacted to the post may create a message
+        // `text` is a string (empty when the message is images only); `images`, when present, is a
+        // list of at most 4 photos/GIFs.
         allow create: if isSignedIn()
-          && request.auth.uid == request.resource.data.authorId;
+          && request.auth.uid == request.resource.data.authorId
+          && request.resource.data.text is string
+          && (!('images' in request.resource.data)
+            || (request.resource.data.images is list && request.resource.data.images.size() <= 4));
 
         function canReadConversationMessage() {
           return isChannelMember(get(/databases/$(database)/documents/posts/$(postId)).data.channelId)
@@ -324,6 +329,7 @@ service cloud.firestore {
           && optionalFieldUnchanged('isSystem')
           && optionalFieldUnchanged('rootId')
           && optionalFieldUnchanged('grandparentId')
+          && optionalFieldUnchanged('images')
           && request.resource.data.reactions == resource.data.reactions;
 
         // Conversation participants may toggle reactions on a message.
@@ -336,7 +342,8 @@ service cloud.firestore {
           && request.resource.data.parentId == resource.data.parentId
           && optionalFieldUnchanged('isSystem')
           && optionalFieldUnchanged('rootId')
-          && optionalFieldUnchanged('grandparentId');
+          && optionalFieldUnchanged('grandparentId')
+          && optionalFieldUnchanged('images');
 
         allow delete: if isSignedIn()
           && request.auth.uid == resource.data.authorId
@@ -400,7 +407,10 @@ service cloud.firestore {
           allow create: if isSignedIn()
             && isPrivateNoteParticipant()
             && request.auth.uid == request.resource.data.authorId
-            && request.resource.data.parentId == null;
+            && request.resource.data.parentId == null
+            && request.resource.data.text is string
+            && (!('images' in request.resource.data)
+              || (request.resource.data.images is list && request.resource.data.images.size() <= 4));
 
           allow update: if isSignedIn()
             && request.auth.uid == resource.data.authorId
@@ -412,6 +422,7 @@ service cloud.firestore {
             && request.resource.data.timestamp == resource.data.timestamp
             && request.resource.data.parentId == resource.data.parentId
             && optionalFieldUnchanged('isSystem')
+            && optionalFieldUnchanged('images')
             && request.resource.data.reactions == resource.data.reactions;
 
           allow update: if isSignedIn()
@@ -421,7 +432,8 @@ service cloud.firestore {
             && request.resource.data.text == resource.data.text
             && request.resource.data.timestamp == resource.data.timestamp
             && request.resource.data.parentId == resource.data.parentId
-            && optionalFieldUnchanged('isSystem');
+            && optionalFieldUnchanged('isSystem')
+            && optionalFieldUnchanged('images');
 
           allow delete: if isSignedIn()
             && request.auth.uid == resource.data.authorId

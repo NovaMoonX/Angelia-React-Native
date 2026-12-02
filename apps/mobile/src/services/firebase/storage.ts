@@ -8,6 +8,7 @@ import {
   type UploadProgressData,
 } from 'expo-file-system/legacy';
 import { retryWithBackoff } from '@/utils/retryWithBackoff';
+import type { MessageImage } from '@/models/types';
 
 const UPLOAD_RULE_RETRY_DELAYS_MS = [250, 600, 1200];
 const UPLOAD_PROGRESS_MIN_DELTA = 0.02;
@@ -207,4 +208,49 @@ export async function deletePostMediaByUrl(downloadUrl: string): Promise<void> {
     }
     throw error;
   }
+}
+
+/**
+ * Uploads a photo or GIF attached to a message and returns its download URL.
+ * Uses the native SDK `putFile` only (no direct REST host), so it also works against the Storage
+ * emulator. `path` is `posts/{postId}/messages/{uploaderId}/{fileName}` for a conversation or
+ * `posts/{postId}/privateNotes/{noteId}/{uploaderId}/{fileName}` for a private-note thread.
+ */
+export async function uploadMessageImage(path: string, fileUri: string, mimeType: string): Promise<string> {
+  if (!getAuth().currentUser) {
+    throw new Error('You need to be signed in before uploading a photo.');
+  }
+
+  const storageRef = ref(getStorage(), path);
+  // Strip file:// prefix — putFile expects a bare file system path
+  const localPath = fileUri.replace(/^file:\/\//, '');
+
+  await retryWithBackoff(
+    async () => {
+      await putFile(storageRef, localPath, { contentType: mimeType });
+    },
+    UPLOAD_RULE_RETRY_DELAYS_MS,
+    { shouldRetry: isStorageUnauthorizedError },
+  );
+
+  return getDownloadURL(storageRef);
+}
+
+/**
+ * Deletes message images from Storage. Best effort: a file that is already gone, or any other
+ * failure, never throws (the post's deletion Cloud Function removes the whole folder anyway).
+ */
+export async function deleteMessageImages(images: MessageImage[]): Promise<void> {
+  await Promise.all(
+    images.map(async (image) => {
+      if (!image.storagePath) {
+        return;
+      }
+      try {
+        await deleteObject(ref(getStorage(), image.storagePath));
+      } catch {
+        // Not found or any other failure: ignore (best effort).
+      }
+    }),
+  );
 }

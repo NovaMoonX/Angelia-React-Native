@@ -1,5 +1,5 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
-import type { Message, PrivateNote } from '@/models/types';
+import type { Message, MessageImage, PrivateNote } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -100,6 +100,18 @@ const privateNotesSlice = createSlice({
         return m.id !== action.payload.messageId;
       });
     },
+    /** Swaps an optimistic reply's local image URIs for the uploaded images. */
+    updatePrivateNoteThreadMessageImagesOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; noteId: string; messageId: string; images: MessageImage[] }>,
+    ) {
+      const key = getPrivateNoteThreadKey(action.payload.postId, action.payload.noteId);
+      const target = state.threadMessagesByKey[key]?.find((message) => message.id === action.payload.messageId);
+      if (!target) {
+        return;
+      }
+      target.images = action.payload.images;
+    },
     updatePrivateNoteThreadMessageTextOptimistic(
       state,
       action: PayloadAction<{ postId: string; noteId: string; messageId: string; text: string }>,
@@ -153,6 +165,7 @@ export const {
   addPrivateNoteThreadMessageOptimistic,
   removePrivateNoteThreadMessageOptimistic,
   updatePrivateNoteThreadMessageTextOptimistic,
+  updatePrivateNoteThreadMessageImagesOptimistic,
   updatePrivateNoteThreadMessageReactionsOptimistic,
 } = privateNotesSlice.actions;
 

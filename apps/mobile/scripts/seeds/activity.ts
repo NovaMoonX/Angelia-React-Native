@@ -1,4 +1,5 @@
 import { dailyChannelId } from './core';
+import { FIXTURE_IMAGES, uploadFixtureImage } from './storage';
 import { FIXTURE_USERS, HOUR, MINUTE, type SeedContext, type SeedResult } from './types';
 
 const { alex, jamie, sam } = FIXTURE_USERS;
@@ -76,6 +77,16 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
     });
   });
 
+  // ── Message images (uploaded to the Storage emulator under the post's folder) ──
+  const alexPostFolder = `posts/${FIXTURE_IDS.alexPost}`;
+  const jamieSnowPhoto = await uploadFixtureImage(context, `${alexPostFolder}/messages/${jamie.uid}/fixture-snow-walk.jpg`, FIXTURE_IMAGES.snowWalk);
+  const alexCocoaGif = await uploadFixtureImage(context, `${alexPostFolder}/messages/${alex.uid}/fixture-cocoa-loop.gif`, FIXTURE_IMAGES.cocoaLoop);
+  const jamieThursdayPhoto = await uploadFixtureImage(
+    context,
+    `${alexPostFolder}/privateNotes/${FIXTURE_IDS.jamieNote}/${jamie.uid}/fixture-thursday-plans.jpg`,
+    FIXTURE_IMAGES.thursdayPlans,
+  );
+
   // ── Conversation on Alex's post (reactions on messages, one threaded reply) ──
   const alexPostMessages = db.collection('posts').doc(FIXTURE_IDS.alexPost).collection('messages');
   [
@@ -132,6 +143,30 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       grandparentId: null,
       reactions: {},
     },
+    {
+      // A message with a photo and a caption.
+      id: 'fixture-msg-jamie-photo',
+      authorId: jamie.uid,
+      text: 'My version of "snow" over here 😂',
+      timestamp: at(1.4 * HOUR),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: {},
+      images: [jamieSnowPhoto],
+    },
+    {
+      // A GIF with no text (an image-only message).
+      id: 'fixture-msg-alex-gif',
+      authorId: alex.uid,
+      text: '',
+      timestamp: at(1.2 * HOUR),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: {},
+      images: [alexCocoaGif],
+    },
   ].forEach((message) => { set(alexPostMessages.doc(message.id), message); });
 
   // ── Private notes ────────────────────────────────────────────────────────
@@ -146,6 +181,8 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       replies: [
         { id: 'fixture-reply-alex-1', authorId: alex.uid, text: 'Yes! Thursday after work?', timestamp: at(2.4 * HOUR), reactions: { '💛': [jamie.uid] } },
         { id: 'fixture-reply-jamie-1', authorId: jamie.uid, text: 'Thursday works 💛', timestamp: at(40 * MINUTE) },
+        // An image reply in a private-note thread.
+        { id: 'fixture-reply-jamie-photo', authorId: jamie.uid, text: 'Found the spot', timestamp: at(25 * MINUTE), images: [jamieThursdayPhoto] },
       ],
     },
     {
