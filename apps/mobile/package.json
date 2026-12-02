@@ -46,7 +46,9 @@
     "deploy:all": "cd functions && npm run build && cd .. && firebase deploy --only firestore:rules,firestore:indexes,storage,functions",
     "emulators": "npm --prefix functions run build && firebase emulators:start --project angelia-020726 --only auth,firestore,functions,storage",
     "seed": "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9109 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 GCLOUD_PROJECT=angelia-020726 tsx scripts/seed.ts",
-    "seed:reset": "npm run seed -- --reset"
+    "seed:reset": "npm run seed -- --reset",
+    "release:publish-version": "tsx scripts/publishAppVersion.ts",
+    "release:wait-testflight": "tsx scripts/waitForTestFlight.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

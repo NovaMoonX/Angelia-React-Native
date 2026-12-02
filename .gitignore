@@ -63,6 +63,8 @@ scripts/
 apps/mobile/scripts/*
 !apps/mobile/scripts/seed.ts
 !apps/mobile/scripts/seeds/
+!apps/mobile/scripts/publishAppVersion.ts
+!apps/mobile/scripts/waitForTestFlight.ts
 
 # Firebase emulator logs and local QA output (screenshots, Maestro runs)
 *-debug.log

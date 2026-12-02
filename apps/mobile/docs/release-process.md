@@ -2,6 +2,32 @@
 
 This document outlines the end-to-end steps for building, submitting, and verifying a new production release of the Angelia app for both Android and iOS.
 
+**Most of it is automated.** You do the pre-release prep in the PR (section 1); GitHub Actions does the rest:
+
+| When | Workflow | What happens |
+| --- | --- | --- |
+| A PR touching `apps/mobile` is opened or marked ready (not drafts), or gets the `eas-build` label | `.github/workflows/mobile-pr-builds.yml` | iOS + Android EAS production builds start and submit to **TestFlight** and **Google Play internal testing** when they finish; the PR gets a comment with the build links |
+| A merge to `main` touching `apps/mobile` | `.github/workflows/mobile-release.yml` | Checks `app.config.js` and `APP_VERSION` match → deploys changed Firestore rules / indexes / Storage rules / Functions → builds both platforms → submits to TestFlight and Play internal (waits for both) → **for a new version only**: waits until TestFlight has processed the build, publishes `appConfig/mobile` (`iosVersion` / `androidVersion`), and tags `mobile-v<version>` |
+
+The version gate and tag only go out when `app.config.js` has a version with no `mobile-v<version>` tag yet, so merging fixes without a version bump ships builds but never re-prompts users.
+
+---
+
+## 0. One-time setup
+
+These are the pieces only the account owner can add. Until each is done, the step that needs it fails (or, for iOS submission on PRs, the build still runs without being submitted).
+
+| What | Where | Used for |
+| --- | --- | --- |
+| `EXPO_TOKEN` repository secret | expo.dev → Account settings → Access tokens → create; GitHub → Settings → Secrets and variables → Actions → New repository secret | Every EAS build and submit from GitHub |
+| App Store Connect API key on EAS | `eas credentials --platform ios` in `apps/mobile` → production → App Store Connect API Key → add the `.p8` key | `eas submit` to TestFlight without an Apple login |
+| `ASC_APP_ID` repository **variable** | App Store Connect → the app → App Information → **Apple ID** (a number); GitHub → Settings → Secrets and variables → Actions → Variables | Which App Store Connect app iOS builds are submitted to (injected into `eas.json` at run time, so local `eas submit` is unaffected) |
+| Google Play service account key on EAS | Play Console → Setup → API access → a service account with release permissions; then `eas credentials --platform android` → Google Service Account → upload the JSON | `eas submit` to the internal testing track |
+| `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`, `ASC_API_KEY_P8` repository secrets (recommended) | The same App Store Connect API key: key ID, issuer ID, and the `.p8` file's contents | Waiting for TestFlight to finish processing before publishing the version gate. Without them the release waits a fixed 45 minutes instead |
+| Firestore + deploy roles for `FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726` | Google Cloud console → IAM → the service account behind that secret (already used for web hosting) → add **Cloud Datastore User**, **Firebase Rules Admin**, **Cloud Datastore Index Admin**, **Cloud Functions Admin**, **Service Account User** (or **Firebase Admin**) | Publishing `appConfig/mobile` and deploying rules / indexes / Functions |
+
+Android submissions go to the **internal** track (`eas.json` → `submit.production.android.track`). Promote to closed/open testing or production from the Play Console as before.
+
 ---
 
 ## 1. Pre-Release Prep
@@ -71,72 +97,33 @@ Use a new unique value (for example: `"2026-05-post-activity-controls-v2"`).
 
 ---
 
-## 2. Build Production Binaries
+## 2. Merge — the release runs itself
 
-Run both build commands from `apps/mobile/`. They submit cloud EAS builds and run in parallel — you don't need to wait for one to finish before starting the other.
+Merge the PR. `mobile-release.yml` builds, submits, waits for TestFlight, publishes the version gate and tags the release (see the table at the top). Watch it under GitHub → Actions → **Mobile release**; the run summary links both EAS builds.
 
-### Android
+### If you need to do it by hand
 
-```bash
-npm run prod:android
-```
+The workflow is the normal path. To release manually (e.g. it's failing on setup you haven't finished):
 
-This triggers an EAS production build for Android. Once complete, **download the `.aab` file** from the EAS dashboard and **manually upload it** in the [Google Play Console](https://play.google.com/console) under the appropriate track (Internal Testing → expand to Open/Closed testing as needed).
-
-> **Note:** Android builds can take a while to complete — up to an hour in some cases. Keep an eye on the EAS dashboard for progress.
-
-### iOS
-
-```bash
-npm run prod:ios
-```
-
-This triggers an EAS production build for iOS. iOS builds tend to complete more quickly than Android. Once the build completes, **submit it to App Store Connect / TestFlight directly from the terminal**:
-
-```bash
-eas submit --platform ios
-```
-
-EAS will automatically pull the latest build and submit it to TestFlight. No manual download needed.
+1. **Build:** `npm run prod:android` and `npm run prod:ios` (EAS production builds; Android can take up to an hour).
+2. **Submit:** `eas submit --platform ios` (TestFlight) and `eas submit --platform android` (internal track, once the Play service account is on EAS — or upload the `.aab` in the Play Console).
+3. **Wait until both are live:** the build shows as active in the Play Console, and the TestFlight email arrives (or the build appears in the TestFlight app). Don't trigger the update alert before this.
+4. **Publish the version gate:** `GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> APP_VERSION=<version> npm run release:publish-version` (or edit `appConfig/mobile` in the Firestore console), then tag: `git tag mobile-v<version> && git push origin mobile-v<version>`.
+5. **Deploy backend changes** if the release changed them: `npm run deploy:rules`, `npm run deploy:indexes`, `npm run deploy:functions`.
 
 ---
 
-## 3. Verify Availability
+## 3. The in-app update alert (`appConfig/mobile`)
 
-After both builds are submitted, verify that they're actually available to testers before moving to step 4.
+`npm run release:publish-version` sets `iosVersion` and `androidVersion` to the **exact semantic version** in `app.config.js` — e.g. `"1.0.10"`. This is the version the app reads at runtime via `Constants.expoConfig.version`.
 
-### Android
-
-Check the [Google Play Console](https://play.google.com/console) to confirm the new build has been processed and is showing as active on the testing track.
-
-### iOS
-
-Wait for the **TestFlight notification email** from Apple confirming the build is available for testing. Alternatively, you can open the TestFlight app and check if the new version appears. Either signal confirms it's live.
-
-> Apple processes TestFlight builds asynchronously — it may take a few minutes to an hour. Do not trigger the in-app update alert until you've confirmed the build is live.
-
----
-
-## 4. Trigger the In-App Update Alert
-
-Once **both** platforms have confirmed builds available, update the `appConfig/mobile` document in Firestore with the new version strings so that the in-app update modal fires for users still on the old version.
-
-### Which version string to use
-
-Set `iosVersion` and `androidVersion` to the **exact semantic version** you put in `app.config.js` — e.g. `"1.0.1"`. This is the version the app reads at runtime via `Constants.expoConfig.version`.
-
-> ⚠️ **Do NOT include the build number** in these fields. App stores display builds as `1.0.0 (13)` — the `(13)` is the internal build number, not the semantic version. If you write `"1.0.0 (13)"` in Firestore, the version parser will strip non-digit characters from the last segment and compare `0` against `13`, causing the update modal to fire incorrectly for users who are already on the current version.
->
-> ✅ `"1.0.1"` — correct  
-> ❌ `"1.0.0 (13)"` — incorrect, will cause false update prompts
-
-**Fields to update in `appConfig/mobile`:**
+> ⚠️ **Do NOT include the build number** in these fields. App stores display builds as `1.0.0 (13)` — the `(13)` is the internal build number, not the semantic version. If you write `"1.0.0 (13)"` in Firestore, the version parser will strip non-digit characters from the last segment and compare `0` against `13`, causing the update modal to fire incorrectly for users who are already on the current version. The publish script refuses anything but `x.y.z`.
 
 | Field | Value |
 |---|---|
-| `iosVersion` | The new version string (e.g. `"1.0.1"`) — matches `version` in `app.config.js` |
+| `iosVersion` | The new version string (e.g. `"1.0.10"`) — matches `version` in `app.config.js` |
 | `androidVersion` | Same version string |
-| `androidStoreUrl` | Play Store URL (only update if it changed) |
+| `androidStoreUrl` | Play Store URL (only update if it changed; the script leaves it alone) |
 
 > See [`docs/ota-modals.md`](./ota-modals.md) for the full Firestore field reference and how the update modal priority system works.
 
@@ -145,16 +132,17 @@ Set `iosVersion` and `androidVersion` to the **exact semantic version** you put 
 ## Quick Checklist
 
 ```
+In the PR (you):
 [ ] BETA_UPDATE_NOTES.txt updated
 [ ] versions/<version>.txt created or updated
 [ ] BetaUpdateModal.tsx version bumped + changes updated
 [ ] app.config.js version incremented
-[ ] APP_VERSION in src/models/constants.ts synced to app.config.js version
+[ ] APP_VERSION in src/models/constants.ts synced to app.config.js version (the release workflow fails if they differ)
 [ ] (If shipping new notification controls) NOTIFICATION_SETTINGS_NOTICE_VERSION bumped
-[ ] npm run prod:android triggered
-[ ] npm run prod:ios triggered
-[ ] eas submit --platform ios run after iOS build completes
-[ ] Android build verified in Play Console
-[ ] iOS build verified in TestFlight (email notification or app check)
-[ ] appConfig/mobile Firestore document updated to trigger in-app update alert
+
+After merging (automatic — check the Mobile release run):
+[ ] Rules / indexes / Functions deployed (if changed)
+[ ] iOS + Android built and submitted (TestFlight, Play internal)
+[ ] TestFlight processing finished
+[ ] appConfig/mobile version gate published + mobile-v<version> tag pushed (new version only)
 ```

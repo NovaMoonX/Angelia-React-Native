@@ -1,0 +1,183 @@
+name: Mobile release
+
+# On every merge to main that touches the mobile app:
+#   1. Fails fast if app.config.js `version` and APP_VERSION (src/models/constants.ts) disagree.
+#   2. Deploys Firestore rules/indexes, Storage rules and Cloud Functions when they changed, before
+#      the app build, so a new build never meets old rules.
+#   3. Builds iOS and Android with EAS (production profile) and submits them to TestFlight and
+#      Google Play internal testing, waiting for both submissions.
+#   4. For a NEW version only (no `mobile-v<version>` tag yet): publishes the version gate in
+#      Firestore (appConfig/mobile) so older apps prompt to update, then tags the release.
+# One-time setup and what stays manual: apps/mobile/docs/release-process.md.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - '!apps/mobile/**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the version and secrets
+        id: version
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::Add the EXPO_TOKEN repository secret."; exit 1; }
+          [ -n "$FIREBASE_SERVICE_ACCOUNT" ] || { echo "::error::FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 is missing."; exit 1; }
+          config_version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+          constant_version=$(grep -oE "APP_VERSION = '[0-9]+\.[0-9]+\.[0-9]+'" src/models/constants.ts | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+          if [ -z "$config_version" ] || [ "$config_version" != "$constant_version" ]; then
+            echo "::error::app.config.js version ($config_version) and APP_VERSION in src/models/constants.ts ($constant_version) must match."
+            exit 1
+          fi
+          tag="mobile-v$config_version"
+          git fetch --tags --force --quiet
+          new_version=true
+          git rev-parse -q --verify "refs/tags/$tag" >/dev/null && new_version=false
+          {
+            echo "version=$config_version"
+            echo "tag=$tag"
+            echo "new_version=$new_version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing $config_version (new version: $new_version)"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - working-directory: .
+        run: npm ci
+
+      - name: Write the Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+
+      - name: Deploy Firebase backend changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base="$BEFORE"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base=$(git rev-parse HEAD~1)
+          fi
+          changed=$(git diff --name-only "$base" HEAD -- firestore.rules firestore.indexes.json storage.rules functions)
+          targets=()
+          echo "$changed" | grep -q '^apps/mobile/firestore.rules$' && targets+=(firestore:rules)
+          echo "$changed" | grep -q '^apps/mobile/firestore.indexes.json$' && targets+=(firestore:indexes)
+          echo "$changed" | grep -q '^apps/mobile/storage.rules$' && targets+=(storage)
+          echo "$changed" | grep -q '^apps/mobile/functions/' && targets+=(functions)
+          if [ ${#targets[@]} -eq 0 ]; then
+            echo "No rules, indexes or functions changed since $base."
+            exit 0
+          fi
+          only=$(IFS=,; echo "${targets[*]}")
+          if [[ "$only" == *functions* ]]; then
+            npm --prefix functions ci
+            npm --prefix functions run build
+          fi
+          echo "Deploying: $only"
+          npx --yes firebase-tools@15 deploy --only "$only" --project angelia-020726 --non-interactive --force
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Point iOS submissions at the App Store Connect app
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: |
+          [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+
+      - name: Build iOS and Android
+        id: build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          eas build --platform all --profile production --non-interactive --wait --json \
+            --message "Release $VERSION (${GITHUB_SHA::7})" > builds.json
+          {
+            echo "ios_id=$(node -p "require('./builds.json').find((b) => b.platform === 'IOS').id")"
+            echo "android_id=$(node -p "require('./builds.json').find((b) => b.platform === 'ANDROID').id")"
+            echo "ios_build_number=$(node -p "require('./builds.json').find((b) => b.platform === 'IOS').appBuildVersion")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Submit to TestFlight
+        run: eas submit --platform ios --profile production --id "${{ steps.build.outputs.ios_id }}" --non-interactive --wait
+
+      - name: Submit to Google Play internal testing
+        run: eas submit --platform android --profile production --id "${{ steps.build.outputs.android_id }}" --non-interactive --wait
+
+      # The version gate prompts everyone on an older version to update, so only publish it once
+      # TestFlight has finished processing the build (minutes to an hour after the upload).
+      - name: Wait for TestFlight processing (new version only)
+        if: steps.version.outputs.new_version == 'true'
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.build.outputs.ios_build_number }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          if [ -n "$ASC_API_KEY_ID" ] && [ -n "$ASC_API_ISSUER_ID" ] && [ -n "$ASC_API_KEY_P8" ]; then
+            npm run release:wait-testflight
+          else
+            echo "::warning::App Store Connect API secrets aren't set, so waiting a fixed 45 minutes for TestFlight processing instead of checking."
+            sleep 2700
+          fi
+
+      - name: Publish the version gate (new version only)
+        if: steps.version.outputs.new_version == 'true'
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: npm run release:publish-version
+
+      - name: Tag the release (new version only)
+        if: steps.version.outputs.new_version == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"
+
+      - name: Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          IOS_ID: ${{ steps.build.outputs.ios_id }}
+          ANDROID_ID: ${{ steps.build.outputs.android_id }}
+        run: |
+          base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
+          {
+            echo "### Mobile release $VERSION"
+            echo "- New version: $NEW_VERSION (the version gate and tag are only published for a new version)"
+            [ -n "$IOS_ID" ] && echo "- iOS: $base/$IOS_ID"
+            [ -n "$ANDROID_ID" ] && echo "- Android: $base/$ANDROID_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
