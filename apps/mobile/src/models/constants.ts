@@ -246,6 +246,6 @@ export const POST_CREATE_DRAFT_KEY = (userId: string) => `@angelia/post_create_d
 export const POST_CREATE_HINTS_DISMISSED_KEY = (userId: string) => `@angelia/post_create_hints_dismissed_${userId}`;
 
 /** Most photos or GIFs one message can carry. */
-export const MAX_MESSAGE_IMAGES = 4;
+export const MAX_MESSAGE_IMAGES = 5;
 /** Largest single message image upload, matching storage.rules. */
 export const MAX_MESSAGE_IMAGE_MB = 15;

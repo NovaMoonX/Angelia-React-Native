@@ -34,6 +34,7 @@ import { joinConversation } from '@/store/actions/postActions';
 import { markUserInboxReadForPost, subscribeToMessages } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
+import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -411,13 +412,32 @@ export default function ConversationScreen() {
   });
 
   const renderMessage = useCallback(
-    ({ item }: { item: ThreadedConversationRow }) => {
+    ({ item, index }: { item: ThreadedConversationRow; index: number }) => {
       const depth = messageDepthById[item.message.id] ?? 0;
+      const previous = index > 0 ? threadedMessages[index - 1]?.message : null;
+      const hasReplies = messageIdsWithReplies.has(item.message.id);
+      // A burst groups only top-level messages with no thread lines around them: a reply or a
+      // message with replies keeps its avatar, which its lines connect to.
+      const continues = (prev: Message | null | undefined, current: Message | null | undefined) => {
+        return (
+          prev != null &&
+          current != null &&
+          (messageDepthById[current.id] ?? 0) === 0 &&
+          !messageIdsWithReplies.has(current.id) &&
+          !messageIdsWithReplies.has(prev.id) &&
+          isMessageContinuation(prev, current)
+        );
+      };
+      const isContinuation = continues(previous, item.message);
+      const next = threadedMessages[index + 1]?.message;
+      const isFollowedByContinuation = continues(item.message, next);
       return (
         <ConversationMessage
           message={item.message}
           isThreaded={depth > 0}
-          hasReplies={messageIdsWithReplies.has(item.message.id)}
+          hasReplies={hasReplies}
+          isContinuation={isContinuation}
+          isFollowedByContinuation={isFollowedByContinuation}
           continuationDepths={item.continuationDepths}
           depth={depth}
           currentUserId={currentUser?.id ?? null}
@@ -433,7 +453,7 @@ export default function ConversationScreen() {
         />
       );
     },
-    [currentUser?.id, messageActions, messageIdsWithReplies, messageDepthById],
+    [currentUser?.id, messageActions, messageIdsWithReplies, messageDepthById, threadedMessages],
   );
 
   const keyExtractor = useCallback((item: ThreadedConversationRow) => item.message.id, []);
@@ -633,17 +653,17 @@ export default function ConversationScreen() {
               <PendingImageStrip
                 images={pendingImages}
                 onRemove={imagePicker.removeImage}
-                insetLeft={INPUT_BUTTON_SIZE + INPUT_ROW_GAP}
+                insetLeft={IMAGE_BUTTON_WIDTH + INPUT_ROW_GAP}
               />
             )}
 
             <View style={styles.inputRow}>
               <Pressable
+                hitSlop={{ top: 8, bottom: 8, left: 16, right: 6 }}
                 onPress={() => {
                   void imagePicker.pickImages();
                 }}
                 disabled={!imagePicker.canAddMore || !!editingMessage}
-                hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel="Add photo"
                 style={({ pressed }) => [
@@ -724,6 +744,8 @@ export default function ConversationScreen() {
 }
 
 const INPUT_BUTTON_SIZE = 40;
+/** The image icon is 22pt; its button is exactly that wide so the icon sits on the bar's inset. */
+const IMAGE_BUTTON_WIDTH = 22;
 const INPUT_ROW_GAP = 8;
 
 const styles = StyleSheet.create({
@@ -804,7 +826,8 @@ const styles = StyleSheet.create({
   inputBar: {
     borderTopWidth: 1,
     paddingTop: 8,
-    paddingHorizontal: 12,
+    // Same 16pt inset as the message list and the private-note composer.
+    paddingHorizontal: 16,
     paddingBottom: 8,
   },
   replyBanner: {
@@ -866,8 +889,11 @@ const styles = StyleSheet.create({
     maxHeight: 120,
     textAlignVertical: 'top',
   },
+  // Sized to its icon so the icon sits on the bar's edge inset, like the send circle on the
+  // other side (a 40pt box left the glyph ~10pt further in than the circle); hitSlop keeps the
+  // tap area large.
   imageButton: {
-    width: INPUT_BUTTON_SIZE,
+    width: IMAGE_BUTTON_WIDTH,
     height: INPUT_BUTTON_SIZE,
     alignItems: 'center',
     justifyContent: 'center',

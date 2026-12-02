@@ -39,6 +39,7 @@ import { markUserInboxReadForPost } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
 import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
+import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
 import type { Message } from '@/models/types';
 
 type ThreadRow = {
@@ -326,10 +327,12 @@ export default function PrivateNoteThreadScreen() {
               paddingTop: 12,
               paddingBottom: 8,
             }}
-            renderItem={({ item }) => (
+            renderItem={({ item, index }) => (
               <ConversationMessage
                 message={item.message}
                 isThreaded={false}
+                isContinuation={isMessageContinuation(index > 0 ? rows[index - 1]?.message : null, item.message)}
+                isFollowedByContinuation={index + 1 < rows.length && isMessageContinuation(item.message, rows[index + 1].message)}
                 currentUserId={currentUser.id}
                 onSinglePress={() => {
                   Keyboard.dismiss();
@@ -375,12 +378,13 @@ export default function PrivateNoteThreadScreen() {
             <PendingImageStrip
               images={pendingImages}
               onRemove={imagePicker.removeImage}
-              insetLeft={INPUT_BUTTON_SIZE + INPUT_ROW_GAP}
+              insetLeft={IMAGE_BUTTON_WIDTH + INPUT_ROW_GAP}
             />
           )}
 
           <View style={styles.inputRow}>
             <Pressable
+                hitSlop={{ top: 8, bottom: 8, left: 16, right: 6 }}
               onPress={() => {
                 void imagePicker.pickImages();
               }}
@@ -473,7 +477,9 @@ export default function PrivateNoteThreadScreen() {
 }
 
 const INPUT_BUTTON_SIZE = 44;
-const INPUT_ROW_GAP = 10;
+/** The image icon is 22pt; its button is exactly that wide so the icon sits on the bar's inset. */
+const IMAGE_BUTTON_WIDTH = 22;
+const INPUT_ROW_GAP = 8;
 
 const styles = StyleSheet.create({
   listContainer: {
@@ -514,11 +520,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
+  // Sized to its icon so the icon sits on the bar's edge inset, like the send circle on the
+  // other side (a 40pt box left the glyph ~10pt further in than the circle); hitSlop keeps the
+  // tap area large.
   imageButton: {
-    width: INPUT_BUTTON_SIZE,
+    width: IMAGE_BUTTON_WIDTH,
     height: INPUT_BUTTON_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   sendButton: {
     width: INPUT_BUTTON_SIZE,

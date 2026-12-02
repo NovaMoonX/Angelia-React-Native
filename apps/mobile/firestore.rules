@@ -309,7 +309,7 @@ service cloud.firestore {
           && request.auth.uid == request.resource.data.authorId
           && request.resource.data.text is string
           && (!('images' in request.resource.data)
-            || (request.resource.data.images is list && request.resource.data.images.size() <= 4));
+            || (request.resource.data.images is list && request.resource.data.images.size() <= 5));
 
         function canReadConversationMessage() {
           return isChannelMember(get(/databases/$(database)/documents/posts/$(postId)).data.channelId)
@@ -410,7 +410,7 @@ service cloud.firestore {
             && request.resource.data.parentId == null
             && request.resource.data.text is string
             && (!('images' in request.resource.data)
-              || (request.resource.data.images is list && request.resource.data.images.size() <= 4));
+              || (request.resource.data.images is list && request.resource.data.images.size() <= 5));
 
           allow update: if isSignedIn()
             && request.auth.uid == resource.data.authorId

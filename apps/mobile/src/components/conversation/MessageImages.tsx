@@ -20,7 +20,7 @@ const SINGLE_MAX_HEIGHT = 260;
 /** Beyond 1:2 or 2:1 a single photo is cover-cropped to that shape. */
 const SINGLE_MIN_RATIO = 0.5;
 const SINGLE_MAX_RATIO = 2;
-/** The grid is never wider than this, so four photos stay about as tall as one. */
+/** The grid is never wider than this, so a full grid stays about as tall as one photo. */
 const GRID_MAX_WIDTH = 280;
 const FALLBACK_RATIO = 4 / 3;
 // Body width of a top-level conversation message on a phone (screen minus row padding, avatar
@@ -101,6 +101,22 @@ export function MessageImages({ images, onOpenActions, style }: MessageImagesPro
         <View style={styles.gridRow}>
           {renderTile(1, { width: half, height: half })}
           {renderTile(2, { width: half, height: half })}
+        </View>
+      </View>
+    );
+  } else if (total === 5) {
+    // Two squares over three: every row spans the grid, so both edges line up.
+    const third = (gridWidth - GRID_GAP * 2) / 3;
+    content = (
+      <View style={{ width: gridWidth, gap: GRID_GAP }}>
+        <View style={styles.gridRow}>
+          {renderTile(0, { width: half, height: half })}
+          {renderTile(1, { width: half, height: half })}
+        </View>
+        <View style={styles.gridRow}>
+          {renderTile(2, { width: third, height: third })}
+          {renderTile(3, { width: third, height: third })}
+          {renderTile(4, { width: third, height: third })}
         </View>
       </View>
     );
