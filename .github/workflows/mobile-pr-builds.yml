@@ -1,9 +1,11 @@
 name: Mobile PR builds
 
-# Starts iOS and Android EAS builds as soon as a pull request that touches the mobile app is
-# published (opened or marked ready for review, not while it's a draft), and submits them to
-# TestFlight and Google Play internal testing when they finish. Add the `eas-build` label to
-# build again after more pushes. See apps/mobile/docs/release-process.md for the one-time setup.
+# Starts iOS and Android EAS builds when a pull request that touches the mobile app is opened,
+# reopened or marked ready for review (not while it's a draft, and not on every push), and submits
+# them to TestFlight and Google Play internal testing when they finish.
+# To build again after more pushes, or to build a draft, the repository owner adds the `eas-build`
+# label by hand. It works on drafts too, and this workflow removes it once the builds have started,
+# so adding it again builds again. See apps/mobile/docs/release-process.md.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, labeled]
@@ -24,8 +26,8 @@ jobs:
   eas-build:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.draft == false &&
-       (github.event.action != 'labeled' || github.event.label.name == 'eas-build'))
+      (github.event.action == 'labeled' && github.event.label.name == 'eas-build') ||
+      (github.event.action != 'labeled' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -94,5 +96,13 @@ jobs:
           base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
           ios_line="iOS: $base/$IOS_ID → TestFlight when it finishes"
           [ "$IOS_SUBMIT" = "true" ] || ios_line="iOS: $base/$IOS_ID (build only — set the ASC_APP_ID repository variable to submit to TestFlight)"
-          body=$(printf '📦 **EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nAdd the `eas-build` label to build again after more pushes.\n' "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line")
+          body=$(printf '📦 **EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nBuilds start on their own when the PR is opened or marked ready, not on every push. To build the latest push (or a draft), the repo owner adds the `eas-build` label by hand; the label removes itself once the builds start, so adding it again builds again.\n' "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line")
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+      # Take the label off whatever happened above, so adding it again fires this workflow again.
+      - name: Remove the eas-build label
+        if: always() && github.event.action == 'labeled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label eas-build || echo "::warning::Couldn't remove the eas-build label; remove it by hand before adding it again."
