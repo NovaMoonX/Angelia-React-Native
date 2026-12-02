@@ -411,7 +411,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 ### Defaults and quick reactions
 
 - [ ] Post reaction picker, post detail quick row, and conversation pickers all offer 😂
-- [ ] Long-press a message → the menu's quick row offers ❤️ 😂 👍 👎 ‼️ 😮 😢 🎉 (minus any you've already used), up to 8
+- [ ] Long-press a message → the menu's quick row offers ❤️ 😂 👍 👎 ‼️ ❓ 😮 😢 (then 🎉), minus any you've already used, up to 8
 
 ### Scaling and states
 

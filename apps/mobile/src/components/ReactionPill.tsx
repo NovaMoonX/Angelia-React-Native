@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AddReactionIcon } from '@/components/AddReactionIcon';
@@ -23,6 +23,31 @@ export function ReactionPill({
 }: ReactionPillProps) {
   const { theme } = useTheme();
   const isCompact = size === 'compact';
+  const gap = isCompact ? 4 : 6;
+  const baseButton = isCompact ? 36 : 44;
+  const fontSize = isCompact ? 20 : 24;
+  const containerPadding = isCompact ? 6 : 8;
+  // An emoji glyph sits inside a wider tap target, but the add button's circle fills its target,
+  // so centring the buttons leaves more space on the left of the first emoji than on the right of
+  // the circle. Padding the end by that slack centres what you see.
+  const endPadding = onOpenPicker ? (baseButton - fontSize) / 2 : 0;
+  // Shrink the buttons (down to a floor) when they wouldn't fit the pill, so the row stays
+  // centred instead of overflowing to one side (8 quick reactions + add on a 402pt phone).
+  const [innerWidth, setInnerWidth] = useState(0);
+  // Show only the suggestions that fit at the smallest size (the picker has the rest), so the row
+  // never ends on a half-hidden emoji.
+  const addSlots = onOpenPicker ? 1 : 0;
+  const maxItems = innerWidth > 0
+    ? Math.floor((innerWidth - endPadding + gap) / (MIN_BUTTON + gap))
+    : Number.POSITIVE_INFINITY;
+  const visibleEmojis = emojis.slice(0, Math.max(1, maxItems - addSlots));
+  const itemCount = visibleEmojis.length + addSlots;
+  const buttonSize = innerWidth > 0 && itemCount > 0
+    ? Math.max(
+      MIN_BUTTON,
+      Math.min(baseButton, Math.floor((innerWidth - endPadding - gap * (itemCount - 1)) / itemCount)),
+    )
+    : baseButton;
 
   return (
     <View
@@ -30,7 +55,7 @@ export function ReactionPill({
         styles.container,
         {
           borderRadius: isCompact ? 20 : 24,
-          paddingHorizontal: isCompact ? 6 : 8,
+          paddingHorizontal: containerPadding,
           paddingVertical: isCompact ? 2 : 4,
         },
         {
@@ -39,20 +64,17 @@ export function ReactionPill({
         },
         style,
       ]}
+      onLayout={(event) => {
+        // Inner width: minus the horizontal padding and the 1.5pt border on each side.
+        setInnerWidth(event.nativeEvent.layout.width - containerPadding * 2 - 3);
+      }}
     >
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.content,
-          { gap: isCompact ? 4 : 6 },
-          // An emoji glyph sits inside a wider tap target, but the add button's circle fills its
-          // target, so centring the buttons leaves more space on the left of the first emoji than
-          // on the right of the circle. Padding the end by that slack centres what you see.
-          onOpenPicker ? { paddingRight: isCompact ? (36 - 20) / 2 : (44 - 24) / 2 } : null,
-        ]}
+        contentContainerStyle={[styles.content, { gap, paddingRight: endPadding }]}
       >
-        {emojis.map((emoji) => {
+        {visibleEmojis.map((emoji) => {
           return (
             <Pressable
               key={emoji}
@@ -60,12 +82,12 @@ export function ReactionPill({
               style={[
                 styles.emojiButton,
                 {
-                  width: isCompact ? 36 : 44,
-                  height: isCompact ? 36 : 44,
+                  width: buttonSize,
+                  height: buttonSize,
                 },
               ]}
             >
-              <Text style={[styles.emojiText, { fontSize: isCompact ? 20 : 24 }]}>{emoji}</Text>
+              <Text style={[styles.emojiText, { fontSize }]}>{emoji}</Text>
             </Pressable>
           );
         })}
@@ -73,7 +95,7 @@ export function ReactionPill({
         {onOpenPicker ? (
           <Pressable
             onPress={onOpenPicker}
-            style={[styles.emojiButton, styles.addButton, { borderColor: theme.border, width: isCompact ? 36 : 44, height: isCompact ? 36 : 44 }]}
+            style={[styles.emojiButton, styles.addButton, { borderColor: theme.border, width: buttonSize, height: buttonSize, borderRadius: buttonSize / 2 }]}
           >
             <AddReactionIcon size={isCompact ? 22 : 26} color={theme.mutedForeground} />
           </Pressable>
@@ -82,6 +104,9 @@ export function ReactionPill({
     </View>
   );
 }
+
+/** Smallest a quick-reaction button shrinks to before the row scrolls instead. */
+const MIN_BUTTON = 32;
 
 const styles = StyleSheet.create({
   container: {

@@ -38,7 +38,8 @@ export const COMMON_EMOJIS = ['❤️', '😂', '👀', '😊', '🎉', '😮', 
  * tapbacks (love, laugh, thumbs up/down, emphasis) plus a few warm extras.
  * Shown in the user's skin tone where it applies (👍 👎).
  */
-export const MESSAGE_QUICK_REACTIONS = ['❤️', '😂', '👍', '👎', '‼️', '😮', '😢', '🎉'];
+// The menu shows up to 8, skipping ones you already used, so 🎉 appears once one of the others is taken.
+export const MESSAGE_QUICK_REACTIONS = ['❤️', '😂', '👍', '👎', '‼️', '❓', '😮', '😢', '🎉'];
 
 /** Default values for the wind-down prompt settings. */
 export const DEFAULT_WIND_DOWN_PROMPT: NotificationSettings['windDownPrompt'] = {

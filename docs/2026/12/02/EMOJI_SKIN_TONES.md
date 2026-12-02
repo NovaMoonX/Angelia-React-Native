@@ -6,7 +6,7 @@ Branch: `feature/emoji-reactions-skin-tones` (stacked on `fix/section-1-core-bug
 
 | Area | What changed |
 |---|---|
-| Defaults | 😂 joins every picker's defaults (`COMMON_EMOJIS`). The message menu's quick row uses `MESSAGE_QUICK_REACTIONS`: ❤️ 😂 👍 👎 ‼️ 😮 😢 🎉 (up to 8, minus ones you've used) |
+| Defaults | 😂 joins every picker's defaults (`COMMON_EMOJIS`). The message menu's quick row uses `MESSAGE_QUICK_REACTIONS`: ❤️ 😂 👍 👎 ‼️ ❓ 😮 😢 🎉 (up to 8, minus ones you've used) |
 | Skin tone setting | One app-wide tone per person, set in Account → Emoji skin tone or from the picker's ✋ button |
 | Picker | Toned grid, long-press for a one-off tone, toned search, pasted-emoji tone choice, stays above the keyboard |
 | Scaling | Short chip labels ("You, Sam O. +10"), compact chips with counts from 6 kinds of emoji, a Reactions list with everyone's names in the message menu |
