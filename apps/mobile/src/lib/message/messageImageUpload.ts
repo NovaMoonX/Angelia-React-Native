@@ -19,6 +19,12 @@ const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
   'image/webp': 'webp',
 };
 
+/**
+ * Rejection value of the unsend-photo thunks when the photo is the message's only content (no
+ * text, one image): nothing changed, and the caller should offer to delete the message instead.
+ */
+export const LAST_CONTENT = 'LAST_CONTENT';
+
 /** Thrown for problems the person can fix; its message is safe to show as is. */
 export class MessageImageError extends Error {}
 

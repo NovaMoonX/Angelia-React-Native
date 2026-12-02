@@ -6,6 +6,7 @@ import {
   updatePrivateNoteThreadMessageText,
   togglePrivateNoteThreadMessageReaction as firestoreTogglePrivateNoteThreadMessageReaction,
   deletePrivateNoteThreadMessage,
+  removePrivateNoteThreadMessageImage as firestoreRemovePrivateNoteThreadMessageImage,
   createAppNotification,
 } from '@/services/firebase/firestore';
 import {
@@ -22,6 +23,7 @@ import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 import { generateId } from '@/utils/generateId';
 import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 import {
+  LAST_CONTENT,
   toOptimisticMessageImages,
   uploadPendingMessageImages,
   validateMessageContent,
@@ -274,6 +276,59 @@ export const deletePrivateNoteThreadMessageAction = createAsyncThunk(
     } catch (err) {
       dispatch(setPrivateNoteThreadMessages({ postId, noteId, messages: existingMessages }));
       return rejectWithValue(err instanceof Error ? err.message : 'Failed to delete message');
+    }
+  },
+);
+
+/**
+ * Unsend one photo/GIF from your own reply without deleting it. Rejects with `LAST_CONTENT`
+ * (nothing changed) when the reply has no text and this is its only image.
+ */
+export const removePrivateNoteThreadMessageImage = createAsyncThunk(
+  'privateNotes/removePrivateNoteThreadMessageImage',
+  async (
+    { postId, noteId, messageId, storagePath }: { postId: string; noteId: string; messageId: string; storagePath: string },
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const currentUser = state.users.currentUser;
+    if (!currentUser) {
+      return rejectWithValue('User not authenticated');
+    }
+
+    const existingMessages = selectPrivateNoteThreadMessages(state, postId, noteId);
+    const targetMessage = existingMessages.find((message) => message.id === messageId);
+    if (!targetMessage) {
+      return rejectWithValue('Message not found');
+    }
+    if (targetMessage.authorId !== currentUser.id) {
+      return rejectWithValue('You can only unsend your own photos');
+    }
+
+    const previousImages = targetMessage.images ?? [];
+    const removedImage = previousImages.find((image) => image.storagePath === storagePath);
+    if (!removedImage || storagePath === '') {
+      return rejectWithValue('Photo not found');
+    }
+    if (previousImages.length === 1 && targetMessage.text.trim() === '') {
+      return rejectWithValue(LAST_CONTENT);
+    }
+
+    const nextImages = previousImages.filter((image) => image.storagePath !== storagePath);
+    dispatch(updatePrivateNoteThreadMessageImagesOptimistic({ postId, noteId, messageId, images: nextImages }));
+
+    if (isDemoActive(getState)) {
+      return { postId, noteId, messageId, storagePath };
+    }
+
+    try {
+      await firestoreRemovePrivateNoteThreadMessageImage(postId, noteId, messageId, storagePath);
+      // Best effort: the file also goes with the post when it is deleted or expires.
+      void deleteMessageImages([removedImage]);
+      return { postId, noteId, messageId, storagePath };
+    } catch (err) {
+      dispatch(updatePrivateNoteThreadMessageImagesOptimistic({ postId, noteId, messageId, images: previousImages }));
+      return rejectWithValue(err instanceof Error ? err.message : 'Failed to unsend photo');
     }
   },
 );

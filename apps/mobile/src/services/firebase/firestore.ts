@@ -1370,6 +1370,35 @@ export async function toggleMessageReaction(
   });
 }
 
+/**
+ * Removes one photo/GIF (matched by `storagePath`) from a message, keeping the rest in order.
+ * Throws if it would leave a message with no text and no images (delete the message instead).
+ */
+export async function removeMessageImage(
+  postId: string,
+  messageId: string,
+  storagePath: string,
+): Promise<void> {
+  await runTransaction(getDb(), async (transaction) => {
+    const messageRef = doc(getDb(), 'posts', postId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return;
+    }
+
+    const message = messageSnap.data() as Message;
+    const images = message.images ?? [];
+    const remaining = images.filter((image) => image.storagePath !== storagePath);
+    if (remaining.length === images.length) {
+      return;
+    }
+    if (remaining.length === 0 && message.text.trim() === '') {
+      throw new Error('A message needs text or a photo');
+    }
+    transaction.update(messageRef, { images: remaining });
+  });
+}
+
 export async function deleteMessage(postId: string, messageId: string): Promise<void> {
   await deleteDoc(doc(getDb(), 'posts', postId, 'messages', messageId));
 }
@@ -1705,6 +1734,33 @@ export async function togglePrivateNoteThreadMessageReaction(
     const message = messageSnap.data() as Message;
     const reactions = toggleMessageReactionMap(message.reactions ?? {}, userId, emoji);
     transaction.update(messageRef, { reactions });
+  });
+}
+
+/** Removes one photo/GIF (by `storagePath`) from a private-note reply; see removeMessageImage. */
+export async function removePrivateNoteThreadMessageImage(
+  postId: string,
+  noteId: string,
+  messageId: string,
+  storagePath: string,
+): Promise<void> {
+  await runTransaction(getDb(), async (transaction) => {
+    const messageRef = doc(getDb(), 'posts', postId, 'privateNotes', noteId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return;
+    }
+
+    const message = messageSnap.data() as Message;
+    const images = message.images ?? [];
+    const remaining = images.filter((image) => image.storagePath !== storagePath);
+    if (remaining.length === images.length) {
+      return;
+    }
+    if (remaining.length === 0 && message.text.trim() === '') {
+      throw new Error('A message needs text or a photo');
+    }
+    transaction.update(messageRef, { images: remaining });
   });
 }
 
