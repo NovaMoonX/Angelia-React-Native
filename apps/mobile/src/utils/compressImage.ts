@@ -1,18 +1,21 @@
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { isGifMimeType } from '@/lib/media/gif';
 
 const MAX_DIMENSION = 1920;
 const COMPRESSION_QUALITY = 0.75;
 
 /**
  * Compresses a local image URI, capping the longest dimension at MAX_DIMENSION
- * and applying JPEG compression. Videos and already-processed files are passed
- * through unchanged.
+ * and applying JPEG compression. Videos and GIFs (which would lose their animation)
+ * are passed through unchanged.
  */
 export async function compressImage(
   uri: string,
   mimeType: string,
 ): Promise<string> {
   if (!mimeType.startsWith('image/')) return uri;
+  // Re-encoding a GIF as JPEG keeps only its first frame.
+  if (isGifMimeType(mimeType)) return uri;
 
   try {
     // Fetch the image dimensions first to determine which axis to constrain

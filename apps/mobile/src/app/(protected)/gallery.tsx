@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/useToast';
 import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { compressImage } from '@/utils/compressImage';
+import { resolveImageMimeType } from '@/lib/media/gif';
 import { generateVideoThumbnailFileUri } from '@/utils/generateVideoThumbnail';
 
 function decodeMediaParam(value: string): MediaFile[] {
@@ -100,7 +101,10 @@ export default function GalleryScreen() {
       mediaTypes: ['images', 'videos'],
       allowsMultipleSelection: true,
       selectionLimit: remaining - selected.length,
-      quality: 0.8,
+      // Full quality and the original file: we compress JPEGs ourselves (compressImage), and
+      // anything lower makes iOS re-encode, which turns an animated GIF into a still JPEG.
+      quality: 1,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
     });
 
     if (result.canceled) {
@@ -125,7 +129,7 @@ export default function GalleryScreen() {
       .map((asset) => ({
         uri: asset.uri,
         name: asset.fileName || `media-${Date.now()}`,
-        type: asset.mimeType || 'image/jpeg',
+        type: asset.type === 'video' ? (asset.mimeType || 'video/mp4') : resolveImageMimeType(asset.mimeType, asset.fileName),
         size: asset.fileSize,
         caption: null,
       }));

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback } from 'react';
+import { isGifUrl } from '@/lib/media/gif';
 import { Animated, Pressable, StyleSheet, Text, View, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -326,7 +327,7 @@ function CardMediaItem({
         source={{ uri: item.url }}
         style={style}
         contentFit="cover"
-        recyclingKey={item.url.toLowerCase().endsWith('.gif') ? undefined : item.url}
+        recyclingKey={isGifUrl(item.url) ? undefined : item.url}
       />
       {!!item.caption && (
         <View style={styles.captionBadge}>
