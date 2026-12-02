@@ -244,6 +244,37 @@ export interface Message {
   reactions: Record<string, string[]>;
   /** System messages (e.g. "joined with 🎉") have no real author interaction. */
   isSystem?: boolean;
+  /**
+   * Photos (or GIFs) attached to the message, in order; absent or empty for text-only messages.
+   * Stored under the post's Storage folder so they're deleted with the post. `text` may be empty
+   * when there are images.
+   */
+  images?: MessageImage[];
+}
+
+/** A photo or GIF attached to a conversation or private-note thread message. */
+export interface MessageImage {
+  /** Firebase Storage download URL (a local file URI only while an optimistic message is sending). */
+  url: string;
+  /**
+   * Storage path, used to delete the file with the message:
+   * - conversation: `posts/{postId}/messages/{uploaderId}/{fileName}`
+   * - private-note thread: `posts/{postId}/privateNotes/{noteId}/{uploaderId}/{fileName}`
+   */
+  storagePath: string;
+  width: number;
+  height: number;
+  /** e.g. `image/jpeg`, `image/gif`. */
+  mimeType: string;
+}
+
+/** A picked image waiting to be sent with a message (local file, not uploaded yet). */
+export interface PendingMessageImage {
+  uri: string;
+  width: number;
+  height: number;
+  mimeType: string;
+  fileName: string | null;
 }
 
 export interface ChannelColorOption {
