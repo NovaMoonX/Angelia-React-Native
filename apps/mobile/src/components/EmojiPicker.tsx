@@ -1,9 +1,11 @@
-import React, { useState, useCallback, useMemo, memo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, memo, useRef } from 'react';
 import {
   FlatList,
+  Keyboard,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -199,12 +201,39 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
   const handleLongPressEmoji = useCallback((emoji: string) => {
     setVariantBase(emoji);
   }, []);
+  // The sheet sits above the keyboard while searching, so results aren't hidden under it.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSubscription = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, [visible]);
+
   const sheetHeight = useMemo(() => {
     const isCompact = variant === 'compact';
     const ratio = isCompact ? 0.55 : 0.75;
     const minHeight = isCompact ? 340 : 360;
-    return Math.max(minHeight, Math.floor(windowHeight * ratio));
-  }, [variant, windowHeight]);
+    const restingHeight = Math.max(minHeight, Math.floor(windowHeight * ratio));
+    if (keyboardHeight === 0) {
+      return restingHeight;
+    }
+    // Leave the status bar and a strip of backdrop (to tap and dismiss) above the sheet.
+    const roomAboveKeyboard = windowHeight - keyboardHeight - insets.top - 40;
+    return Math.min(restingHeight, roomAboveKeyboard);
+  }, [insets.top, keyboardHeight, variant, windowHeight]);
 
   const handleSelect = useCallback(
     (emoji: string) => {
@@ -322,7 +351,8 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
               styles.sheet,
               {
                 backgroundColor: theme.card,
-                paddingBottom: insets.bottom + 8,
+                paddingBottom: keyboardHeight > 0 ? 8 : insets.bottom + 8,
+                marginBottom: keyboardHeight,
                 height: sheetHeight,
               },
             ]}
@@ -415,7 +445,8 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                   </Pressable>
                 )}
               </View>
-              {manualEmojiInput.length > 0 && (
+              {/* When the pasted emoji's tone differs from the user's, the two choices below replace this row. */}
+              {manualEmojiInput.length > 0 && !manualToneChoice?.differs && (
                 <View
                   style={[
                     styles.customEntryButton,
@@ -434,7 +465,7 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                   >
                     {isManualEmojiValid ? 'Use this emoji' : 'That is not a valid emoji yet'}
                   </Text>
-                  {isManualEmojiValid && !manualToneChoice?.differs ? (
+                  {isManualEmojiValid ? (
                     <Pressable
                       onPress={() => handleSelect(manualEmojiInput)}
                       style={[styles.customEntryAction, { borderColor: theme.border }]}

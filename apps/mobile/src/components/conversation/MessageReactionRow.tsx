@@ -40,6 +40,8 @@ export function MessageReactionRow({
           onOpenReactionPicker();
         }}
         onLongPress={onLongPress}
+        accessibilityRole="button"
+        accessibilityLabel="Add reaction"
         style={[styles.addOnlyButton, { borderColor: theme.border }]}
         hitSlop={8}
       >
@@ -71,6 +73,8 @@ export function MessageReactionRow({
           onOpenReactionPicker();
         }}
         onLongPress={onLongPress}
+        accessibilityRole="button"
+        accessibilityLabel="Add reaction"
         style={[styles.addButton, { borderColor: theme.border }]}
       >
         <AddReactionIcon size={16} color={theme.mutedForeground} />
