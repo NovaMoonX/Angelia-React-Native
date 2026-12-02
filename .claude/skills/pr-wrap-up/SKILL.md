@@ -28,6 +28,11 @@ From `apps/mobile` (details in `SEEDING.md`):
 - **Nothing may cover the content:** run `.maestro/dismiss-overlays.yaml`, look at every image before publishing, and retake any with a sheet, prompt, toast or the Tools button on top.
 - **Tools:** `.claude/skills/pr-wrap-up/tools/qa-run.sh <ios|android> <name> [--link url] [--push payload.apns [--background]] [--flow flow.yaml]`. Pushes on iOS go through `xcrun simctl push` with the payloads in `.maestro/push/` and are opened from Notification Center like a person would.
 - **Names:** `<screen>-<ios|android>-<before|after>.png`, 40 characters at most.
+- **Gotchas:**
+  - If the branch switch adds or removes a route file, restart Metro with `--clear`. Otherwise it keeps the old route list and fails with `UnableToResolveError` or shows the wrong screen.
+  - Maestro `point:` values must be whole numbers (`"34%,22%"` or `"136,189"`); `"30%,18.6%"` fails the step without running it. iOS points are screen points (402 wide on the iPhone 16 Pro simulator); Android points are pixels (`adb shell wm size`).
+  - On iOS a message row is one accessibility element, so Maestro can't tap a chip or button inside it by text or label. Tap by point and check the result in a screenshot.
+  - Emulator writes from the app can occasionally take ~90 s to land. Before reading Firestore to confirm a save, wait for it (poll the document) rather than reading once.
 - **Publish:** `bash .claude/skills/pr-wrap-up/tools/publish-screenshots.sh <pr> <folder>` commits the PNGs to the `pr-screenshots` branch under `pr-<n>/` (never the PR branch) and prints `<img>` tags pinned to that commit. Paste them as printed, inside an HTML table, then confirm every URL loads.
 
 ## 2. Regression check
