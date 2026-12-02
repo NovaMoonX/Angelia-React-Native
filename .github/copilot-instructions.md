@@ -251,6 +251,7 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 `apps/mobile/docs/` holds mobile-app references that are not tied to a single feature date:
 - `release-process.md` — production release checklist
 - `ota-modals.md` — Firestore-driven feed modals
+- `design-ux.md` — design rules (alignment first) that the design reviewer measures every visible PR against
 
 Update these when release workflow or modal behavior changes.
 
