@@ -311,7 +311,7 @@ service cloud.firestore {
 
         allow delete: if isSignedIn()
           && request.auth.uid == resource.data.authorId
-          && resource.data.isSystem != true;
+          && resource.data.get('isSystem', false) != true;
       }
 
       // Comments subcollection under posts
@@ -396,7 +396,7 @@ service cloud.firestore {
 
           allow delete: if isSignedIn()
             && request.auth.uid == resource.data.authorId
-            && resource.data.isSystem != true;
+            && resource.data.get('isSystem', false) != true;
         }
       }
     }
