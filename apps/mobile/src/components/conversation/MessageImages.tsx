@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -9,7 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { MediaViewerModal } from '@/components/MediaViewerModal';
+import { MediaGalleryViewer, type GalleryItem } from '@/components/media/MediaGalleryViewer';
 import { useTheme } from '@/hooks/useTheme';
 import { isGifMimeType } from '@/lib/media/gif';
 import type { MessageImage } from '@/models/types';
@@ -35,6 +35,10 @@ interface MessageImagesProps {
   images: MessageImage[];
   /** Long-press on a photo opens the same actions as long-pressing the message. */
   onOpenActions?: () => void;
+  /** Called from the full-screen viewer's remove button ("Unsend photo"). */
+  onRemoveImage?: (image: MessageImage) => void;
+  /** Shows the remove button in the viewer. */
+  canRemoveImages?: boolean;
   style?: ViewStyle;
 }
 
@@ -48,11 +52,29 @@ function singleSize(image: MessageImage, bodyWidth: number) {
 }
 
 /** The photos and GIFs on a message, below its text. Tap opens the full-screen viewer. */
-export function MessageImages({ images, onOpenActions, style }: MessageImagesProps) {
+export function MessageImages({ images, onOpenActions, onRemoveImage, canRemoveImages, style }: MessageImagesProps) {
   const { theme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [bodyWidth, setBodyWidth] = useState(Math.max(windowWidth - BODY_WIDTH_ESTIMATE_INSET, 0));
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const galleryItems = useMemo<GalleryItem[]>(
+    () => {
+      // Keyed by file, not position, so the viewer keeps its place when a photo is removed.
+      const seen = new Map<string, number>();
+      return images.map((image) => {
+        const base = image.storagePath || image.url;
+        const count = seen.get(base) ?? 0;
+        seen.set(base, count + 1);
+        return {
+          key: count === 0 ? base : `${base}#${count}`,
+          type: 'image' as const,
+          uri: image.url,
+          mimeType: image.mimeType,
+        };
+      });
+    },
+    [images],
+  );
 
   if (images.length === 0) {
     return null;
@@ -147,8 +169,6 @@ export function MessageImages({ images, onOpenActions, style }: MessageImagesPro
     );
   }
 
-  const viewing = viewerIndex != null ? images[viewerIndex] : null;
-
   return (
     <View
       style={style}
@@ -160,12 +180,14 @@ export function MessageImages({ images, onOpenActions, style }: MessageImagesPro
       }}
     >
       {content}
-      <MediaViewerModal
-        uri={viewing?.url ?? ''}
-        mediaType="image"
-        visible={viewing != null}
+      <MediaGalleryViewer
+        items={galleryItems}
+        initialIndex={viewerIndex ?? 0}
+        visible={viewerIndex != null}
         onClose={() => setViewerIndex(null)}
-        caption={viewing && total > 1 ? `${viewerIndex! + 1} of ${total}` : null}
+        onRemove={onRemoveImage ? (index) => onRemoveImage(images[index]) : undefined}
+        canRemove={canRemoveImages ? () => true : undefined}
+        removeLabel="Unsend photo"
       />
     </View>
   );

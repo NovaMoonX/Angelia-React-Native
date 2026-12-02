@@ -504,11 +504,12 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 ### Deleting
 
 - [ ] Delete a photo message → its files are gone from Storage (`posts/{postId}/messages/{uid}/…` in the Emulator UI)
+- [ ] Unsend one photo (full screen → Unsend, your own messages only; conversation and private note) → it disappears for the other account too, the rest of the message stays, and its file is gone from Storage; on a photo-only message with one photo it offers to delete the message instead
 - [ ] Delete the post (or let it expire) → everything under `posts/{postId}/` goes with it
 
 ### Rules (emulator tokens)
 
-- [ ] Someone outside the circle can't upload to or read a conversation's photos; only the two participants can for a private note; only the uploader can delete; non-images and files over 15 MB are refused; a message can't change its photos after sending
+- [ ] Someone outside the circle can't upload to or read a conversation's photos; only the two participants can for a private note; only the uploader can delete; non-images and files over 15 MB are refused; you can only unsend (remove) photos from your own message, never add or replace them
 
 ### Posting a GIF
 

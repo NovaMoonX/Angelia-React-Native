@@ -1,0 +1,399 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { Image } from 'expo-image';
+import { Feather } from '@expo/vector-icons';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ZoomableImage } from '@/components/ZoomableImage';
+import { AudioAttachmentPlayer } from '@/components/AudioAttachmentPlayer';
+import { isGifMimeType } from '@/lib/media/gif';
+
+export interface GalleryItem {
+  /** Stable id, so the viewer keeps its place when items are removed. */
+  key: string;
+  type: 'image' | 'video' | 'audio';
+  uri: string;
+  mimeType?: string | null;
+  /** Shown on a video page until it is the visible page. */
+  thumbnailUri?: string | null;
+  /** Shown on an audio page. */
+  title?: string | null;
+  /** Shown at the bottom of the page. */
+  caption?: string | null;
+}
+
+interface MediaGalleryViewerProps {
+  items: GalleryItem[];
+  /** The page the viewer opens on. */
+  initialIndex: number;
+  visible: boolean;
+  onClose: () => void;
+  /**
+   * Shows a remove button on the pages `canRemove` allows. The caller confirms and updates the data;
+   * when `items` shrinks the viewer stays on the next page, or closes when none are left.
+   */
+  onRemove?: (index: number) => void;
+  canRemove?: (index: number) => boolean;
+  /** Label of the remove button, e.g. "Unsend photo". */
+  removeLabel?: string;
+}
+
+const BUTTON_SIZE = 44;
+const REMOVE_COLOR = '#F87171';
+
+function itemNoun(item: GalleryItem): string {
+  if (item.type === 'video') return 'Video';
+  if (item.type === 'audio') return 'Audio clip';
+  return isGifMimeType(item.mimeType) ? 'GIF' : 'Photo';
+}
+
+/** Mounted only while its page is the visible one, so leaving the page (or closing) stops playback. */
+function VideoPage({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = false;
+    p.play();
+  });
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="contain"
+      nativeControls
+    />
+  );
+}
+
+interface GalleryPageProps {
+  item: GalleryItem;
+  isActive: boolean;
+  width: number;
+  height: number;
+  position: number;
+  total: number;
+  onZoomedChange: (zoomed: boolean) => void;
+}
+
+const GalleryPage = React.memo(function GalleryPage({
+  item,
+  isActive,
+  width,
+  height,
+  position,
+  total,
+  onZoomedChange,
+}: GalleryPageProps) {
+  let content: React.ReactNode;
+  if (item.type === 'video') {
+    content = isActive ? (
+      <VideoPage uri={item.uri} />
+    ) : item.thumbnailUri ? (
+      <Image source={{ uri: item.thumbnailUri }} style={StyleSheet.absoluteFill} contentFit="contain" />
+    ) : null;
+  } else if (item.type === 'audio') {
+    content = (
+      <View style={styles.audioWrap}>
+        <AudioAttachmentPlayer uri={item.uri} variant="full" title={item.title} isActive={isActive} />
+      </View>
+    );
+  } else {
+    content = (
+      <ZoomableImage
+        uri={item.uri}
+        // Zoom resets when the page is left.
+        visible={isActive}
+        onZoomedChange={isActive ? onZoomedChange : undefined}
+      />
+    );
+  }
+
+  const isImage = item.type === 'image';
+  return (
+    <View
+      style={{ width, height }}
+      accessible={isImage}
+      accessibilityRole={isImage ? 'image' : undefined}
+      accessibilityLabel={isImage ? `${itemNoun(item)} ${position + 1} of ${total}` : undefined}
+    >
+      {content}
+    </View>
+  );
+});
+
+function GalleryContent({
+  items,
+  initialIndex,
+  onClose,
+  onRemove,
+  canRemove,
+  removeLabel,
+}: Omit<MediaGalleryViewerProps, 'visible'>) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const total = items.length;
+  const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), Math.max(total - 1, 0)));
+  const [zoomed, setZoomed] = useState(false);
+  const listRef = useRef<FlatList<GalleryItem>>(null);
+  const indexRef = useRef(index);
+
+  const goTo = useCallback((next: number) => {
+    indexRef.current = next;
+    setZoomed(false);
+    setIndex(next);
+  }, []);
+
+  // Items shrank (a photo was removed): stay on the next page, or close when none are left.
+  useEffect(() => {
+    setZoomed(false);
+    if (total === 0) {
+      onClose();
+      return;
+    }
+    if (indexRef.current > total - 1) {
+      const last = total - 1;
+      goTo(last);
+      listRef.current?.scrollToIndex({ index: last, animated: false });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total]);
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (width <= 0) return;
+      const next = Math.round(event.nativeEvent.contentOffset.x / width);
+      if (next !== indexRef.current && next >= 0 && next < total) {
+        goTo(next);
+      }
+    },
+    [width, total, goTo],
+  );
+
+  const step = (delta: number) => {
+    const next = indexRef.current + delta;
+    if (next < 0 || next > total - 1) return;
+    listRef.current?.scrollToIndex({ index: next, animated: true });
+    goTo(next);
+  };
+
+  const current = items[Math.min(index, total - 1)];
+  if (!current) {
+    return null;
+  }
+
+  const showNav = total > 1;
+  const showRemove = !!onRemove && !!canRemove && canRemove(index);
+  const sideInset = (safe: number) => Math.max(12, safe + 8);
+
+  return (
+    // GestureHandlerRootView is required inside a Modal on Android so that GestureDetector
+    // receives touch events from the modal's separate native window.
+    <GestureHandlerRootView style={styles.overlay}>
+      <FlatList
+        // A new width (rotation) re-lays out the pages on the current one.
+        key={width}
+        ref={listRef}
+        data={items}
+        keyExtractor={(item) => item.key}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        // Paging waits while the image is zoomed so a drag pans the image instead.
+        scrollEnabled={showNav && !zoomed}
+        initialScrollIndex={index}
+        initialNumToRender={3}
+        windowSize={3}
+        removeClippedSubviews={false}
+        getItemLayout={(_data, i) => ({ length: width, offset: width * i, index: i })}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        extraData={index}
+        renderItem={({ item, index: i }) => (
+          <GalleryPage
+            item={item}
+            isActive={i === index}
+            width={width}
+            height={height}
+            position={i}
+            total={total}
+            onZoomedChange={setZoomed}
+          />
+        )}
+      />
+
+      <Pressable
+        style={[styles.roundButton, { top: insets.top + 12, right: 20 }]}
+        onPress={onClose}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="Close"
+      >
+        <Feather name="x" size={26} color="#FFF" />
+      </Pressable>
+
+      {showNav ? (
+        <View
+          style={[styles.counterRow, { top: insets.top + 12 }]}
+          pointerEvents="none"
+          accessible
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={`${itemNoun(current)} ${index + 1} of ${total}`}
+        >
+          <Text style={styles.counterText}>{`${index + 1} of ${total}`}</Text>
+        </View>
+      ) : null}
+
+      {showNav && !zoomed && index > 0 ? (
+        <Pressable
+          style={[styles.roundButton, styles.arrow, { left: sideInset(insets.left) }]}
+          onPress={() => step(-1)}
+          accessibilityRole="button"
+          accessibilityLabel="Previous"
+        >
+          <Feather name="chevron-left" size={26} color="#FFF" />
+        </Pressable>
+      ) : null}
+      {showNav && !zoomed && index < total - 1 ? (
+        <Pressable
+          style={[styles.roundButton, styles.arrow, { right: sideInset(insets.right) }]}
+          onPress={() => step(1)}
+          accessibilityRole="button"
+          accessibilityLabel="Next"
+        >
+          <Feather name="chevron-right" size={26} color="#FFF" />
+        </Pressable>
+      ) : null}
+
+      {!!current.caption || showRemove ? (
+        <View style={[styles.bottomStack, { bottom: insets.bottom + 16 }]} pointerEvents="box-none">
+          {!!current.caption && (
+            <View style={styles.captionContainer}>
+              <Text style={styles.captionText}>{current.caption}</Text>
+            </View>
+          )}
+          {showRemove ? (
+            <Pressable
+              style={styles.removeButton}
+              onPress={() => onRemove?.(index)}
+              accessibilityRole="button"
+              accessibilityLabel={removeLabel ?? 'Remove'}
+            >
+              <Feather name="trash-2" size={18} color={REMOVE_COLOR} />
+              <Text style={styles.removeText}>{removeLabel ?? 'Remove'}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </GestureHandlerRootView>
+  );
+}
+
+/**
+ * Full-screen viewer for a set of images, GIFs, videos and audio clips: swipe (or use the arrows)
+ * to move between them. Images pinch-zoom and pan; while zoomed a drag pans the image and paging
+ * waits. Only the visible page plays.
+ */
+export function MediaGalleryViewer({ visible, ...rest }: MediaGalleryViewerProps) {
+  return (
+    <Modal
+      visible={visible}
+      animationType="fade"
+      transparent
+      statusBarTranslucent
+      onRequestClose={rest.onClose}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
+    >
+      {/* Content mounts per open, so it starts on `initialIndex` and players are released on close. */}
+      {visible ? <GalleryContent {...rest} /> : null}
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  roundButton: {
+    position: 'absolute',
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
+    borderRadius: BUTTON_SIZE / 2,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  arrow: {
+    top: '50%',
+    marginTop: -BUTTON_SIZE / 2,
+  },
+  counterRow: {
+    position: 'absolute',
+    left: 72,
+    right: 72,
+    height: BUTTON_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  counterText: {
+    color: '#FFF',
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  bottomStack: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    gap: 12,
+    zIndex: 10,
+  },
+  captionContainer: {
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  captionText: {
+    color: '#FFF',
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  removeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: BUTTON_SIZE,
+    paddingHorizontal: 18,
+    borderRadius: BUTTON_SIZE / 2,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  removeText: {
+    color: REMOVE_COLOR,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
+  },
+  audioWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+});

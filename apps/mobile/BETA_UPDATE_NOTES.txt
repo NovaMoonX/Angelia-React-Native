@@ -26,7 +26,7 @@ Current branch highlights (1.0.10):
 - Busy messages stay tidy: popular reactions show a short "You, Sam O. +10" label, and long-pressing any message or reaction shows everyone who reacted.
 - The emoji picker now stays above the keyboard while you search.
 - Reactions in different skin tones now share one bubble, like Slack: 👍 and 👍🏾 count together, and tapping adds yours in your own tone.
-- Share photos and GIFs in conversations and private notes — up to 5 at once, shown right in the thread. Tap one to see it full screen.
+- Share photos and GIFs in conversations and private notes — up to 5 at once, shown right in the thread. Tap one to see it full screen, and unsend any one of them.
 - GIFs you post now stay animated instead of freezing on the first frame.
 - Messages you send back to back now read as one: your name and photo show once at the top.
 - Account now has a "What's new" row that lists what changed in every update, and the update pop-up shows once per version (combining any you skipped) instead of once per phone.

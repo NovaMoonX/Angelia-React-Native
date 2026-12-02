@@ -7,12 +7,19 @@ import Animated, {
   useAnimatedStyle,
   withSpring,
   clamp,
+  useAnimatedReaction,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 interface ZoomableImageProps {
   uri: string;
   /** Pass `visible` so the zoom state is reset when the modal closes. */
   visible: boolean;
+  /**
+   * Called when the image becomes zoomed in or returns to 1×, so a parent pager can stop paging
+   * while the image is panned.
+   */
+  onZoomedChange?: (zoomed: boolean) => void;
 }
 
 const MIN_SCALE = 1;
@@ -28,7 +35,7 @@ const DOUBLE_TAP_ZOOM = 2.5;
  * Intended to be used inside a full-screen `Modal`. Wrap the modal's content
  * in a `GestureHandlerRootView` if gestures don't activate on Android.
  */
-export function ZoomableImage({ uri, visible }: ZoomableImageProps) {
+export function ZoomableImage({ uri, visible, onZoomedChange }: ZoomableImageProps) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const scale = useSharedValue(MIN_SCALE);
@@ -51,6 +58,16 @@ export function ZoomableImage({ uri, visible }: ZoomableImageProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  useAnimatedReaction(
+    () => scale.value > MIN_SCALE + 0.05,
+    (zoomed, previous) => {
+      if (onZoomedChange && zoomed !== previous && (previous != null || zoomed)) {
+        scheduleOnRN(onZoomedChange, zoomed);
+      }
+    },
+    [onZoomedChange],
+  );
+
   const pinchGesture = Gesture.Pinch()
     .onUpdate((e) => {
       scale.value = clamp(savedScale.value * e.scale, MIN_SCALE, MAX_SCALE);
@@ -68,8 +85,18 @@ export function ZoomableImage({ uri, visible }: ZoomableImageProps) {
       }
     });
 
+  // The pan only takes over once zoomed (or during a two-finger pinch). At 1× it fails at once,
+  // so a swipe on the image reaches a horizontal pager around it.
   const panGesture = Gesture.Pan()
     .averageTouches(true)
+    .manualActivation(true)
+    .onTouchesMove((e, manager) => {
+      if (scale.value > MIN_SCALE + 0.05 || e.numberOfTouches >= 2) {
+        manager.activate();
+      } else {
+        manager.fail();
+      }
+    })
     .onUpdate((e) => {
       if (scale.value <= MIN_SCALE) return;
       // Limit pan so image can't be dragged completely off screen

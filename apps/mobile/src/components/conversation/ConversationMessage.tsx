@@ -8,7 +8,7 @@ import { useAppSelector } from '@/store/hooks';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { useTheme } from '@/hooks/useTheme';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
-import type { Message } from '@/models/types';
+import type { Message, MessageImage } from '@/models/types';
 
 interface ConversationMessageProps {
   message: Message;
@@ -30,6 +30,8 @@ interface ConversationMessageProps {
   onAvatarPress?: () => void;
   onToggleReaction?: (emoji: string) => void;
   onOpenReactionPicker?: () => void;
+  /** Unsend one photo (author only; the viewer shows the button when set). */
+  onRemoveImage?: (image: MessageImage) => void;
 }
 
 export function ConversationMessage({
@@ -47,6 +49,7 @@ export function ConversationMessage({
   onAvatarPress,
   onToggleReaction,
   onOpenReactionPicker,
+  onRemoveImage,
 }: ConversationMessageProps) {
   const author = useAppSelector((state) =>
     state.users.users.find((u) => u.id === message.authorId),
@@ -203,6 +206,8 @@ export function ConversationMessage({
             images={message.images!}
             onOpenActions={onOpenActions}
             style={hasText ? styles.images : styles.imagesAlone}
+            canRemoveImages={Boolean(onRemoveImage) && message.authorId === currentUserId}
+            onRemoveImage={onRemoveImage}
           />
         ) : null}
 
