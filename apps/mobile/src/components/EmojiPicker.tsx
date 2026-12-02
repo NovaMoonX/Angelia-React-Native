@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { useTheme } from '@/hooks/useTheme';
 import { EMOJI_CATEGORIES, type EmojiCategory } from '@/constants/emojiData';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -22,7 +23,6 @@ import { saveEmojiSkinTone } from '@/store/actions/userActions';
 import {
   SKIN_TONE_OPTIONS,
   SKIN_TONE_SAMPLE_EMOJI,
-  SKIN_TONE_SAMPLE_OFFSET_RATIO,
   applySkinTone,
   emojiMatchKey,
   getSkinTone,
@@ -32,6 +32,8 @@ import type { EmojiSkinTone } from '@/models/types';
 
 const NUM_COLUMNS = 8;
 const EMOJI_CELL_SIZE = 44;
+/** Left and right inset of the sheet's content (search box, tabs, grid ink). */
+const SHEET_INSET = 16;
 const HEADER_HEIGHT = 36;
 // One emoji, optionally skin-toned (U+1F3FB–1F3FF) or a ZWJ sequence of them.
 const SINGLE_EMOJI_REGEX = /^(?:\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$/u;
@@ -51,11 +53,13 @@ interface EmojiPickerProps {
 const EmojiCell = memo(function EmojiCell({
   emoji,
   skinTone,
+  cellWidth,
   onPress,
   onLongPress,
 }: {
   emoji: string;
   skinTone: EmojiSkinTone | null;
+  cellWidth: number;
   onPress: (emoji: string) => void;
   onLongPress: (emoji: string) => void;
 }) {
@@ -64,7 +68,7 @@ const EmojiCell = memo(function EmojiCell({
     <Pressable
       onPress={() => onPress(toned)}
       onLongPress={supportsSkinTone(emoji) ? () => onLongPress(emoji) : undefined}
-      style={styles.emojiCell}
+      style={[styles.emojiCell, { width: cellWidth }]}
     >
       <Text style={styles.emojiCellText}>{toned}</Text>
     </Pressable>
@@ -121,18 +125,20 @@ function buildSections(
 const EmojiRow = memo(function EmojiRow({
   emojis,
   skinTone,
+  cellWidth,
   onPress,
   onLongPress,
 }: {
   emojis: string[];
   skinTone: EmojiSkinTone | null;
+  cellWidth: number;
   onPress: (emoji: string) => void;
   onLongPress: (emoji: string) => void;
 }) {
   return (
     <View style={styles.row}>
       {emojis.map((e) => (
-        <EmojiCell key={e} emoji={e} skinTone={skinTone} onPress={onPress} onLongPress={onLongPress} />
+        <EmojiCell key={e} emoji={e} skinTone={skinTone} cellWidth={cellWidth} onPress={onPress} onLongPress={onLongPress} />
       ))}
     </View>
   );
@@ -142,7 +148,23 @@ const EmojiRow = memo(function EmojiRow({
 export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }: EmojiPickerProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  // Spread the 8 columns across the sheet so the first and last emoji sit SHEET_INSET from the
+  // edges, like the search box above (fixed 44pt cells left the spare width all on the right).
+  const gridLayout = useMemo(() => {
+    const glyphInk = 26;
+    // Solve sidePadding + (cellWidth - glyphInk) / 2 = SHEET_INSET with
+    // cellWidth = (windowWidth - 2 * sidePadding) / NUM_COLUMNS.
+    const sidePadding = Math.max(
+      0,
+      ((SHEET_INSET + glyphInk / 2 - windowWidth / (2 * NUM_COLUMNS)) * NUM_COLUMNS) / (NUM_COLUMNS - 1),
+    );
+    return {
+      sidePadding,
+      cellWidth: (windowWidth - 2 * sidePadding) / NUM_COLUMNS,
+      headerInset: Math.max(0, SHEET_INSET - sidePadding),
+    };
+  }, [windowWidth]);
   const dispatch = useAppDispatch();
   const skinTone = useAppSelector(selectEmojiSkinTone);
   const [search, setSearch] = useState('');
@@ -289,7 +311,7 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
       if (item.type === 'header') {
         return (
           <Text
-            style={[styles.sectionHeader, { color: theme.mutedForeground }]}
+            style={[styles.sectionHeader, { color: theme.mutedForeground, paddingHorizontal: gridLayout.headerInset }]}
           >
             {item.title}
           </Text>
@@ -299,12 +321,13 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
         <EmojiRow
           emojis={item.emojis}
           skinTone={skinTone}
+          cellWidth={gridLayout.cellWidth}
           onPress={handleSelect}
           onLongPress={handleLongPressEmoji}
         />
       );
     },
-    [handleLongPressEmoji, handleSelect, skinTone, theme.mutedForeground],
+    [gridLayout.cellWidth, handleLongPressEmoji, handleSelect, skinTone, theme.mutedForeground],
   );
 
   const keyExtractor = useCallback((item: SectionItem) => item.key, []);
@@ -399,7 +422,8 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                       style={[
                         styles.toneOption,
                         {
-                          borderColor: option.tone === skinTone ? theme.primary : 'transparent',
+                          // Unselected options keep a faint ring (as in Account) so dark tones read on dark sheets.
+                          borderColor: option.tone === skinTone ? theme.primary : theme.border,
                           backgroundColor: option.tone === skinTone ? `${theme.primary}18` : 'transparent',
                         },
                       ]}
@@ -582,7 +606,7 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                 }, 100);
               }}
               style={styles.list}
-              contentContainerStyle={styles.listContent}
+              contentContainerStyle={[styles.listContent, { paddingHorizontal: gridLayout.sidePadding }]}
               keyboardShouldPersistTaps="handled"
               onScroll={handleScroll}
               scrollEventThrottle={16}
@@ -696,7 +720,7 @@ const styles = StyleSheet.create({
   },
   toneButtonEmoji: {
     fontSize: 18,
-    transform: [{ translateX: 18 * SKIN_TONE_SAMPLE_OFFSET_RATIO }],
+    transform: [{ translateX: 18 * SKIN_TONE_SAMPLE_OFFSET }],
   },
   toneRow: {
     paddingHorizontal: 16,
@@ -724,7 +748,7 @@ const styles = StyleSheet.create({
   },
   toneOptionEmoji: {
     fontSize: 24,
-    transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET_RATIO }],
+    transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET }],
   },
   toneChoiceRow: {
     flexDirection: 'row',

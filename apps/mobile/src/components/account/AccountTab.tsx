@@ -23,7 +23,8 @@ import { saveProfile, saveStatus, clearStatus, uploadAndSaveAvatar, saveEmojiSki
 import { completeTask } from '@/store/actions/taskActions';
 import { AVATAR_PRESETS, BETA_FEEDBACK_FORM_URL } from '@/models/constants';
 import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
-import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, SKIN_TONE_SAMPLE_OFFSET_RATIO, applySkinTone } from '@/lib/emoji/skinTone';
+import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
+import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { formatExactExpiry } from '@/lib/timeUtils';
 
 export function AccountTab() {
@@ -416,7 +417,7 @@ const styles = StyleSheet.create({
   },
   skinToneEmoji: {
     fontSize: 24,
-    transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET_RATIO }],
+    transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET }],
   },
   profileCard: {
     padding: 20,

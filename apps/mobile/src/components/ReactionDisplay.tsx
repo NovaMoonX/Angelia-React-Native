@@ -72,10 +72,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
   },
+  // Explicit line heights: without one, iOS sizes the line for the text font and clips the taller
+  // emoji glyph at large Dynamic Type sizes.
   emoji: {
     fontSize: 16,
+    lineHeight: 22,
   },
   label: {
     fontSize: 12,
+    lineHeight: 16,
   },
 });

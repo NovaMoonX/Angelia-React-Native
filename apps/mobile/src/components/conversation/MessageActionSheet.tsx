@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Modal } from '@/components/ui/Modal';
@@ -46,6 +46,14 @@ export function MessageActionSheet({
   const usersMap = useAppSelector(selectAllUsersMapById);
   const skinTone = useAppSelector(selectEmojiSkinTone);
 
+  const reactionsListRef = useRef<ScrollView>(null);
+  // Flash the scroll indicator on open (iOS hides it at rest) so a long list reads as scrollable.
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => { reactionsListRef.current?.flashScrollIndicators(); }, 400);
+    return () => { clearTimeout(timer); };
+  }, [visible]);
+
   if (!message) {
     return null;
   }
@@ -79,7 +87,12 @@ export function MessageActionSheet({
         {reactionGroups.length > 0 ? (
           <View style={styles.reactionsSection}>
             <Text style={[styles.reactionsTitle, { color: theme.mutedForeground }]}>Reactions</Text>
-            <ScrollView style={styles.reactionsList} nestedScrollEnabled>
+            <ScrollView
+              ref={reactionsListRef}
+              style={styles.reactionsList}
+              nestedScrollEnabled
+              persistentScrollbar
+            >
               {reactionGroups.map((group) => (
                 <View key={group.key} style={styles.reactionRow}>
                   <Text style={styles.reactionRowEmoji}>{group.emoji}</Text>
@@ -147,7 +160,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   reactionsList: {
-    maxHeight: 180,
+    // 6.5 rows (22 line height + 8 padding each): a half row peeks out when there are more.
+    maxHeight: 195,
   },
   // Emoji, count and names share one line height so the count and the first line of names sit
   // on the same baseline, with the emoji centred on that line.

@@ -77,6 +77,7 @@ export function MessageReactionRow({
         onLongPress={onLongPress}
         accessibilityRole="button"
         accessibilityLabel="Add reaction"
+        hitSlop={8}
         style={[styles.addButton, { borderColor: theme.border }]}
       >
         <AddReactionIcon size={16} color={theme.mutedForeground} />
