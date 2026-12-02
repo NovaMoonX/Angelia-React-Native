@@ -18,5 +18,5 @@ Current branch highlights (1.0.10):
 - Daily reminder taps now open post creation with the prompt shown as a hint above your draft (the wind-down reminder too) instead of filling your draft with the prompt text.
 - Unread activity no longer quietly disappears when you open the app — replies, reactions, and new posts from your people stay unread until you actually look at them.
 - Opening Angelia (or coming back to it) now starts you at the top of your feed, even while new posts are still loading in.
-- Circle invite links work again: tap one to see the Circle and join, or get a clear message if the link is old or the Circle is gone.
+- Circle invite links now open a preview of the Circle so you can join in one tap, or tell you clearly if the link is old or the Circle is gone.
 - Conversation threads read more cleanly: replies no longer repeat the message they answer, and thread lines always end at a reply.
