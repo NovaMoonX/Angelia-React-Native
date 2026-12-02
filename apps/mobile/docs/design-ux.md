@@ -37,6 +37,7 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 - **An icon or an emoji, not both** (`.github/copilot-instructions.md` "Icon + emoji: no duplicates").
 - **Tap targets are at least 44pt (iOS) / 48dp (Android)**, even when the drawn mark is smaller (`hitSlop` or padding), and neighbouring targets don't overlap.
 - **Every state is designed:** loading (skeletons the shape of the content), empty (warm, with the next step), error (says what happened and what to do), pressed and disabled.
+- **Indicators point where the content is.** A "new" pill, unread badge or arrow says which way the thing is (above ↑, below ↓, one indicator per direction when both apply) and goes away once the thing is on screen; it never points at something already visible. Miss: the feed's "1 new post ↑" showed while the feed was at the top with that post in view.
 
 ## How to measure
 
