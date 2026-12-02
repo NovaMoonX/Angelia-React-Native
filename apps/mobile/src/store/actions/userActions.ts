@@ -6,6 +6,7 @@ import {
   updateUserProfile as firestoreUpdateUserProfile,
   updateUserStatus as firestoreUpdateUserStatus,
   updateEmojiSkinTone as firestoreUpdateEmojiSkinTone,
+  updateLastSeenWhatsNewVersion as firestoreUpdateLastSeenWhatsNewVersion,
 } from '@/services/firebase/firestore';
 import { uploadUserAvatar } from '@/services/firebase/storage';
 import { setCurrentUser, updateCurrentUser, updateCurrentUserStatus } from '@/store/slices/usersSlice';
@@ -126,6 +127,37 @@ export const saveEmojiSkinTone = createAsyncThunk(
       return emojiSkinTone;
     } catch (err) {
       dispatch(updateCurrentUser({ emojiSkinTone: previous }));
+      return rejectWithValue(err instanceof Error ? err.message : err);
+    }
+  },
+);
+
+/**
+ * Records that the user has seen "What's new" up to `version` (the installed app version). Applied
+ * optimistically so the modal closes for good right away; rolled back if the write fails (it then
+ * shows again next launch). Demo mode keeps it local.
+ */
+export const saveLastSeenWhatsNewVersion = createAsyncThunk(
+  'users/saveLastSeenWhatsNewVersion',
+  async (
+    version: string,
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) return rejectWithValue('User not authenticated');
+
+    const previous = user.lastSeenWhatsNewVersion ?? null;
+    dispatch(updateCurrentUser({ lastSeenWhatsNewVersion: version }));
+    if (isDemoActive(getState)) {
+      return version;
+    }
+
+    try {
+      await firestoreUpdateLastSeenWhatsNewVersion(user.id, version);
+      return version;
+    } catch (err) {
+      dispatch(updateCurrentUser({ lastSeenWhatsNewVersion: previous }));
       return rejectWithValue(err instanceof Error ? err.message : err);
     }
   },

@@ -50,6 +50,31 @@ export interface UserSecret {
   customChannelCount: number;
   /** Preferred emoji skin tone for reactions and pickers; `null` = default yellow. Owner-only (usersSecret). */
   emojiSkinTone: EmojiSkinTone | null;
+  /**
+   * Highest app version whose "What's new" the user has seen or skipped (e.g. "1.0.10").
+   * New accounts start at the version they signed up on; `null` = never recorded (existing accounts).
+   * Owner-only (usersSecret), so it follows the account across devices.
+   */
+  lastSeenWhatsNewVersion: string | null;
+}
+
+/** One line in a "What's new" release: keep titles short and friendly. */
+export interface WhatsNewEntry {
+  emoji: string;
+  title: string;
+  description?: string;
+}
+
+/** What shipped in one app version. See `src/constants/whatsNew.ts` for the rules. */
+export interface WhatsNewRelease {
+  /** Semantic version, matching `APP_VERSION` when it ships (e.g. "1.0.10"). */
+  version: string;
+  /** Release date, `YYYY-MM-DD`. Used for the 90-day cutoff on the combined modal. */
+  date: string;
+  /** Whether the "What's new" modal fires for this release. The Account history lists every release. */
+  showModal: boolean;
+  /** At most 5 entries; bug fixes get at most one combined "Fixes and polish" line. */
+  entries: WhatsNewEntry[];
 }
 
 /**
@@ -58,7 +83,7 @@ export interface UserSecret {
  */
 export interface User extends UserPublic, UserPrivate, UserSecret {}
 
-export type NewUser = Omit<User, 'joinedAt' | 'accountProgress' | 'customChannelCount' | 'status' | 'emojiSkinTone'>;
+export type NewUser = Omit<User, 'joinedAt' | 'accountProgress' | 'customChannelCount' | 'status' | 'emojiSkinTone' | 'lastSeenWhatsNewVersion'>;
 
 export interface FcmTokenEntry {
   /** Stable per-device ID stored locally in AsyncStorage. */

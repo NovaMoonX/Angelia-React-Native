@@ -139,6 +139,11 @@ export const selectEmojiSkinTone = (state: RootState) => {
   return state.users.currentUser?.emojiSkinTone ?? null;
 };
 
+/** Highest app version whose "What's new" the signed-in user has seen (`null` = never recorded). */
+export const selectLastSeenWhatsNewVersion = (state: RootState) => {
+  return state.users.currentUser?.lastSeenWhatsNewVersion ?? null;
+};
+
 export const selectAllUsersMapById = createSelector(
   [(state: RootState) => state.users.users],
   (users) => {
