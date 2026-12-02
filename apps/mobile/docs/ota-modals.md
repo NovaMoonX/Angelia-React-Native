@@ -1,5 +1,7 @@
 # OTA / Server-Side Feed Modals
 
+> "OTA" in this file means these Firestore-driven modals. Over-the-air **code** updates (EAS Update) are a different thing: see [release-process.md §4](./release-process.md#4-over-the-air-updates).
+
 These are the three modals that can be triggered remotely via Firestore without a new app release. They are all controlled by the `useFeedModals` hook (`src/hooks/useFeedModals.ts`) and rendered in `src/app/(protected)/feed.tsx`.
 
 ---

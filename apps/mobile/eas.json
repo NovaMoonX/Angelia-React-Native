@@ -17,6 +17,10 @@
       "autoIncrement": true,
       "channel": "production",
       "environment": "production"
+    },
+    "pr": {
+      "extends": "production",
+      "channel": "pr-builds"
     }
   },
   "submit": {
@@ -24,6 +28,9 @@
       "android": {
         "track": "internal"
       }
+    },
+    "pr": {
+      "extends": "production"
     }
   }
 }
