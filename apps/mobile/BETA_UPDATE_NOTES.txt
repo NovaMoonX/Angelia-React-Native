@@ -3,7 +3,7 @@ Beta update notes
 Last updated: 2026-12-02
 Current version: 1.0.10
 Next version:
-Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84)
+Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones
 
 Use this file as the source for the next beta update modal. Keep it short, warm, and focused on what changed for beta testers.
 
@@ -20,3 +20,8 @@ Current branch highlights (1.0.10):
 - Opening Angelia (or coming back to it) now starts you at the top of your feed, even while new posts are still loading in.
 - Circle invite links now open a preview of the Circle so you can join in one tap, or tell you clearly if the link is old or the Circle is gone.
 - Conversation threads read more cleanly: replies no longer repeat the message they answer, and thread lines always end at a reply.
+- 😂 is now one of the go-to reactions everywhere, and the message menu adds 👍, 👎 and ‼️ to its quick picks.
+- Pick your emoji skin tone in Account or right from the emoji picker; long-press an emoji to use a different tone just once.
+- Paste or search a toned emoji (like 👍🏿) to find it fast, use it as pasted or in your own tone, and make it your default in a tap.
+- Busy messages stay tidy: popular reactions show a short "You, Sam O. +10" label, and long-pressing any message or reaction shows everyone who reacted.
+- The emoji picker now stays above the keyboard while you search.

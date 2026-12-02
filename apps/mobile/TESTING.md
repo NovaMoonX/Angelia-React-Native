@@ -32,11 +32,18 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `fix/section-1-core-bug-fixes`** (test these before merge):
+**New in `feature/emoji-reactions-skin-tones`** (test these before merge):
 
 | # | Feature | Section |
 |---|---|---|
-| 1 | Circle join links, public invite preview, QR/code routing, server-side invite validation | [Feature 6](#feature-6-circle-join-links--public-invite-preview) |
+| 1 | 😂 default, message quick reactions, scalable reaction chips, long-press to open the menu | [Feature 11](#feature-11-emoji-reactions-skin-tones-and-scaling) |
+| 2 | Emoji skin tones (Account, picker, pasted emoji) | [Feature 11](#feature-11-emoji-reactions-skin-tones-and-scaling) |
+
+**From `fix/section-1-core-bug-fixes`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Circle join links, public invite preview, QR/code routing, server-side invite validation | [Feature 9](#feature-9-circle-join-links--public-invite-preview) |
 | 2 | Conversation depth-2 replies (root lineage + thread lines) | [Feature 10](#feature-10-conversation-depth-2-thread-replies) |
 
 Features 1–5 below are inherited regression coverage from prior branches (inbox, expiring filters, private notes, etc.).
@@ -394,6 +401,35 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 ### iPhone
 
 - [ ] Repeat one depth-2 reply chain and confirm nesting and lines match Android
+
+---
+
+## Feature 11: Emoji Reactions, Skin Tones, and Scaling
+
+**Devices:** Android + iPhone. Seed with `npm run seed && npm run seed -- --scope reactions-scale`, sign in as Alex, open `angelia://conversation?postId=fixture-post-alex-party`.
+
+### Defaults and quick reactions
+
+- [ ] Post reaction picker, post detail quick row, and conversation pickers all offer 😂
+- [ ] Long-press a message → the menu's quick row offers ❤️ 😂 👍 👎 ‼️ 😮 😢 🎉 (minus any you've already used), up to 8
+
+### Scaling and states
+
+- [ ] Message with one emoji from 12 people → one chip reading "You, Sam O. +10" (never a list that runs off the screen)
+- [ ] Message with 12 different emoji → compact chips with counts that wrap onto lines inside the screen
+- [ ] 👍 and 👍🏾 on the same message are separate chips; your own reaction is highlighted
+- [ ] Long-press the message, a reaction chip, or the add-reaction button → the message menu opens; its Reactions list shows every emoji with everyone's full names
+- [ ] Tap a chip → toggles your reaction (doesn't open the menu)
+
+### Skin tones
+
+- [ ] Account → Emoji skin tone → pick a tone → the radio moves, and it survives a restart (saved to `usersSecret/{uid}.emojiSkinTone`)
+- [ ] Emoji picker → tap the ✋ button → "Your skin tone" row → pick a tone → hands and people in the grid use it; quick rows use it too
+- [ ] Long-press a hand/person emoji in the picker → "Pick a tone for …" strip → choose a tone for that one reaction without changing your default
+- [ ] Search with a toned emoji (paste 👍🏿) → 👍 shows in your tone; "As pasted" and "Your tone" buttons appear when they differ; "Make ✋🏿 my default skin tone" saves the pasted tone as your default
+- [ ] Typing a word ("hand") searches categories and shows no "not a valid emoji" warning
+- [ ] With the keyboard open, the picker sits above it and results stay visible
+- [ ] Changing your tone doesn't change reactions you already left (they keep the tone you picked at the time)
 
 ---
 
