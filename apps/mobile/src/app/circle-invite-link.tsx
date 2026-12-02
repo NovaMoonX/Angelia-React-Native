@@ -213,6 +213,9 @@ export default function CircleInviteLinkScreen() {
               <View style={styles.channelInfo}>
                 <Badge
                   style={{
+                    // Badge defaults to alignSelf: 'flex-start' (right in a row); this card's
+                    // column is centred, so centre the name with the rest.
+                    alignSelf: 'center',
                     backgroundColor: colors.backgroundColor,
                     borderColor: colors.backgroundColor,
                   }}
