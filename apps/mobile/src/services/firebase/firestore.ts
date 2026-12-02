@@ -1350,7 +1350,7 @@ export async function toggleMessageReaction(
   await runTransaction(getDb(), async (transaction) => {
     const messageRef = doc(getDb(), 'posts', postId, 'messages', messageId);
     const messageSnap = await transaction.get(messageRef);
-    if (!messageSnap.exists()) {
+    if (!messageSnap.exists) {
       return;
     }
 
@@ -1702,7 +1702,7 @@ export async function togglePrivateNoteThreadMessageReaction(
   await runTransaction(getDb(), async (transaction) => {
     const messageRef = doc(getDb(), 'posts', postId, 'privateNotes', noteId, 'messages', messageId);
     const messageSnap = await transaction.get(messageRef);
-    if (!messageSnap.exists()) {
+    if (!messageSnap.exists) {
       return;
     }
 
