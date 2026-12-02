@@ -128,7 +128,8 @@ export default function GalleryScreen() {
       })
       .map((asset) => ({
         uri: asset.uri,
-        name: asset.fileName || `media-${Date.now()}`,
+        // Keep an extension when the picker gives no name, so a GIF's path still ends in .gif.
+        name: asset.fileName || `media-${Date.now()}.${asset.type === 'video' ? 'mp4' : resolveImageMimeType(asset.mimeType, null) === 'image/gif' ? 'gif' : 'jpg'}`,
         type: asset.type === 'video' ? (asset.mimeType || 'video/mp4') : resolveImageMimeType(asset.mimeType, asset.fileName),
         size: asset.fileSize,
         caption: null,

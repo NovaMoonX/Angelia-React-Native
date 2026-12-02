@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
+import { MessageImages } from '@/components/conversation/MessageImages';
 import { MessageReactionRow } from '@/components/conversation/MessageReactionRow';
 import { useAppSelector } from '@/store/hooks';
 import { getRelativeTime } from '@/lib/timeUtils';
@@ -13,6 +14,13 @@ interface ConversationMessageProps {
   message: Message;
   isThreaded: boolean;
   hasReplies?: boolean;
+  /**
+   * Continues the previous message as one burst from the same person: no avatar or name line,
+   * tighter spacing, the body still aligned with the messages around it.
+   */
+  isContinuation?: boolean;
+  /** The next message continues this one's burst: skip the lone add-reaction button (the burst's last message has it). */
+  isFollowedByContinuation?: boolean;
   continuationDepths?: number[];
   depth?: number;
   currentUserId?: string | null;
@@ -28,6 +36,8 @@ export function ConversationMessage({
   message,
   isThreaded,
   hasReplies = false,
+  isContinuation = false,
+  isFollowedByContinuation = false,
   continuationDepths = [],
   depth = 0,
   currentUserId = null,
@@ -80,6 +90,8 @@ export function ConversationMessage({
   const rowPaddingLeft = BASE_LEFT_PADDING + clampedDepth * INDENT;
   const avatarCenterX = BASE_LEFT_PADDING + clampedDepth * INDENT + AVATAR_SIZE / 2;
   const parentAvatarCenterX = BASE_LEFT_PADDING + parentDepth * INDENT + AVATAR_SIZE / 2;
+  const hasText = message.text.trim().length > 0;
+  const hasImages = (message.images?.length ?? 0) > 0;
   const canInteract = Boolean(onOpenActions) && isPersistedMessage(message);
   const canShowReactions =
     showReactions &&
@@ -89,6 +101,12 @@ export function ConversationMessage({
   return (
     <Pressable
       onLongPress={onOpenActions}
+      accessibilityActions={canInteract ? [{ name: 'longpress', label: 'Message options' }] : undefined}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') {
+          onOpenActions?.();
+        }
+      }}
       onPress={() => {
         if (!onSinglePress) {
           return;
@@ -101,7 +119,7 @@ export function ConversationMessage({
           onSinglePress();
         }, 0);
       }}
-      style={[styles.container, { paddingLeft: rowPaddingLeft }]}
+      style={[styles.container, { paddingLeft: rowPaddingLeft }, isContinuation ? styles.continuationContainer : null]}
     >
       {hasReplies && (
         <View
@@ -143,13 +161,18 @@ export function ConversationMessage({
         );
       })}
 
-      {canOpenAuthorProfile ? (
+      {isContinuation ? (
+        <View style={styles.avatarSpacer} />
+      ) : canOpenAuthorProfile ? (
         <Pressable onPress={onAvatarPress} onLongPress={onOpenActions}>{avatarNode}</Pressable>
       ) : (
         avatarNode
       )}
 
       <View style={styles.body}>
+        {/* A burst's later messages skip the name line and its ⋯ (stacked ⋯ buttons read as
+            clutter); long-press opens their menu, and screen readers get the action below. */}
+        {isContinuation ? null : (
         <View style={styles.headerLine}>
           <Text style={[styles.displayName, { color: theme.foreground }]}>
             {author?.firstName ?? 'Unknown'}
@@ -167,10 +190,21 @@ export function ConversationMessage({
             </Pressable>
           ) : null}
         </View>
+        )}
 
-        <Text style={[styles.messageText, { color: theme.foreground }]}>
-          {message.text}
-        </Text>
+        {hasText || !hasImages ? (
+          <Text style={[styles.messageText, { color: theme.foreground }]}>
+            {message.text}
+          </Text>
+        ) : null}
+
+        {hasImages ? (
+          <MessageImages
+            images={message.images!}
+            onOpenActions={onOpenActions}
+            style={hasText ? styles.images : styles.imagesAlone}
+          />
+        ) : null}
 
         {canShowReactions ? (
           <MessageReactionRow
@@ -179,6 +213,7 @@ export function ConversationMessage({
             onToggleReaction={onToggleReaction!}
             onOpenReactionPicker={onOpenReactionPicker!}
             onLongPress={onOpenActions}
+            showAddWhenEmpty={!isFollowedByContinuation}
           />
         ) : null}
       </View>
@@ -224,6 +259,13 @@ const styles = StyleSheet.create({
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
   },
+  avatarSpacer: {
+    width: AVATAR_SIZE,
+  },
+  // The previous row's bottom padding already separates the two; a burst sits close together.
+  continuationContainer: {
+    paddingTop: 0,
+  },
   body: {
     flex: 1,
     marginLeft: 10,
@@ -248,6 +290,12 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 16,
     lineHeight: 22,
+  },
+  images: {
+    marginTop: 6,
+  },
+  imagesAlone: {
+    marginTop: 2,
   },
   systemRow: {
     flexDirection: 'row',

@@ -1,6 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import type { RootState } from '@/store';
-import type { Message, PrivateNoteReplyNotification } from '@/models/types';
+import type { Message, MessageImage, PendingMessageImage, PrivateNoteReplyNotification } from '@/models/types';
 import {
   addPrivateNoteThreadMessage,
   updatePrivateNoteThreadMessageText,
@@ -12,6 +12,7 @@ import {
   addPrivateNoteThreadMessageOptimistic,
   removePrivateNoteThreadMessageOptimistic,
   updatePrivateNoteThreadMessageTextOptimistic,
+  updatePrivateNoteThreadMessageImagesOptimistic,
   updatePrivateNoteThreadMessageReactionsOptimistic,
   setPrivateNoteThreadMessages,
   selectPrivateNoteById,
@@ -19,15 +20,26 @@ import {
 } from '@/store/slices/privateNotesSlice';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 import { generateId } from '@/utils/generateId';
-import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
+import {
+  toOptimisticMessageImages,
+  uploadPendingMessageImages,
+  validateMessageContent,
+} from '@/lib/message/messageImageUpload';
+import { deleteMessageImages } from '@/services/firebase/storage';
 import { isDemoActive } from './globalActions';
 
 const pendingPrivateNoteReactionKeys = new Set<string>();
 
+/**
+ * Send a reply in a private-note thread. `text` may be empty when `images` (up to
+ * MAX_MESSAGE_IMAGES photos or GIFs) are attached; the files upload to
+ * `posts/{postId}/privateNotes/{noteId}/{userId}/` before the reply is written.
+ */
 export const sendPrivateNoteReply = createAsyncThunk(
   'privateNotes/sendPrivateNoteReply',
   async (
-    { postId, noteId, text }: { postId: string; noteId: string; text: string },
+    { postId, noteId, text, images }: { postId: string; noteId: string; text: string; images?: PendingMessageImage[] },
     { getState, dispatch, rejectWithValue },
   ) => {
     const state = getState() as RootState;
@@ -36,6 +48,11 @@ export const sendPrivateNoteReply = createAsyncThunk(
 
     if (!currentUser) {
       return rejectWithValue('User not authenticated');
+    }
+    const pendingImages = images ?? [];
+    const contentError = validateMessageContent(text, pendingImages);
+    if (contentError) {
+      return rejectWithValue(contentError);
     }
     if (!note) {
       return rejectWithValue('Private note not found');
@@ -54,6 +71,8 @@ export const sendPrivateNoteReply = createAsyncThunk(
       timestamp: Date.now(),
       parentId: null,
       reactions: {},
+      // Only set when there are images: Firestore rejects undefined fields.
+      ...(pendingImages.length > 0 ? { images: toOptimisticMessageImages(pendingImages, isDemoActive(getState)) } : {}),
     };
 
     dispatch(addPrivateNoteThreadMessageOptimistic({ postId, noteId, message }));
@@ -62,8 +81,26 @@ export const sendPrivateNoteReply = createAsyncThunk(
       return message;
     }
 
+    let uploadedImages: MessageImage[] = [];
     try {
-      await addPrivateNoteThreadMessage(postId, noteId, message);
+      if (pendingImages.length > 0) {
+        uploadedImages = await uploadPendingMessageImages(
+          pendingImages,
+          `posts/${postId}/privateNotes/${noteId}/${currentUser.id}`,
+        );
+      }
+      const sentMessage: Message = uploadedImages.length > 0 ? { ...message, images: uploadedImages } : message;
+
+      await addPrivateNoteThreadMessage(postId, noteId, sentMessage);
+
+      if (uploadedImages.length > 0) {
+        dispatch(updatePrivateNoteThreadMessageImagesOptimistic({
+          postId,
+          noteId,
+          messageId: message.id,
+          images: uploadedImages,
+        }));
+      }
 
       const recipientUserId =
         currentUser.id === note.hostId ? note.authorId : note.hostId;
@@ -79,14 +116,15 @@ export const sendPrivateNoteReply = createAsyncThunk(
           noteId,
           senderFirstName: currentUser.firstName,
           senderLastName: currentUser.lastName,
-          messagePreview: buildTextPreview(message.text, 'New reply') ?? 'New reply',
+          messagePreview: buildMessagePreview(sentMessage, 'New reply'),
         };
         createAppNotification(notification).catch(() => {});
       }
 
-      return message;
+      return sentMessage;
     } catch (err) {
       dispatch(removePrivateNoteThreadMessageOptimistic({ postId, noteId, messageId: message.id }));
+      void deleteMessageImages(uploadedImages);
       return rejectWithValue(err instanceof Error ? err.message : 'Failed to send reply');
     }
   },
@@ -230,6 +268,8 @@ export const deletePrivateNoteThreadMessageAction = createAsyncThunk(
 
     try {
       await deletePrivateNoteThreadMessage(postId, noteId, messageId);
+      // Best effort: the files also go with the post when it is deleted or expires.
+      void deleteMessageImages(targetMessage.images ?? []);
       return { postId, noteId, messageId };
     } catch (err) {
       dispatch(setPrivateNoteThreadMessages({ postId, noteId, messages: existingMessages }));

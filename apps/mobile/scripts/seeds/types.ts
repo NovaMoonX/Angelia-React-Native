@@ -1,5 +1,6 @@
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
+import type { Storage } from 'firebase-admin/storage';
 
 export { FIXTURE_PASSWORD, FIXTURE_USERS } from '../../src/lib/dev/fixtureAccounts';
 
@@ -7,11 +8,15 @@ export { FIXTURE_PASSWORD, FIXTURE_USERS } from '../../src/lib/dev/fixtureAccoun
  * Auth tokens, Firestore rules and the seed all share one project identity. */
 export const SEED_PROJECT_ID = 'angelia-020726';
 
+/** The app's Storage bucket (STORAGE_BUCKET in GoogleService-Info.plist); on the emulator only the name matters. */
+export const SEED_STORAGE_BUCKET = 'angelia-020726.firebasestorage.app';
+
 export type SeedScope = 'all' | 'core' | 'activity' | 'feed' | 'circles' | 'reactions-scale';
 
 export interface SeedContext {
   auth: Auth;
   firestore: Firestore;
+  bucket: ReturnType<Storage['bucket']>;
   projectId: string;
   now: number;
 }

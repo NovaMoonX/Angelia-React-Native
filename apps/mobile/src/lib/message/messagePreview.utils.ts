@@ -11,6 +11,28 @@ export function buildTextPreview(text: string, emptyFallback: string | null = nu
   return `${normalized.slice(0, PREVIEW_MAX_LENGTH - 3)}...`;
 }
 
+/**
+ * The one-line preview of a message for a notification or push body: its text, or for an
+ * image-only message "📷 Photo" / "📷 2 photos".
+ */
+export function buildMessagePreview(
+  message: { text: string; images?: unknown[] | null },
+  emptyFallback: string,
+): string {
+  const textPreview = buildTextPreview(message.text, null);
+  if (textPreview) {
+    return textPreview;
+  }
+  const imageCount = message.images?.length ?? 0;
+  if (imageCount === 1) {
+    return '📷 Photo';
+  }
+  if (imageCount > 1) {
+    return `📷 ${imageCount} photos`;
+  }
+  return emptyFallback;
+}
+
 export function getPostPreviewText(post: { text: string; media: unknown[] | null } | null | undefined): string | null {
   if (post == null) {
     return null;

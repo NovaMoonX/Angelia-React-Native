@@ -1299,8 +1299,9 @@ async function deleteUserInboxItemsForChannel(channelId: string): Promise<void> 
 
 /**
  * Triggered when a post document is updated. When the author marks a post for
- * deletion, remove all userInbox items tied to that post immediately rather than
- * waiting for the nightly hard-delete job.
+ * deletion, remove its userInbox items and its Storage files (post media and message photos)
+ * immediately rather than waiting for the nightly hard-delete job. Marking can't be undone, and
+ * the nightly job deletes the documents (and retries the files).
  */
 export const onPostMarkedForDeletion = onDocumentUpdated('posts/{postId}', async (event) => {
 	const before = event.data?.before.data() as { markedForDeletionAt?: number | null } | undefined;
@@ -1319,6 +1320,13 @@ export const onPostMarkedForDeletion = onDocumentUpdated('posts/{postId}', async
 	} catch (err) {
 		console.error(`onPostMarkedForDeletion: failed to remove inbox items for post ${postId}:`, err);
 	}
+	try {
+		await admin.storage().bucket().deleteFiles({ prefix: `posts/${postId}/` });
+		console.log(`onPostMarkedForDeletion: removed Storage files for post ${postId}`);
+	} catch (err) {
+		// The nightly deleteMarkedPosts job retries.
+		console.error(`onPostMarkedForDeletion: failed to remove Storage files for post ${postId}:`, err);
+	}
 });
 
 async function deletePostWithMedia(postRef: admin.firestore.DocumentReference, bucket: any): Promise<boolean> {
@@ -1326,12 +1334,13 @@ async function deletePostWithMedia(postRef: admin.firestore.DocumentReference, b
 	try {
 		await deleteUserInboxItemsForPost(postId);
 
-		// Delete Firebase Storage media files (best-effort).
+		// Delete Firebase Storage files (post media and message photos) first. If that fails, keep
+		// the documents so the next run retries: deleting them would orphan the files for good.
 		try {
 			await bucket.deleteFiles({ prefix: `posts/${postId}/` });
 		} catch (err) {
-			console.error(`deletePostWithMedia: failed to delete Storage files for post ${postId}:`, err);
-			// Continue with Firestore deletion even if Storage fails
+			console.error(`deletePostWithMedia: failed to delete Storage files for post ${postId}; will retry:`, err);
+			return false;
 		}
 
 		// Recursively delete the post document and all subcollections.

@@ -20,6 +20,12 @@ export function isGifMimeType(mimeType: string | null | undefined): boolean {
  * path (`posts%2Fid%2Fname.gif`), so look at the path before the query.
  */
 export function isGifUrl(url: string): boolean {
-  const path = decodeURIComponent(url.split('?')[0] ?? '');
+  const raw = url.split('?')[0] ?? '';
+  let path = raw;
+  try {
+    path = decodeURIComponent(raw);
+  } catch {
+    // A stray % (e.g. a local file named "100%.gif") isn't valid encoding; test the raw path.
+  }
   return /\.gif$/i.test(path);
 }

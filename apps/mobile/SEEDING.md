@@ -25,7 +25,7 @@ Password for all: `angelia-fixture` (defined once in `src/lib/dev/fixtureAccount
 
 | Account | Email | What's seeded |
 | --- | --- | --- |
-| Alex Rivera | `alex@angelia.test` | Main tester. A Daily Circle post with reactions, a threaded conversation and two private notes; a private note sent on Jamie's post; **6 unread inbox items** across both surfaces |
+| Alex Rivera | `alex@angelia.test` | Main tester. A Daily Circle post with reactions, a threaded conversation (including a photo message and a GIF-only message) and two private notes (Jamie's thread has a photo reply); a private note sent on Jamie's post; **6 unread inbox items** across both surfaces |
 | Jamie Chen | `jamie@angelia.test` | Connection. Sent Alex a note with a two-way thread; has a post Alex reacted to |
 | Sam Okafor | `sam@angelia.test` | Connection. A fresh "Worth Knowing" post in their Daily Circle (connection circles load last at startup) |
 
@@ -38,11 +38,23 @@ All three are fully onboarded, email-verified, mutually connected and on each ot
 | Command | Purpose |
 | --- | --- |
 | `npm run emulators` | Build Functions and start the Emulator Suite |
-| `npm run seed` | Upsert every fixture (keeps anything you created; resets seeded docs, e.g. marks the seeded inbox unread again) |
+| `npm run seed` | Upsert every fixture (keeps anything you created; resets seeded docs, e.g. marks the seeded inbox unread again) and re-upload the fixture images to the Storage emulator |
 | `npm run seed -- --scope core` | Accounts, Daily Circles and connections only |
 | `npm run seed -- --scope reactions-scale` | Not part of `all`. Ten extra people connected to Alex and a party post (`fixture-post-alex-party`) whose messages carry one emoji from 12 people, 12 different emoji (incl. 👍🏻 👍🏽 👍🏿), and mixed skin tones. For checking reaction chips at scale |
 | `npm run seed:reset` | Wipe the emulators, then seed everything |
 | `npm run start:emulators` | Metro pointed at the emulators |
+
+## Message images
+
+The activity seed uploads three small files from `scripts/seeds/assets/` to the Storage emulator, under the post's folder like the app does, and references them from the messages:
+
+| Fixture | Storage path | Message |
+| --- | --- | --- |
+| `snow-walk.jpg` (600x400) | `posts/fixture-post-alex-snow/messages/fixture-jamie/fixture-snow-walk.jpg` | `fixture-msg-jamie-photo` (photo with a caption) |
+| `cocoa-loop.gif` (240x180, looping) | `posts/fixture-post-alex-snow/messages/fixture-alex/fixture-cocoa-loop.gif` | `fixture-msg-alex-gif` (GIF, empty text) |
+| `thursday-plans.jpg` (400x500) | `posts/fixture-post-alex-snow/privateNotes/fixture-note-jamie-to-alex/fixture-jamie/fixture-thursday-plans.jpg` | `fixture-reply-jamie-photo` (Jamie's reply in the note thread) |
+
+The seeded download URLs point at `127.0.0.1:9209`. That works on the iOS simulator; on the Android emulator run `adb reverse tcp:9209 tcp:9209` once so the images load. The seed needs `FIREBASE_STORAGE_EMULATOR_HOST` as well as the Auth and Firestore hosts (the `seed` script sets it) and still refuses any non-local host. `seed:reset` wipes Firestore and Auth, not Storage; the fixture files keep fixed names and are overwritten on each seed.
 
 ## Ports
 
@@ -56,13 +68,14 @@ Angelia uses its own ports so its suite can run beside other local Firebase proj
 | Storage | 9209 |
 | Emulator UI | 4010 (hub 4410, logging 4510) |
 
-These live in `firebase.json` → `emulators`, `src/services/firebase/emulators.ts` → `EMULATOR_PORTS`, and the `seed` script; change all three together.
+These live in `firebase.json` → `emulators`, `src/services/firebase/emulators.ts` → `EMULATOR_PORTS`, and the `seed` script (Auth, Firestore and Storage hosts); change all three together.
 
 The iOS simulator reaches the Mac at `127.0.0.1`, the Android emulator at `10.0.2.2`. For a real phone on your Wi-Fi, start Metro with `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=<your Mac's LAN IP>`.
 
 ## Good to know
 
 - **Pushes.** The Functions emulator runs `sendAppNotification` for real (it writes inbox items), but FCM delivery goes through Google using your machine's application-default credentials and only reaches device tokens stored in the emulator (your test devices). If `gcloud auth application-default login` has expired you'll see `invalid_rapt` in the emulator log; the inbox item is still written. To test tapping a push on iOS, deliver it directly: `xcrun simctl push <udid> com.angelia.app .maestro/push/private-note-reply.apns`.
-- **Firestore rules hot-reload** from `firestore.rules`; Functions code needs `npm --prefix functions run build` (or restart `npm run emulators`).
+- **Firestore and Storage rules hot-reload** from `firestore.rules` and `storage.rules`; Functions code needs `npm --prefix functions run build` (or restart `npm run emulators`).
+- **Storage emulator and the temp folder.** Uploads are staged in `$TMPDIR/firebase/storage/blobs`. Don't run a second emulator suite beside the first one, and don't delete that folder: when it disappears the next upload crashes the whole suite (restart it and re-seed).
 - **Emulator caches.** The app keeps a Firestore cache on the device; `seed:reset` doesn't clear it. Reinstall the app for a truly empty cache (on iOS the Firebase session survives a reinstall because it lives in the Keychain).
 - Verification flows and screenshot tooling that build on these fixtures: `.claude/skills/pr-wrap-up/SKILL.md`.
