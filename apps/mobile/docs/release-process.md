@@ -76,15 +76,9 @@ Add bullets to [`BETA_UPDATE_NOTES.txt`](../BETA_UPDATE_NOTES.txt) for what your
 
 For each major feature in the release, ensure a dated feature doc exists under `/docs/YYYY/MM/DD/` (e.g. `ACTIVITY_EXPIRY_INBOX.md`). These are the long-lived maintainer references — separate from branch-scoped `BRANCH_NARRATIVE.md` and `TESTING.md`. See `.github/copilot-instructions.md` → *Feature implementation docs*.
 
-### 1b. Create or update the version release notes file
+### 1b. Write the version's What's new entry (the one release record)
 
-Create or update `versions/<version>.txt` using the same semantic version as `app.config.js` and `APP_VERSION`. Keep it plain text and list the release updates, improvements, and bug fixes as simple bullets, e.g.:
-
-- Bug fixes & reliability improvements for Daily Circle feed sync
-- Updated the release alert logic
-- Minor onboarding copy polish
-
-This folder is the source of truth for version release notes.
+`WHATS_NEW` in `src/constants/whatsNew.ts` is the only per-version release record: boil `BETA_UPDATE_NOTES.txt` down into up to 5 entries for the new version (see "Telling people what changed"), then clear the notes' "Current branch highlights" so the next version starts empty. The old `versions/*.txt` files are kept as history but no longer written.
 
 ### 1c. Add this version's "What's new" entry
 
@@ -256,7 +250,7 @@ JavaScript-only change (same version):
 
 New version (a store build, with the prompt and What's new entry). In the PR (you):
 [ ] BETA_UPDATE_NOTES.txt updated (each PR adds its bullets)
-[ ] versions/<version>.txt created or updated
+[ ] BETA_UPDATE_NOTES.txt highlights cleared after writing the WHATS_NEW entry
 [ ] WHATS_NEW has a release for the new version (the release workflow fails without one)
 [ ] app.config.js version incremented
 [ ] APP_VERSION in src/models/constants.ts synced to app.config.js version (the release workflow fails if they differ)

@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Avatar } from '@/components/ui/Avatar';
@@ -22,7 +22,7 @@ import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { exitDemoMode } from '@/store/actions/demoActions';
 import { saveProfile, saveStatus, clearStatus, uploadAndSaveAvatar, saveEmojiSkinTone } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
-import { AVATAR_PRESETS, BETA_FEEDBACK_FORM_URL } from '@/models/constants';
+import { APP_VERSION, AVATAR_PRESETS, BETA_FEEDBACK_FORM_URL } from '@/models/constants';
 import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
 import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
 import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
@@ -366,18 +366,6 @@ export function AccountTab() {
             <Text style={[styles.helpButtonText, { color: theme.primary }]}>How Angelia works</Text>
           </View>
         </Button>
-        <Button
-          variant="outline"
-          textStyle={{ flex: 1 }}
-          style={styles.bottomButton}
-          accessibilityLabel="What's new"
-          onPress={() => setWhatsNewOpen(true)}
-        >
-          <View style={styles.helpButtonContent}>
-            <MaterialCommunityIcons name="creation" size={16} color={theme.primary} />
-            <Text style={[styles.helpButtonText, { color: theme.primary }]}>What's new</Text>
-          </View>
-        </Button>
         {!isDemo && (
           <Button
             variant="outline"
@@ -397,6 +385,20 @@ export function AccountTab() {
         </Button>
       </View>
 
+      {/* A light row rather than a fourth full button: opened rarely, and it shows the app
+          version (handy for beta feedback). */}
+      <Pressable
+        onPress={() => setWhatsNewOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`What's new, version ${APP_VERSION}`}
+        style={({ pressed }) => [styles.whatsNewRow, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={[styles.whatsNewRowText, { color: theme.mutedForeground }]}>
+          What's new · Version {APP_VERSION}
+        </Text>
+        <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
+      </Pressable>
+
       <WhatsNewHistoryModal visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
 
       <NowStatusModal
@@ -414,6 +416,17 @@ const styles = StyleSheet.create({
   // 44pt tap height for the stacked Account buttons (they rendered 39pt).
   bottomButton: {
     minHeight: 44,
+  },
+  whatsNewRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  whatsNewRowText: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   skinToneCard: {
     marginTop: 16,
