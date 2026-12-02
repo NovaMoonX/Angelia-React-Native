@@ -32,7 +32,13 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/emoji-reactions-skin-tones`** (test these before merge):
+**New in `feature/message-images-gifs`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Photos and GIFs in conversation and private-note messages; bursts grouped; GIF posts stay animated | [Feature 12](#feature-12-photos-and-gifs-in-messages) |
+
+**From `feature/emoji-reactions-skin-tones`:**
 
 | # | Feature | Section |
 |---|---|---|
@@ -434,6 +440,40 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Typing a word ("hand") searches categories and shows no "not a valid emoji" warning
 - [ ] With the keyboard open, the picker sits above it and results stay visible
 - [ ] Changing your tone doesn't change reactions you already left (they keep the tone you picked at the time)
+
+---
+
+## Feature 12: Photos and GIFs in Messages
+
+**Devices:** Android + iPhone. Seed (`npm run seed`), sign in as Alex. On the Android emulator run `adb reverse tcp:9209 tcp:9209` so seeded image URLs load. Add a photo and a GIF to the device library first (`xcrun simctl addmedia <udid> apps/mobile/scripts/seeds/assets/*`, or drag onto the Android emulator).
+
+### Sending
+
+- [ ] Conversation → photo button → pick 2 (one GIF) → thumbnails appear above the input, aligned with it → add text → send → the message shows at once (spinner on each photo) and settles with the uploaded photos
+- [ ] Send photos with no text → the message shows only the photos (no empty line)
+- [ ] Pick up to 5 → the photo button disables at 5; ✕ removes one
+- [ ] A GIF stays animated in the message and full screen
+- [ ] Private note thread (Jamie → Alex) → same flow
+- [ ] Turn off the network mid-send → the message disappears, your text and photos come back in the composer, and a toast explains
+
+### Showing
+
+- [ ] 1 photo keeps its shape (very tall/wide ones crop to 1:2 / 2:1); 2 = two squares; 3 = one wide over two; 4 = 2×2; 5 = two over three; edges line up with the text
+- [ ] Tap → full screen with pinch-zoom; long-press a photo → the message menu
+- [ ] Messages you send back to back (within 5 minutes, not replies) show your name once; only the last shows the add-reaction button
+
+### Deleting
+
+- [ ] Delete a photo message → its files are gone from Storage (`posts/{postId}/messages/{uid}/…` in the Emulator UI)
+- [ ] Delete the post (or let it expire) → everything under `posts/{postId}/` goes with it
+
+### Rules (emulator tokens)
+
+- [ ] Someone outside the circle can't upload to or read a conversation's photos; only the two participants can for a private note; only the uploader can delete; non-images and files over 15 MB are refused; a message can't change its photos after sending
+
+### Posting a GIF
+
+- [ ] New post → gallery → pick a GIF → it previews animated, and the posted card animates
 
 ---
 
