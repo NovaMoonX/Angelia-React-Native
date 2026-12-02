@@ -20,6 +20,7 @@ import { saveEmojiSkinTone } from '@/store/actions/userActions';
 import {
   SKIN_TONE_OPTIONS,
   SKIN_TONE_SAMPLE_EMOJI,
+  SKIN_TONE_SAMPLE_OFFSET_RATIO,
   applySkinTone,
   emojiMatchKey,
   getSkinTone,
@@ -509,7 +510,7 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                         accessibilityLabel={`${option.label} skin tone`}
                         style={styles.toneOption}
                       >
-                        <Text style={styles.toneOptionEmoji}>{variant}</Text>
+                        <Text style={styles.variantEmoji}>{variant}</Text>
                       </Pressable>
                     );
                   })}
@@ -661,6 +662,7 @@ const styles = StyleSheet.create({
   },
   toneButtonEmoji: {
     fontSize: 18,
+    transform: [{ translateX: 18 * SKIN_TONE_SAMPLE_OFFSET_RATIO }],
   },
   toneRow: {
     paddingHorizontal: 16,
@@ -688,6 +690,7 @@ const styles = StyleSheet.create({
   },
   toneOptionEmoji: {
     fontSize: 24,
+    transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET_RATIO }],
   },
   toneChoiceRow: {
     flexDirection: 'row',
@@ -727,6 +730,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     gap: 4,
+  },
+  variantEmoji: {
+    fontSize: 24,
   },
   variantLabel: {
     fontSize: 12,

@@ -27,6 +27,12 @@ export const SKIN_TONE_OPTIONS: SkinToneOption[] = [
 /** The emoji used to preview a tone (e.g. in settings and the picker's tone button). */
 export const SKIN_TONE_SAMPLE_EMOJI = '✋';
 
+/**
+ * ✋ isn't visually centred in its glyph box (the palm sits left, leaving extra room on the
+ * right), so round tone buttons shift it right by this fraction of the font size.
+ */
+export const SKIN_TONE_SAMPLE_OFFSET_RATIO = 0.08;
+
 const MODIFIER_REGEX = /[\u{1F3FB}-\u{1F3FF}]/gu;
 const VARIATION_SELECTOR_16 = 0xfe0f;
 
