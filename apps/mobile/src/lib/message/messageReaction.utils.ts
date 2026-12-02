@@ -54,7 +54,7 @@ export function getMessageReactionDisplayGroups(
   currentUserId: string | null,
   skinTone: EmojiSkinTone | null = null,
 ): MessageReactionDisplayGroup[] {
-  return getMessageReactionGroups(reactions, currentUserId).map((group) => {
+  return getMessageReactionGroups(reactions, currentUserId, skinTone).map((group) => {
     const currentUserReacted = group.currentUserVariants.length > 0;
     const names = group.userIds
       .filter((userId) => userId !== currentUserId)
@@ -78,6 +78,7 @@ export function getMessageReactionDisplayGroups(
 export function getMessageReactionGroups(
   reactions: Record<string, string[]> | undefined,
   currentUserId: string | null = null,
+  viewerSkinTone: EmojiSkinTone | null = null,
 ): SkinToneReactionGroup[] {
   if (!reactions) {
     return [];
@@ -86,7 +87,7 @@ export function getMessageReactionGroups(
   const entries = Object.entries(reactions).flatMap(([emoji, userIds]) => {
     return userIds.map((userId) => ({ emoji, userId }));
   });
-  return groupReactionsBySkinTone(entries, currentUserId).sort((a, b) => {
+  return groupReactionsBySkinTone(entries, currentUserId, viewerSkinTone).sort((a, b) => {
     return compareReactionGroupPriority(
       { emoji: a.emoji, count: a.count, oldestTimestamp: 0 },
       { emoji: b.emoji, count: b.count, oldestTimestamp: 0 },
@@ -106,7 +107,7 @@ export function getSuggestedMessageReactionEmojis({
   /** The user's emoji skin tone; suggestions use it, including emoji others reacted with. */
   skinTone?: EmojiSkinTone | null;
 }): string[] {
-  const groups = getMessageReactionGroups(reactions, currentUserId);
+  const groups = getMessageReactionGroups(reactions, currentUserId, skinTone);
   // Emoji you already reacted with (in any tone) aren't suggested again.
   const myKeys = new Set(
     groups.filter((group) => group.currentUserVariants.length > 0).map((group) => group.key),

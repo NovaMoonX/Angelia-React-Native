@@ -256,7 +256,7 @@ export default function PostDetailScreen() {
 	// then emoji strength.
 	const reactionGroups = useMemo(() => {
 		if (!post || !currentUser) return [] as ReactionPill[];
-		return groupReactionsBySkinTone(post.reactions, currentUser.id)
+		return groupReactionsBySkinTone(post.reactions, currentUser.id, emojiSkinTone)
 			.sort((a, b) => {
 				return compareReactionGroupPriority(a, b);
 			})
@@ -277,7 +277,7 @@ export default function PostDetailScreen() {
 					names,
 				};
 			});
-	}, [post, currentUser, usersMap]);
+	}, [post, currentUser, usersMap, emojiSkinTone]);
 
 	const suggestedReactionEmojis = useMemo(() => {
 		if (!post || !currentUser) {

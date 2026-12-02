@@ -1,5 +1,5 @@
 import { COMMON_EMOJIS } from '@/models/constants';
-import { applySkinTone, emojiMatchKey } from '@/lib/emoji/skinTone';
+import { applySkinTone, emojiMatchKey, getSkinTone } from '@/lib/emoji/skinTone';
 import type { EmojiSkinTone } from '@/models/types';
 import type { Reaction } from '@/models/types';
 
@@ -50,7 +50,10 @@ export interface ReactionEntry {
 export interface SkinToneReactionGroup {
   /** The emoji without skin tone or presentation selector: the group's identity. */
   key: string;
-  /** What the pill shows: the viewer's own variant if they reacted, else the most-used variant. */
+  /**
+   * What the pill shows: the viewer's own variant if they reacted, else the most-used variant
+   * (ties: the viewer's tone, then no tone, then a fixed order, so every device shows the same).
+   */
   emoji: string;
   /** People who reacted, each once, in first-reaction order. */
   userIds: string[];
@@ -63,6 +66,7 @@ export interface SkinToneReactionGroup {
 export function groupReactionsBySkinTone(
   entries: ReactionEntry[],
   currentUserId: string | null,
+  viewerSkinTone: EmojiSkinTone | null = null,
 ): SkinToneReactionGroup[] {
   const groups = new Map<string, {
     userIds: string[];
@@ -94,14 +98,19 @@ export function groupReactionsBySkinTone(
   return Array.from(groups.entries()).map(([key, group]) => {
     let emoji = group.currentUserVariants[0] ?? '';
     if (!emoji) {
-      // Most-used variant; ties go to the one used first (Map keeps insertion order).
-      let best = -1;
-      group.variantCounts.forEach((count, variant) => {
-        if (count > best) {
-          best = count;
-          emoji = variant;
-        }
-      });
+      // Firestore maps have no key order, so ties need a rule that's the same on every device.
+      const tieRank = (variant: string) => {
+        if (viewerSkinTone && getSkinTone(variant) === viewerSkinTone) return 0;
+        if (getSkinTone(variant) === null) return 1;
+        return 2;
+      };
+      emoji = Array.from(group.variantCounts.entries())
+        .sort(([variantA, countA], [variantB, countB]) => {
+          if (countB !== countA) return countB - countA;
+          const rankDelta = tieRank(variantA) - tieRank(variantB);
+          if (rankDelta !== 0) return rankDelta;
+          return variantA < variantB ? -1 : variantA > variantB ? 1 : 0;
+        })[0][0];
     }
     return {
       key,
