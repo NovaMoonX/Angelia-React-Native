@@ -338,7 +338,9 @@ export default function FeedScreen() {
 	const viewabilityConfigCallbackPairs = useMemo(
 		() => [
 			{
-				viewabilityConfig: { viewAreaCoveragePercentThreshold: 10, minimumViewTime: 100 },
+				// Half of a post on screen counts as seen. viewAreaCoveragePercentThreshold over-reported
+				// (posts below the fold came back viewable at launch and were marked seen).
+				viewabilityConfig: { itemVisiblePercentThreshold: 50, minimumViewTime: 250 },
 				onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken[] }) => {
 					onViewableChange(viewableItems);
 				},
@@ -862,6 +864,12 @@ export default function FeedScreen() {
 				direction='above'
 				posts={newPostPills.above}
 				offset={headerHeight + 10}
+				// Follows the header as it slides away, ending just under the status bar.
+				followY={headerTranslateY.interpolate({
+					inputRange: [-Math.max(headerHeight, 1), 0],
+					outputRange: [insets.top - headerHeight, 0],
+					extrapolate: 'clamp',
+				})}
 				onPress={handleNewPostsAbovePress}
 			/>
 			<NewPostsPill
