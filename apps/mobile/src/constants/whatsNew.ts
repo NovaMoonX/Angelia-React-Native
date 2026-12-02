@@ -7,8 +7,12 @@ import type { WhatsNewRelease } from '../models/types';
 // workflow stops a new version that has no entry here (`npm run release:check-whats-new`).
 //
 // Rules:
-// - At most 5 entries per release; draw them from BETA_UPDATE_NOTES.txt.
-// - Bug fixes never get their own entry: at most one "Fixes and polish" line.
+// - Write it as a product release, for the person using the app: an entry is something new
+//   they can now do. Something that existed and now works properly is a fix, not an entry.
+// - At most 5 entries per release; draw them from BETA_UPDATE_NOTES.txt. Describe what's new
+//   about it, not how to use the basics (skip "tap to see it full screen").
+// - Fixes go in one last entry, emoji 🔧 (or 🐛), titled "Fixes". Polish only gets its own
+//   entry (✨) when it's big enough to stand on its own.
 // - `showModal` decides whether the "What's new" modal fires for the release. The history
 //   in Account lists every release. After public launch, only x.Y.0 releases set it
 //   (patches are `showModal: false`).
@@ -28,7 +32,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
       {
         emoji: '📷',
         title: 'Photos and GIFs in messages',
-        description: 'Share up to 5 at once in conversations and private notes. Tap one to see it full screen.',
+        description: 'Share up to 5 at once in conversations and private notes, swipe through them full screen, and unsend any one you change your mind about.',
       },
       {
         emoji: '💬',
@@ -38,17 +42,12 @@ export const WHATS_NEW: WhatsNewRelease[] = [
       {
         emoji: '😂',
         title: 'More ways to react',
-        description: 'Set your skin tone in Account or the emoji picker, see everyone\'s tones in one bubble, and try new quick picks like 😂 and ❓.'
+        description: 'Set your skin tone in Account or the emoji picker, see everyone\'s tones in one bubble, and try new quick picks like 😂 and ❓.',
       },
       {
-        emoji: '🔗',
-        title: 'Circle invite links',
-        description: 'Open a link to see the Circle and ask to join, even before you sign in.',
-      },
-      {
-        emoji: '✨',
-        title: 'Fixes and polish',
-        description: 'Notifications open the right place, unread stays unread, your feed opens at the top, and GIFs stay animated.',
+        emoji: '🔧',
+        title: 'Fixes',
+        description: 'Circle invite links open properly with a preview of the Circle, notifications take you to the right place, unread activity stays unread, your feed opens at the top, and GIFs stay animated.',
       },
     ],
   },

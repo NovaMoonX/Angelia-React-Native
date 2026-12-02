@@ -273,7 +273,7 @@ The "What's new" modal is driven by **app versions**, not by a constant to bump.
 
 **Add a release in the PR that bumps the version** (`app.config.js` and `APP_VERSION`), boiled down from `BETA_UPDATE_NOTES.txt`. The release workflow fails a new version with no release (`npm run release:check-whats-new`).
 
-- **At most 5 entries per release.** Focus on what people will feel in day-to-day use. **Bug fixes never get their own entry**: at most one `{ emoji: '🐛', title: 'Fixes and polish', description: '...' }` line.
+- **At most 5 entries per release, written as a product release.** Each entry is something new people can now do, described by what's new about it (not how to use the basics). Something that existed and now works properly is a fix: **fixes share one last entry**, `{ emoji: '🔧', title: 'Fixes', description: '...' }` (or `🐛`). Polish gets its own `✨` entry only when it's big enough to stand on its own.
 - Keep the tone warm and encouraging, like texting a friend about something cool. `title` is a short, friendly headline (max ~6 words); `description` is one optional sentence.
 - Set `showModal: false` for a version that shouldn't open the modal (after public launch, only `x.Y.0` releases show it; patches are `false`). It still appears in the Account history.
 - A change to *how* something is done also (or instead) gets a contextual tip at the point of use, like the "Hold a message or tap ⋯ to reply, react, edit, or delete" bar in the conversation screen: dismissed once, gone after a few weeks.

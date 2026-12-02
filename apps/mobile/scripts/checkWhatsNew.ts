@@ -41,7 +41,7 @@ if (release.entries.length === 0) {
   fail(`WHATS_NEW ${version} has no entries. Boil BETA_UPDATE_NOTES.txt down into at least one.`);
 }
 if (release.entries.length > MAX_ENTRIES) {
-  fail(`WHATS_NEW ${version} has ${release.entries.length} entries; keep it to ${MAX_ENTRIES} (bug fixes get one "Fixes and polish" line).`);
+  fail(`WHATS_NEW ${version} has ${release.entries.length} entries; keep it to ${MAX_ENTRIES} (fixes share one "🔧 Fixes" entry).`);
 }
 const emptyEntry = release.entries.find((e) => { return !e.emoji.trim() || !e.title.trim(); });
 if (emptyEntry) {
