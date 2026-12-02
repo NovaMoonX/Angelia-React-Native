@@ -14,7 +14,9 @@ The product, copy, code-style and docs rules live in `.github/copilot-instructio
 
 ## Every PR
 
-Ends with `.claude/skills/pr-wrap-up/SKILL.md`: verify on the iOS simulator and Android emulator, before/after screenshots in the PR body, a regression check with security rules first, and the standard PR body.
+Ends with `.claude/skills/pr-wrap-up/SKILL.md`: verify on the iOS simulator and Android emulator, before/after screenshots in the PR body, a regression check with security rules first, the review the diff calls for (the technical, design and product reviewers in `.claude/agents/`, sized by `.claude/skills/orchestrate/SKILL.md`), and the standard PR body.
+
+Before building anything visible, read `apps/mobile/docs/design-ux.md`, **Alignment** first: the design reviewer measures every rule in it.
 
 ## Releases
 
