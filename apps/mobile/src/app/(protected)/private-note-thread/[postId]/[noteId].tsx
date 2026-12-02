@@ -389,7 +389,7 @@ export default function PrivateNoteThreadScreen() {
               onPress={() => {
                 void imagePicker.pickImages();
               }}
-              disabled={!imagePicker.canAddMore || isSending || !!editingMessage}
+              disabled={isSending || !!editingMessage}
               accessibilityRole="button"
               accessibilityLabel="Add photo"
               style={({ pressed }) => [

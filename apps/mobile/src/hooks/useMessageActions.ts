@@ -112,9 +112,10 @@ export function useMessageActions({
       return;
     }
 
+    const hasImages = (message.images?.length ?? 0) > 0;
     const ok = await confirm({
       title: 'Delete this message?',
-      message: 'This cannot be undone.',
+      message: hasImages ? 'Its photos will be deleted too. This cannot be undone.' : 'This cannot be undone.',
       destructive: true,
     });
     if (!ok) {
