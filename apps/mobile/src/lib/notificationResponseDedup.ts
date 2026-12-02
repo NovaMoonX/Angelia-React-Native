@@ -82,7 +82,7 @@ export async function markNotificationResponseHandled(
  * starts via AsyncStorage.
  *
  * The check-and-add runs synchronously after the (shared) storage load resolves, so
- * two handlers racing on the same tap (the module-level listener and the cold-start
+ * two handlers racing on the same tap (the warm-tap listener and the cold-start
  * fallback) can never both win.
  */
 export async function consumeNotificationResponse(

@@ -87,14 +87,23 @@ export function useDataListenerNotifications() {
     foregroundToastsEnabledAtRef.current = Date.now() + STARTUP_TOAST_SUPPRESSION_MS;
   }, [firebaseUser?.uid, isDemo]);
 
-  // Cold start: the module-level response listener in app/_layout.tsx skips taps until the
-  // profile is loaded, so pick up the notification that launched the app here. Warm taps are
-  // handled by that listener; the dedupe claim in handleNotificationResponse makes sure only
-  // one of the two ever navigates.
+  // Notification taps. This hook only mounts inside the signed-in app (ProtectedLayout →
+  // DataListenerWrapper), so every tap routes onto the real app stack — never onto the splash /
+  // auth screens while the profile is still loading.
+  //  - Warm taps (app running or backgrounded): the response listener below.
+  //  - Cold start (the tap launched the app): getLastNotificationResponseAsync() once the
+  //    profile is loaded. The listener may also receive that same launch tap; the atomic
+  //    dedupe claim in handleNotificationResponse makes sure only one of them navigates.
   useEffect(() => {
     if (isDemo || !currentUser) {
       return;
     }
+
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      void handleNotificationResponse(response).catch(() => {
+        return null;
+      });
+    });
 
     Notifications.getLastNotificationResponseAsync()
       .then(async (response) => {
@@ -106,6 +115,10 @@ export function useDataListenerNotifications() {
         return;
       })
       .catch(() => {});
+
+    return () => {
+      subscription.remove();
+    };
   }, [currentUser?.id, isDemo]);
 
   useEffect(() => {

@@ -4,9 +4,8 @@ import { withNotificationsEntry } from '@/lib/navigation/entryNavigation.utils';
 /**
  * Single source of truth for "which screen does tapping a push notification open?".
  *
- * Both the module-level response listener in `app/_layout.tsx` and the cold-start /
- * mounted listeners in `useDataListenerNotifications` used to carry their own copy of
- * this table, and the copies drifted apart. Keep every tap path going through here.
+ * `app/_layout.tsx` and `useDataListenerNotifications` used to each carry their own copy
+ * of this table, and the copies drifted apart. Keep every tap path going through here.
  */
 
 export const NOTIFICATIONS_INBOX_PATH = '/(protected)/notifications';

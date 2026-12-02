@@ -12,8 +12,10 @@
 
 ## Tap flow (after)
 
-1. **Warm tap** (app running/backgrounded): module-level listener in `app/_layout.tsx` → skipped if no `currentUser` → `handleNotificationResponse`.
-2. **Cold start**: `useDataListenerNotifications` calls `getLastNotificationResponseAsync()` once `currentUser` exists → `handleNotificationResponse`.
+Both entry points live in `useDataListenerNotifications`, which only mounts inside the signed-in app (ProtectedLayout → DataListenerWrapper), so a tap never routes onto the splash/auth stack while the profile is loading. `app/_layout.tsx` no longer registers a tap listener (it still owns the foreground presentation handler).
+
+1. **Warm tap** (app running/backgrounded): `addNotificationResponseReceivedListener` → `handleNotificationResponse`.
+2. **Cold start**: `getLastNotificationResponseAsync()` once `currentUser` exists → `handleNotificationResponse`. If the listener also receives the launch tap, the dedupe claim lets only one navigate.
 3. `handleNotificationResponse` claims the tap atomically (`consumeNotificationResponse`), waits for the navigator (`pushRouteWhenNavigatorReady`), then calls `navigateFromNotification`. If the navigator never became ready the claim is released.
 4. `navigateFromNotification` resolves the target: daily prompt/wind-down → `post/new` with `notificationPrompt`; remote types → `resolveRemoteNotificationTarget`.
 
@@ -44,7 +46,7 @@ All remote targets carry `from=notifications` so back returns to the inbox.
 
 - `src/lib/notification/notificationRouting.ts`, `navigateFromNotification.ts`, `handleNotificationResponse.ts` (new)
 - `src/lib/notificationResponseDedup.ts` (atomic `consume…` + `release…`)
-- `src/app/_layout.tsx`, `src/hooks/dataListeners/useDataListenerNotifications.ts` (now thin callers)
+- `src/hooks/dataListeners/useDataListenerNotifications.ts` (owns both tap entry points); `src/app/_layout.tsx` (tap listener removed)
 - `src/hooks/usePrivateNoteById.ts`, `src/components/PrivateNoteScreenState.tsx` (new)
 - `src/app/(protected)/private-note-thread/…`, `private-notes-host/…`, `private-notes-sender/…`
 - `src/services/firebase/firestore.ts` (`subscribeToPrivateNote`)

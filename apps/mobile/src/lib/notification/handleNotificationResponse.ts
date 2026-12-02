@@ -8,8 +8,8 @@ import { navigateFromNotification } from '@/lib/notification/navigateFromNotific
 import { extractNotificationData } from '@/lib/notification/notificationRouting';
 
 /**
- * Handles a tapped notification exactly once: claims it (so the module-level listener
- * and the cold-start fallback cannot both navigate), waits for the navigator, then
+ * Handles a tapped notification exactly once: claims it (so the warm-tap listener and
+ * the cold-start fallback cannot both navigate), waits for the navigator, then
  * routes. If the navigator never became ready the claim is released so the other
  * handler can still try.
  */

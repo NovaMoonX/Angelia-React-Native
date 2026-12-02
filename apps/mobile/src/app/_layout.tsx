@@ -18,10 +18,12 @@ import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
 } from '@/services/notifications';
-import { handleNotificationResponse } from '@/lib/notification/handleNotificationResponse';
 
 /** Matches the key used in DataListenerWrapper to track whether the in-app daily notice has already been shown today. */
 const DAILY_PROMPT_SHOWN_DATE_KEY = '@angelia/daily_prompt_shown_date';
+
+// Notification TAPS are handled in useDataListenerNotifications (mounted only inside the
+// signed-in app), not here — see lib/notification/handleNotificationResponse.ts.
 
 // Configure how notifications are presented when the app is in the foreground.
 // Daily prompt local notifications are handled in-app by DataListenerWrapper
@@ -74,23 +76,6 @@ Notifications.setNotificationHandler({
 			shouldSetBadge: false,
 		};
 	},
-});
-
-// Register a global response handler so that notification taps while the app is running
-// (foreground or background) navigate to the appropriate screen. Routing lives in
-// lib/notification/ so every tap path shares one table.
-//
-// A tap that cold-starts the app is skipped here until the user's profile is loaded
-// (signed out / still loading) and picked up by the cold-start fallback in
-// useDataListenerNotifications via getLastNotificationResponseAsync(). The shared
-// dedupe claim guarantees only one of the two ever navigates.
-Notifications.addNotificationResponseReceivedListener((response) => {
-	if (store.getState().users.currentUser == null) {
-		return;
-	}
-	void handleNotificationResponse(response).catch(() => {
-		return null;
-	});
 });
 
 function NavigationLayout() {
