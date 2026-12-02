@@ -10,6 +10,12 @@ const GAP = 8;
 const MAX_THUMB = 64;
 const REMOVE_SIZE = 22;
 const REMOVE_INSET = 4;
+/**
+ * The ✕'s tap box: its own size inside the thumbnail (Android drops touches outside a view's
+ * bounds, so hitSlop past the thumbnail's edge wouldn't count), plus hitSlop inwards to 44pt.
+ */
+const REMOVE_BOX = REMOVE_SIZE + REMOVE_INSET * 2;
+const REMOVE_INWARD_SLOP = 44 - REMOVE_BOX;
 
 interface PendingImageStripProps {
   images: PendingMessageImage[];
@@ -30,9 +36,10 @@ export function PendingImageStrip({ images, onRemove, insetLeft = 0 }: PendingIm
     return null;
   }
 
+  // Not floored: a full strip ends exactly on the row's right edge (the send button's).
   const size =
     width > 0
-      ? Math.min(MAX_THUMB, Math.floor((width - GAP * (MAX_MESSAGE_IMAGES - 1)) / MAX_MESSAGE_IMAGES))
+      ? Math.min(MAX_THUMB, (width - GAP * (MAX_MESSAGE_IMAGES - 1)) / MAX_MESSAGE_IMAGES)
       : MAX_THUMB;
 
   return (
@@ -43,25 +50,26 @@ export function PendingImageStrip({ images, onRemove, insetLeft = 0 }: PendingIm
       {images.map((image) => (
         <View
           key={image.uri}
-          style={[
-            styles.thumb,
-            { width: size, height: size, borderColor: theme.border, backgroundColor: theme.muted },
-          ]}
+          style={{ width: size, height: size }}
         >
-          <Image
-            source={{ uri: image.uri }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            recyclingKey={image.uri}
-          />
+          <View style={[styles.thumb, { borderColor: theme.border, backgroundColor: theme.muted }]}>
+            <Image
+              source={{ uri: image.uri }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              recyclingKey={image.uri}
+            />
+          </View>
           <Pressable
             onPress={() => onRemove(image.uri)}
-            hitSlop={(44 - REMOVE_SIZE) / 2}
+            hitSlop={{ bottom: REMOVE_INWARD_SLOP, left: REMOVE_INWARD_SLOP }}
             accessibilityRole="button"
             accessibilityLabel="Remove photo"
-            style={styles.remove}
+            style={styles.removeBox}
           >
-            <Feather name="x" size={13} color="#FFFFFF" />
+            <View style={styles.remove}>
+              <Feather name="x" size={13} color="#FFFFFF" />
+            </View>
           </Pressable>
         </View>
       ))}
@@ -76,14 +84,21 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   thumb: {
+    ...StyleSheet.absoluteFillObject,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
-  remove: {
+  removeBox: {
     position: 'absolute',
-    top: REMOVE_INSET,
-    right: REMOVE_INSET,
+    top: 0,
+    right: 0,
+    width: REMOVE_BOX,
+    height: REMOVE_BOX,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  remove: {
     width: REMOVE_SIZE,
     height: REMOVE_SIZE,
     borderRadius: REMOVE_SIZE / 2,

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
   type ViewStyle,
@@ -20,7 +21,10 @@ const SINGLE_MAX_HEIGHT = 260;
 /** Beyond 1:2 or 2:1 a single photo is cover-cropped to that shape. */
 const SINGLE_MIN_RATIO = 0.5;
 const SINGLE_MAX_RATIO = 2;
-/** The grid is never wider than this, so a full grid stays about as tall as one photo. */
+/**
+ * Photos (one or a grid) are never wider than this, so a full grid stays about as tall as one photo
+ * and every photo message in a thread ends on the same right edge.
+ */
 const GRID_MAX_WIDTH = 280;
 const FALLBACK_RATIO = 4 / 3;
 // Body width of a top-level conversation message on a phone (screen minus row padding, avatar
@@ -81,6 +85,12 @@ export function MessageImages({ images, onOpenActions, style }: MessageImagesPro
           recyclingKey={image.url}
           accessible={false}
         />
+        {isGif ? (
+          // Tells a GIF from a photo before it's opened.
+          <View style={styles.gifBadge} pointerEvents="none">
+            <Text style={styles.gifBadgeText}>GIF</Text>
+          </View>
+        ) : null}
         {isUploading ? (
           <View style={styles.uploading} pointerEvents="none">
             <ActivityIndicator color="#FFFFFF" />
@@ -92,7 +102,7 @@ export function MessageImages({ images, onOpenActions, style }: MessageImagesPro
 
   let content: React.ReactNode;
   if (total === 1) {
-    content = renderTile(0, singleSize(images[0], bodyWidth));
+    content = renderTile(0, singleSize(images[0], gridWidth));
   } else if (total === 3) {
     // One wide photo over two squares: both edges line up with the grid's.
     content = (
@@ -170,6 +180,21 @@ const styles = StyleSheet.create({
   gridRow: {
     flexDirection: 'row',
     gap: GRID_GAP,
+  },
+  gifBadge: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
+    paddingHorizontal: 5,
+    borderRadius: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  gifBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
   uploading: {
     ...StyleSheet.absoluteFillObject,

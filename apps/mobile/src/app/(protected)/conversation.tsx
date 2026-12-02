@@ -51,7 +51,7 @@ import {
   CONVERSATION_REPLY_HINT_SEEN_KEY,
 } from '@/models/constants';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
-import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
+import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import type { Message } from '@/models/types';
 import { editMessage, sendMessage } from '@/store/actions/conversationActions';
 
@@ -597,7 +597,8 @@ export default function ConversationScreen() {
               },
             ]}
           >
-            {showMessageActionsHint && threadedMessages.length > 0 && !replyingTo && !editingMessage && (
+            {/* Hidden while photos are picked: the strip and input already take the space. */}
+            {showMessageActionsHint && threadedMessages.length > 0 && !replyingTo && !editingMessage && pendingImages.length === 0 && (
               <View style={[styles.replyHint, { backgroundColor: theme.muted, borderColor: theme.border }]}>
                 <Feather name="more-horizontal" size={13} color={theme.mutedForeground} />
                 <Text style={[styles.replyHintText, { color: theme.mutedForeground }]}>
@@ -744,10 +745,9 @@ export default function ConversationScreen() {
   );
 }
 
-const INPUT_BUTTON_SIZE = 40;
-/** The image icon is 22pt; its button is exactly that wide so the icon sits on the bar's inset. */
-const IMAGE_BUTTON_WIDTH = 22;
-const INPUT_ROW_GAP = 8;
+const INPUT_BUTTON_SIZE = COMPOSER.buttonSize;
+const IMAGE_BUTTON_WIDTH = COMPOSER.imageButtonWidth;
+const INPUT_ROW_GAP = COMPOSER.rowGap;
 
 const styles = StyleSheet.create({
   centered: {
@@ -827,8 +827,8 @@ const styles = StyleSheet.create({
   inputBar: {
     borderTopWidth: 1,
     paddingTop: 8,
-    // Same 16pt inset as the message list and the private-note composer.
-    paddingHorizontal: 16,
+    // Same inset as the message list and the private-note composer.
+    paddingHorizontal: COMPOSER.barInset,
     paddingBottom: 8,
   },
   replyBanner: {
@@ -882,12 +882,14 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+    minHeight: COMPOSER.inputMinHeight,
     maxHeight: 120,
+    borderWidth: 1,
+    borderRadius: COMPOSER.inputRadius,
+    paddingHorizontal: COMPOSER.inputPaddingHorizontal,
+    paddingVertical: COMPOSER.inputPaddingVertical,
+    fontSize: COMPOSER.inputFontSize,
+    lineHeight: COMPOSER.inputLineHeight,
     textAlignVertical: 'top',
   },
   // Sized to its icon so the icon sits on the bar's edge inset, like the send circle on the
@@ -903,7 +905,7 @@ const styles = StyleSheet.create({
   sendButton: {
     width: INPUT_BUTTON_SIZE,
     height: INPUT_BUTTON_SIZE,
-    borderRadius: 20,
+    borderRadius: INPUT_BUTTON_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

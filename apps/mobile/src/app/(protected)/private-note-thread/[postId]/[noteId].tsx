@@ -38,7 +38,7 @@ import {
 import { markUserInboxReadForPost } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
-import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
+import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
 import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 import type { Message } from '@/models/types';
@@ -477,10 +477,9 @@ export default function PrivateNoteThreadScreen() {
   );
 }
 
-const INPUT_BUTTON_SIZE = 44;
-/** The image icon is 22pt; its button is exactly that wide so the icon sits on the bar's inset. */
-const IMAGE_BUTTON_WIDTH = 22;
-const INPUT_ROW_GAP = 8;
+const INPUT_BUTTON_SIZE = COMPOSER.buttonSize;
+const IMAGE_BUTTON_WIDTH = COMPOSER.imageButtonWidth;
+const INPUT_ROW_GAP = COMPOSER.rowGap;
 
 const styles = StyleSheet.create({
   listContainer: {
@@ -488,7 +487,7 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
+    paddingHorizontal: COMPOSER.barInset,
     paddingTop: 12,
   },
   editBanner: {
@@ -512,14 +511,15 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    minHeight: 44,
+    minHeight: COMPOSER.inputMinHeight,
     maxHeight: 120,
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-    lineHeight: 20,
+    borderRadius: COMPOSER.inputRadius,
+    paddingHorizontal: COMPOSER.inputPaddingHorizontal,
+    paddingVertical: COMPOSER.inputPaddingVertical,
+    fontSize: COMPOSER.inputFontSize,
+    lineHeight: COMPOSER.inputLineHeight,
+    textAlignVertical: 'top',
   },
   // Sized to its icon so the icon sits on the bar's edge inset, like the send circle on the
   // other side (a 40pt box left the glyph ~10pt further in than the circle); hitSlop keeps the
@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
   sendButton: {
     width: INPUT_BUTTON_SIZE,
     height: INPUT_BUTTON_SIZE,
-    borderRadius: 22,
+    borderRadius: INPUT_BUTTON_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
