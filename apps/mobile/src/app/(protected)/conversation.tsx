@@ -35,6 +35,7 @@ import { markUserInboxReadForPost, subscribeToMessages } from '@/services/fireba
 import { dismissNotificationsByData } from '@/services/notifications';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
+import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -615,7 +616,7 @@ export default function ConversationScreen() {
                     Replying to {replyAuthor?.firstName ?? 'someone'}
                   </Text>
                   <Text style={[styles.replyPreview, { color: theme.mutedForeground }]} numberOfLines={1}>
-                    “{replyingTo.text.length > 60 ? replyingTo.text.slice(0, 60) + '…' : replyingTo.text}”
+                    {replyingTo.text.trim() ? `“${replyingTo.text.length > 60 ? replyingTo.text.slice(0, 60) + '…' : replyingTo.text}”` : buildMessagePreview(replyingTo, '')}
                   </Text>
                 </View>
                 <Pressable onPress={() => setReplyingTo(null)}>
@@ -631,7 +632,7 @@ export default function ConversationScreen() {
                     Editing your message
                   </Text>
                   <Text style={[styles.replyPreview, { color: theme.mutedForeground }]} numberOfLines={1}>
-                    “{editingMessage.text.length > 60 ? editingMessage.text.slice(0, 60) + '…' : editingMessage.text}”
+                    {editingMessage.text.trim() ? `“${editingMessage.text.length > 60 ? editingMessage.text.slice(0, 60) + '…' : editingMessage.text}”` : buildMessagePreview(editingMessage, '')}
                   </Text>
                 </View>
                 <Pressable onPress={handleCancelEditing}>

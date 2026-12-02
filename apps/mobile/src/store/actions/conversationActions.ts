@@ -101,7 +101,7 @@ export const sendMessage = createAsyncThunk(
       grandparentId: lineage.grandparentId,
       reactions: {},
       // Only set when there are images: Firestore rejects undefined fields.
-      ...(pendingImages.length > 0 ? { images: toOptimisticMessageImages(pendingImages) } : {}),
+      ...(pendingImages.length > 0 ? { images: toOptimisticMessageImages(pendingImages, isDemoActive(getState)) } : {}),
     };
     const joinMessage: Message | null = shouldSendJoinMessage
       ? {

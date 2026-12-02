@@ -40,6 +40,7 @@ import { dismissNotificationsByData } from '@/services/notifications';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
 import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
+import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 import type { Message } from '@/models/types';
 
 type ThreadRow = {
@@ -365,7 +366,7 @@ export default function PrivateNoteThreadScreen() {
                   Editing your message
                 </Text>
                 <Text style={[styles.editBannerPreview, { color: theme.mutedForeground }]} numberOfLines={1}>
-                  “{editingMessage.text.length > 60 ? `${editingMessage.text.slice(0, 60)}…` : editingMessage.text}”
+                  {editingMessage.text.trim() ? `“${editingMessage.text.length > 60 ? `${editingMessage.text.slice(0, 60)}…` : editingMessage.text}”` : buildMessagePreview(editingMessage, '')}
                 </Text>
               </View>
               <Pressable onPress={handleCancelEditing}>

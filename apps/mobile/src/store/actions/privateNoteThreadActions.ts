@@ -72,7 +72,7 @@ export const sendPrivateNoteReply = createAsyncThunk(
       parentId: null,
       reactions: {},
       // Only set when there are images: Firestore rejects undefined fields.
-      ...(pendingImages.length > 0 ? { images: toOptimisticMessageImages(pendingImages) } : {}),
+      ...(pendingImages.length > 0 ? { images: toOptimisticMessageImages(pendingImages, isDemoActive(getState)) } : {}),
     };
 
     dispatch(addPrivateNoteThreadMessageOptimistic({ postId, noteId, message }));

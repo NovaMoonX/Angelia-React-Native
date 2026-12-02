@@ -45,11 +45,13 @@ service firebase.storage {
         || firestore.exists(/databases/(default)/documents/connections/$(post.data.authorId)/people/$(request.auth.uid))
       );
     }
-    // Participants of a private note: the post Host (hostId) and the note's author (authorId).
+    // Participants of a private note: the post's author (the Host, read from the post as the
+    // Firestore rules do, not from the note's own hostId) and the note's author.
     function isPrivateNoteParticipant(postId, noteId) {
       let notePath = /databases/(default)/documents/posts/$(postId)/privateNotes/$(noteId);
-      return firestore.exists(notePath) && (
-        firestore.get(notePath).data.hostId == request.auth.uid
+      let post = getPost(postId);
+      return firestore.exists(notePath) && post != null && (
+        post.data.authorId == request.auth.uid
         || firestore.get(notePath).data.authorId == request.auth.uid
       );
     }

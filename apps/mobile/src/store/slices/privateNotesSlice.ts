@@ -1,4 +1,5 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
+import { mergeSnapshotWithUploading } from '@/lib/message/pendingMessages';
 import type { Message, MessageImage, PrivateNote } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
@@ -74,7 +75,7 @@ const privateNotesSlice = createSlice({
       action: PayloadAction<{ postId: string; noteId: string; messages: Message[] }>,
     ) {
       const key = getPrivateNoteThreadKey(action.payload.postId, action.payload.noteId);
-      state.threadMessagesByKey[key] = action.payload.messages;
+      state.threadMessagesByKey[key] = mergeSnapshotWithUploading(action.payload.messages, state.threadMessagesByKey[key]);
     },
     addPrivateNoteThreadMessageOptimistic(
       state,

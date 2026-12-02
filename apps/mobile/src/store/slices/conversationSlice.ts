@@ -1,4 +1,5 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
+import { mergeSnapshotWithUploading } from '@/lib/message/pendingMessages';
 import type { Message, MessageImage } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
@@ -20,7 +21,8 @@ const conversationSlice = createSlice({
       state,
       action: PayloadAction<{ postId: string; messages: Message[] }>,
     ) {
-      state.messagesByPost[action.payload.postId] = action.payload.messages;
+      const { postId, messages } = action.payload;
+      state.messagesByPost[postId] = mergeSnapshotWithUploading(messages, state.messagesByPost[postId]);
     },
     addMessageOptimistic(
       state,

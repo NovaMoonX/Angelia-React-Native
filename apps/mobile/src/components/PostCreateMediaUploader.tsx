@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveImageMimeType } from '@/lib/media/gif';
 import {
   Alert,
   Pressable,
@@ -53,7 +54,9 @@ export function PostCreateMediaUploader({
       mediaTypes: ['images', 'videos'],
       allowsMultipleSelection: true,
       selectionLimit: MAX_FILES - value.length,
-      quality: 0.8,
+      // Full quality and the original file, as in gallery.tsx: anything lower re-encodes GIFs as JPEG.
+      quality: 1,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
     });
 
     if (!result.canceled && result.assets) {
@@ -73,7 +76,7 @@ export function PostCreateMediaUploader({
             const file: MediaFile = {
               uri: asset.uri,
               name: asset.fileName || `media-${Date.now()}`,
-              type: asset.mimeType || 'image/jpeg',
+              type: asset.type === 'video' ? (asset.mimeType || 'video/mp4') : resolveImageMimeType(asset.mimeType, asset.fileName),
               size: asset.fileSize,
               caption: null,
             };
