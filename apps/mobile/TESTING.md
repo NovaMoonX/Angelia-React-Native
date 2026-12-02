@@ -37,7 +37,7 @@ Use the iPhone when:
 | # | Feature | Section |
 |---|---|---|
 | 1 | Circle join links, public invite preview, QR/code routing, server-side invite validation | [Feature 6](#feature-6-circle-join-links--public-invite-preview) |
-| 2 | Conversation depth-2 replies (root lineage + quote context) | [Feature 7](#feature-7-conversation-depth-2-thread-replies) |
+| 2 | Conversation depth-2 replies (root lineage + thread lines) | [Feature 10](#feature-10-conversation-depth-2-thread-replies) |
 
 Features 1–5 below are inherited regression coverage from prior branches (inbox, expiring filters, private notes, etc.).
 
@@ -384,15 +384,16 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Open conversation on the post
 - [ ] Post M1 (top-level) → B replies with M2 (depth 1) → B or A replies to M2 with M3 (depth 2)
 - [ ] Confirm M3 renders **under** M2 in the thread tree (not flattened to the bottom as a sibling of M1)
-- [ ] Confirm M3's quoted context shows text from the **root** message (M1), not only the immediate parent (M2)
-- [ ] Confirm thread connector lines stay visually connected between M1 → M2 → M3
+- [ ] Confirm replies don't quote the message they answer (no grey quote line above the text)
+- [ ] Confirm thread connector lines stay visually connected between M1 → M2 → M3, and M1's line doesn't continue past M2's row unless M1 has another reply further down
+- [ ] Add another reply to M1 after M3 → M1's line runs past M2/M3 and ends at the new reply's avatar
 - [ ] Long-press M2 → reply → confirm depth-2 reply is allowed
 - [ ] Attempt reply on a depth-2 message (M3) → confirm app blocks or warns at max depth (no depth-3 nesting)
-- [ ] Pull to refresh or leave and re-open conversation → M3 still nests correctly with correct quote
+- [ ] Pull to refresh or leave and re-open conversation → M3 still nests correctly
 
 ### iPhone
 
-- [ ] Repeat one depth-2 reply chain and confirm quote + nesting match Android
+- [ ] Repeat one depth-2 reply chain and confirm nesting and lines match Android
 
 ---
 

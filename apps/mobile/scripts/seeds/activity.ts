@@ -100,7 +100,7 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       reactions: { '🥹': [jamie.uid] },
     },
     {
-      // Depth 2: a reply to Alex's reply. Quotes the root (Jamie's) message.
+      // Depth 2: a reply to Alex's reply.
       id: 'fixture-msg-sam-2',
       authorId: sam.uid,
       text: 'Count me in for the cocoa.',
@@ -108,6 +108,18 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       parentId: 'fixture-msg-alex-1',
       rootId: 'fixture-msg-jamie-1',
       grandparentId: 'fixture-msg-jamie-1',
+      reactions: {},
+    },
+    {
+      // A second reply to Jamie, after the depth-2 one: Jamie's thread line has to run past
+      // Alex's branch to reach it.
+      id: 'fixture-msg-sam-3',
+      authorId: sam.uid,
+      text: 'Wait, 70°?! Send some of that up here.',
+      timestamp: at(1.7 * HOUR),
+      parentId: 'fixture-msg-jamie-1',
+      rootId: 'fixture-msg-jamie-1',
+      grandparentId: null,
       reactions: {},
     },
     {
