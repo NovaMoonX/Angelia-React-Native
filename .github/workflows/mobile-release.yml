@@ -4,13 +4,17 @@ name: Mobile release
 #   1. Fails fast if app.config.js `version` and APP_VERSION (src/models/constants.ts) disagree.
 #   2. Deploys Firestore rules/indexes, Storage rules and Cloud Functions when they changed, before
 #      the app build, so a new build never meets old rules.
-#   3. Builds iOS and Android with EAS (production profile) and submits them to TestFlight and
-#      Google Play internal testing, waiting for both submissions.
-#   4. For a NEW version only (no `mobile-v<version>` tag yet): publishes the version gate in
-#      Firestore (appConfig/mobile) so older apps prompt to update, then tags the release.
+#   3. Chooses between a build and an over-the-air update (EAS Update). It builds when the version is
+#      NEW (no `mobile-v<version>` tag yet) or the native fingerprint matches no finished production
+#      build (native code changed). Otherwise it publishes a JavaScript-only update to the production
+#      channel and builds nothing. `apps/mobile/scripts/releaseOta.sh --check` makes the comparison.
+#   4. Build path: builds iOS and Android with EAS (production profile) and submits them to TestFlight
+#      and Google Play internal testing, waiting for both submissions.
+#   5. For a NEW version only: waits for TestFlight, publishes the version gate in Firestore
+#      (appConfig/mobile) so older apps prompt to update, then tags the release.
 # One-time setup and what stays manual: apps/mobile/docs/release-process.md (`npm run release:setup`).
-# Dry run (run it by hand with dry_run): the same checks plus a test of every secret, and the deploy plan,
-# without deploying, building, submitting, publishing or tagging anything.
+# Dry run (run it by hand with dry_run): the same checks plus a test of every secret, the deploy plan and
+# the build-or-update decision, without deploying, building, submitting, publishing or tagging anything.
 on:
   push:
     branches: [main]
@@ -20,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run: check versions, secrets and access, print the deploy plan; build, submit, deploy and publish nothing'
+        description: 'Dry run: check versions, secrets and access, print the deploy plan and whether it would build or publish an update; build, submit, deploy and publish nothing'
         type: boolean
         default: false
 
@@ -138,6 +142,38 @@ jobs:
           [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
           node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
 
+      # Build or over-the-air update? A new version always builds (store builds carry the version gate and
+      # the What's new entry). Otherwise it builds only if the native fingerprint of this commit matches no
+      # finished production build. If the comparison itself fails, it builds, which is what every merge did
+      # before updates existed.
+      - name: Decide whether to build or publish an update
+        id: plan
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          rc=0
+          bash scripts/releaseOta.sh --check > native.txt 2>&1 || rc=$?
+          cat native.txt
+          action=build
+          if [ "$NEW_VERSION" = "true" ]; then
+            reason="$VERSION is a new version (no mobile-v$VERSION tag yet), and new versions always get a store build"
+          elif [ "$rc" = "10" ]; then
+            reason="the native code changed since the production builds, so an update would reach no one"
+          elif [ "$rc" = "0" ]; then
+            action=ota
+            reason="the version and native code match a production build, and JavaScript-only changes ship as an update"
+          else
+            reason="the native fingerprint couldn't be compared with the production builds (see the log above), so it builds to be safe"
+            echo "::warning::$reason"
+          fi
+          echo "Decision: $action, because $reason."
+          {
+            echo "action=$action"
+            echo "reason=$reason"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Check access to Expo, App Store Connect and Google Cloud (dry run)
         if: inputs.dry_run
         env:
@@ -155,7 +191,7 @@ jobs:
 
       - name: Build iOS and Android
         id: build
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -168,17 +204,28 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Submit to TestFlight
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' }}
         run: eas submit --platform ios --profile production --id "${{ steps.build.outputs.ios_id }}" --non-interactive --wait
 
       - name: Submit to Google Play internal testing
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' }}
         run: eas submit --platform android --profile production --id "${{ steps.build.outputs.android_id }}" --non-interactive --wait
+
+      # Same version, same native code: no build. Devices on the production channel download this on a
+      # launch and run it from the next one. The message is the merge commit's subject (for a squash merge,
+      # the PR title). To undo it: apps/mobile/docs/rollback.md, "OTA updates".
+      - name: Publish the over-the-air update
+        id: ota
+        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'ota' }}
+        run: |
+          message="$(git log -1 --format=%s) (${GITHUB_SHA::7})"
+          eas update --channel production --environment production --message "$message" --non-interactive --json > update.json
+          echo "group=$(node -p "try{const j=require('./update.json');(Array.isArray(j)?j[0]:j).group||''}catch(e){''}")" >> "$GITHUB_OUTPUT"
 
       # The version gate prompts everyone on an older version to update, so only publish it once
       # TestFlight has finished processing the build (minutes to an hour after the upload).
       - name: Wait for TestFlight processing (new version only)
-        if: ${{ !inputs.dry_run && steps.version.outputs.new_version == 'true' }}
+        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           APP_VERSION: ${{ steps.version.outputs.version }}
@@ -195,13 +242,13 @@ jobs:
           fi
 
       - name: Publish the version gate (new version only)
-        if: ${{ !inputs.dry_run && steps.version.outputs.new_version == 'true' }}
+        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: npm run release:publish-version
 
       - name: Tag the release (new version only)
-        if: ${{ !inputs.dry_run && steps.version.outputs.new_version == 'true' }}
+        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -216,6 +263,9 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           IOS_ID: ${{ steps.build.outputs.ios_id }}
           ANDROID_ID: ${{ steps.build.outputs.android_id }}
+          ACTION: ${{ steps.plan.outputs.action }}
+          REASON: ${{ steps.plan.outputs.reason }}
+          OTA_GROUP: ${{ steps.ota.outputs.group }}
         run: |
           base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
           {
@@ -223,6 +273,17 @@ jobs:
             # `if`, not `[ … ] && echo`: a false test on the last line makes the step exit 1 (e.g. a dry run has no build IDs).
             if [ "$DRY_RUN" = "true" ]; then echo "- **Dry run**: checks only; nothing was deployed, built, submitted, published or tagged"; fi
             echo "- New version: $NEW_VERSION (the version gate and tag are only published for a new version)"
+            if [ -n "$ACTION" ]; then
+              if [ "$ACTION" = "ota" ]; then verb="an over-the-air update (no build)"; else verb="a build and store submission"; fi
+              if [ "$DRY_RUN" = "true" ]; then echo "- Decision: would do $verb, because $REASON"; else echo "- Decision: $verb, because $REASON"; fi
+              if [ -f native.txt ]; then
+                echo "- Native fingerprint against the finished production builds:"
+                echo '  ```'
+                sed 's/^/  /' native.txt
+                echo '  ```'
+              fi
+            fi
+            if [ -n "$OTA_GROUP" ]; then echo "- Update group: https://expo.dev/accounts/novamoon/projects/angelia/updates/$OTA_GROUP"; fi
             if [ -n "$IOS_ID" ]; then echo "- iOS: $base/$IOS_ID"; fi
             if [ -n "$ANDROID_ID" ]; then echo "- Android: $base/$ANDROID_ID"; fi
           } >> "$GITHUB_STEP_SUMMARY"
