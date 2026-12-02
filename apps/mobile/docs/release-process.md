@@ -9,22 +9,42 @@ This document outlines the end-to-end steps for building, submitting, and verify
 | A PR touching `apps/mobile` is opened or marked ready (not drafts), or gets the `eas-build` label | `.github/workflows/mobile-pr-builds.yml` | iOS + Android EAS production builds start and submit to **TestFlight** and **Google Play internal testing** when they finish; the PR gets a comment with the build links |
 | A merge to `main` touching `apps/mobile` | `.github/workflows/mobile-release.yml` | Checks `app.config.js` and `APP_VERSION` match → deploys Firestore rules / indexes / Storage rules / Functions changed since the last backend deploy (the moving `mobile-backend-deployed` tag; everything on the first run) → builds both platforms → submits to TestFlight and Play internal (waits for both) → **for a new version only**: waits until TestFlight has processed the build, publishes `appConfig/mobile` (`iosVersion` / `androidVersion`), and tags `mobile-v<version>` |
 
+New here? Run `npm run release:setup` once (section 0).
+
 The version gate and tag only go out when `app.config.js` has a version with no `mobile-v<version>` tag yet, so merging fixes without a version bump ships builds but never re-prompts users.
 
 ---
 
 ## 0. One-time setup
 
-These are the pieces only the account owner can add. Until each is done, the step that needs it fails (or, for iOS submission on PRs, the build still runs without being submitted).
+Run one command from the repo root and follow what it says:
 
-| What | Where | Used for |
+```bash
+npm run release:setup
+```
+
+It checks each piece first and skips what's already done, so you can stop and re-run it at any time. It never prints a secret: keys are piped from their files straight into `gh secret set`. It needs `gh`, `gcloud`, `firebase` and `eas` (it uses `npx eas-cli` if `eas` isn't installed). It tells you how to install any that are missing, and how to sign in to any that are signed out or on the wrong account.
+
+| Step | Done by | Used for |
 | --- | --- | --- |
-| `EXPO_TOKEN` repository secret | expo.dev → Account settings → Access tokens → create; GitHub → Settings → Secrets and variables → Actions → New repository secret | Every EAS build and submit from GitHub |
-| App Store Connect API key on EAS | `eas credentials --platform ios` in `apps/mobile` → production → App Store Connect API Key → add the `.p8` key | `eas submit` to TestFlight without an Apple login |
-| `ASC_APP_ID` repository **variable** | App Store Connect → the app → App Information → **Apple ID** (a number); GitHub → Settings → Secrets and variables → Actions → Variables | Which App Store Connect app iOS builds are submitted to (injected into `eas.json` at run time, so local `eas submit` is unaffected) |
-| Google Play service account key on EAS | Play Console → Setup → API access → a service account with release permissions; then `eas credentials --platform android` → Google Service Account → upload the JSON | `eas submit` to the internal testing track |
-| `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`, `ASC_API_KEY_P8` repository secrets (recommended) | The same App Store Connect API key: key ID, issuer ID, and the `.p8` file's contents | Waiting for TestFlight to finish processing before publishing the version gate. Without them the release waits a fixed 45 minutes instead |
-| Firestore + deploy roles for `FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726` | Google Cloud console → IAM → the service account behind that secret (already used for web hosting) → add **Cloud Datastore User**, **Firebase Rules Admin**, **Cloud Datastore Index Admin**, **Cloud Functions Admin**, **Service Account User** (or **Firebase Admin**) | Publishing `appConfig/mobile` and deploying rules / indexes / Functions |
+| `apps/mobile` linked to `@novamoon/angelia` (`extra.eas.projectId`) | checked | Every EAS command |
+| EAS **production** env vars `GOOGLE_SERVICES_JSON`, `GOOGLE_SERVICE_INFO_PLIST`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | CLI (`eas env:create` from the files in `apps/mobile`) | Production builds |
+| `EXPO_TOKEN` repository secret | **browser** (expo.dev → Access tokens) → checked and saved by the script | Every EAS build and submit from GitHub |
+| iOS distribution certificate + profile, Android keystore on EAS | checked; `eas credentials` if missing | Building |
+| `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`, `ASC_API_KEY_P8` secrets + `ASC_APP_ID` variable | **browser** (App Store Connect → Users and Access → Integrations → Team Keys) → checked against the App Store Connect API and saved | Which app iOS builds submit to; waiting for TestFlight processing before the version gate (without the key, a blind 45-minute wait) |
+| App Store Connect key on EAS | `eas credentials --platform ios` (the script says which menu items) | TestFlight submissions from EAS |
+| Google Play service account on EAS | CLI creates `eas-play-submit@angelia-020726` and its key, and turns on the Play API → **browser** (Play Console → Users and permissions → invite it) → checked against the Play API → `eas credentials --platform android` | Play internal-track submissions |
+| Roles for the account in `FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726` | CLI (`gcloud projects add-iam-policy-binding`). The account is found from the web deploys' Hosting releases | Deploying rules / indexes / Functions and publishing `appConfig/mobile` |
+
+**Test run before a real release:**
+
+```bash
+npm run release:check                       # read-only: every step above + the workflow's preflight; changes nothing
+EXPO_TOKEN=<token> npm run release:check    # also checks the EAS credentials through the Expo API
+gh workflow run mobile-release.yml -f dry_run=true   # in CI, with the real secrets (once the workflow is on main)
+```
+
+`release:check` reports what's missing, each with the command that fixes it. It also covers the release preflight: `app.config.js` and `APP_VERSION` agree, `eas.json` and the app config resolve for the production profile, and what the next release will deploy and tag. GitHub never shows secrets back, so the **dry run** is what tests them. It runs the release workflow with every secret: the version check, `eas whoami` and `eas config`, the EAS credentials, the App Store Connect key against the app, the deploy account's IAM permissions and a read of `appConfig/mobile`. It also prints which backend targets it would deploy. It deploys, builds, submits, publishes and tags nothing. The setup offers to start it at the end.
 
 Android submissions go to the **internal** track (`eas.json` → `submit.production.android.track`). Promote to closed/open testing or production from the Play Console as before.
 
