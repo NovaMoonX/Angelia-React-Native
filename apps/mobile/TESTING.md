@@ -417,7 +417,11 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 - [ ] Message with one emoji from 12 people → one chip reading "You, Sam O. +10" (never a list that runs off the screen)
 - [ ] Message with 12 different emoji → compact chips with counts that wrap onto lines inside the screen
-- [ ] 👍 and 👍🏾 on the same message are separate chips; your own reaction is highlighted
+- [ ] 👍 and 👍🏾 on the same message share one pill counting each person once; it shows your variant if you reacted, and is highlighted
+- [ ] Tap a pill you're in → your reaction is removed whatever tone you used; tap one you're not in → added in your tone
+- [ ] React 👍🏾, then pick 👍🏿 from the picker → your reaction switches (still one pill, count unchanged)
+- [ ] Same on a post's reactions (post detail)
+- [ ] Message menu → Reactions list: counts right-aligned and on the same line as the first line of names
 - [ ] Long-press the message, a reaction chip, or the add-reaction button → the message menu opens; its Reactions list shows every emoji with everyone's full names
 - [ ] Tap a chip → toggles your reaction (doesn't open the menu)
 

@@ -25,3 +25,4 @@ Current branch highlights (1.0.10):
 - Paste or search a toned emoji (like 👍🏿) to find it fast, use it as pasted or in your own tone, and make it your default in a tap.
 - Busy messages stay tidy: popular reactions show a short "You, Sam O. +10" label, and long-pressing any message or reaction shows everyone who reacted.
 - The emoji picker now stays above the keyboard while you search.
+- Reactions in different skin tones now share one bubble, like Slack: 👍 and 👍🏾 count together, and tapping adds yours in your own tone.
