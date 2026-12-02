@@ -9,6 +9,13 @@ admin.initializeApp();
 const db = admin.firestore();
 const messaging = admin.messaging();
 
+/**
+ * The app's Storage bucket (google-services.json `storage_bucket`). Named explicitly: the
+ * Functions emulator's default bucket is `<project>.appspot.com`, so post-media cleanup there
+ * silently deleted from an empty bucket, and production shouldn't depend on the default either.
+ */
+const STORAGE_BUCKET = 'angelia-020726.firebasestorage.app';
+
 /** Mirrors DAILY_CHANNEL_SUFFIX in src/models/constants.ts — keep in sync. */
 const DAILY_CHANNEL_SUFFIX = '-daily';
 
@@ -1321,7 +1328,7 @@ export const onPostMarkedForDeletion = onDocumentUpdated('posts/{postId}', async
 		console.error(`onPostMarkedForDeletion: failed to remove inbox items for post ${postId}:`, err);
 	}
 	try {
-		await admin.storage().bucket().deleteFiles({ prefix: `posts/${postId}/` });
+		await admin.storage().bucket(STORAGE_BUCKET).deleteFiles({ prefix: `posts/${postId}/` });
 		console.log(`onPostMarkedForDeletion: removed Storage files for post ${postId}`);
 	} catch (err) {
 		// The nightly deleteMarkedPosts job retries.
@@ -1384,7 +1391,7 @@ export const deleteMarkedChannels = onSchedule('every 24 hours', async () => {
 			// ── Step 1 & 2: Collect all posts and delete them with their media ────────
 			const postsSnap = await db.collection('posts').where('channelId', '==', channelId).get();
 
-			const bucket = admin.storage().bucket();
+			const bucket = admin.storage().bucket(STORAGE_BUCKET);
 			let deletedPostCount = 0;
 			for (const postDoc of postsSnap.docs) {
 				const success = await deletePostWithMedia(postDoc.ref, bucket);
@@ -1450,7 +1457,7 @@ export const deleteMarkedPosts = onSchedule('every 24 hours', async () => {
 
 	if (postsSnap.empty) return;
 
-	const bucket = admin.storage().bucket();
+	const bucket = admin.storage().bucket(STORAGE_BUCKET);
 	let deleteCount = 0;
 
 	for (const postDoc of postsSnap.docs) {
@@ -1508,7 +1515,7 @@ export const deleteExpiredPosts = onSchedule('every 24 hours', async () => {
 	}
 
 	// Delete all expired posts with their media.
-	const bucket = admin.storage().bucket();
+	const bucket = admin.storage().bucket(STORAGE_BUCKET);
 	let deleteCount = 0;
 	for (const postRef of toDelete) {
 		const success = await deletePostWithMedia(postRef, bucket);
