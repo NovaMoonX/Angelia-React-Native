@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
+import { MessageImages } from '@/components/conversation/MessageImages';
 import { MessageReactionRow } from '@/components/conversation/MessageReactionRow';
 import { useAppSelector } from '@/store/hooks';
 import { getRelativeTime } from '@/lib/timeUtils';
@@ -80,6 +81,8 @@ export function ConversationMessage({
   const rowPaddingLeft = BASE_LEFT_PADDING + clampedDepth * INDENT;
   const avatarCenterX = BASE_LEFT_PADDING + clampedDepth * INDENT + AVATAR_SIZE / 2;
   const parentAvatarCenterX = BASE_LEFT_PADDING + parentDepth * INDENT + AVATAR_SIZE / 2;
+  const hasText = message.text.trim().length > 0;
+  const hasImages = (message.images?.length ?? 0) > 0;
   const canInteract = Boolean(onOpenActions) && isPersistedMessage(message);
   const canShowReactions =
     showReactions &&
@@ -168,9 +171,19 @@ export function ConversationMessage({
           ) : null}
         </View>
 
-        <Text style={[styles.messageText, { color: theme.foreground }]}>
-          {message.text}
-        </Text>
+        {hasText || !hasImages ? (
+          <Text style={[styles.messageText, { color: theme.foreground }]}>
+            {message.text}
+          </Text>
+        ) : null}
+
+        {hasImages ? (
+          <MessageImages
+            images={message.images!}
+            onOpenActions={onOpenActions}
+            style={hasText ? styles.images : styles.imagesAlone}
+          />
+        ) : null}
 
         {canShowReactions ? (
           <MessageReactionRow
@@ -248,6 +261,12 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 16,
     lineHeight: 22,
+  },
+  images: {
+    marginTop: 6,
+  },
+  imagesAlone: {
+    marginTop: 2,
   },
   systemRow: {
     flexDirection: 'row',

@@ -20,6 +20,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConversationMessage } from '@/components/conversation/ConversationMessage';
+import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { ConversationEmptyState } from '@/components/conversation/ConversationEmptyState';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
 import { EmojiPicker } from '@/components/EmojiPicker';
@@ -39,6 +40,7 @@ import { useToast } from '@/hooks/useToast';
 import { useActionModal } from '@/hooks/useActionModal';
 import { usePostComments } from '@/hooks/usePostComments';
 import { useMessageActions } from '@/hooks/useMessageActions';
+import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
 import { getTierTheme } from '@/lib/conversation/tierTheme';
 import { getColorPair } from '@/lib/channel/channel.utils';
 import { getPostAuthorName, getPostExpiryInfo } from '@/lib/post/post.utils';
@@ -80,6 +82,8 @@ export default function ConversationScreen() {
   const messages = useAppSelector((state) => selectMessages(state, postId ?? ''));
 
   const [messageText, setMessageText] = useState('');
+  const imagePicker = useMessageImagePicker();
+  const { images: pendingImages, clear: clearPendingImages, restore: restorePendingImages } = imagePicker;
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
   const [showMessageActionsHint, setShowMessageActionsHint] = useState(false);
@@ -278,10 +282,12 @@ export default function ConversationScreen() {
   }, [threadedMessages.length]);
 
   const handleSend = useCallback(async () => {
-    if (!messageText.trim() || !postId) return;
-    const text = messageText.trim();
     const editingTarget = editingMessage;
+    const imagesToSend = editingTarget ? [] : pendingImages;
+    if ((!messageText.trim() && imagesToSend.length === 0) || !postId) return;
+    const text = messageText.trim();
     setMessageText('');
+    clearPendingImages();
     setReplyingTo(null);
     setEditingMessage(null);
     setReplyDepthWarning(null);
@@ -304,10 +310,12 @@ export default function ConversationScreen() {
           postId,
           text,
           parentId: replyingTo?.id ?? null,
+          images: imagesToSend,
         }),
       ).unwrap();
     } catch (err) {
       setMessageText(text);
+      restorePendingImages(imagesToSend);
       setEditingMessage(editingTarget);
       if (!editingTarget) {
         setReplyingTo(replyingTo);
@@ -320,7 +328,7 @@ export default function ConversationScreen() {
           : `Failed to send: ${errorMessage}`,
       });
     }
-  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo]);
+  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages]);
 
   const handleJoinConversation = useCallback(async () => {
     if (!postId || !currentUser) return;
@@ -366,7 +374,7 @@ export default function ConversationScreen() {
       return;
     }
 
-    const pendingDraft = messageText.trim();
+    const pendingDraft = messageText.trim() || pendingImages.length > 0;
     if (pendingDraft && (!editingMessage || editingMessage.id !== message.id)) {
       const ok = await confirm({
         title: 'Edit this message instead?',
@@ -380,12 +388,13 @@ export default function ConversationScreen() {
     setReplyDepthWarning(null);
     setEditingMessage(message);
     setMessageText(message.text);
+    clearPendingImages();
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
 
     void Haptics.selectionAsync().catch(() => {});
-  }, [confirm, currentUser, editingMessage, messageText]);
+  }, [confirm, currentUser, editingMessage, messageText, pendingImages, clearPendingImages]);
 
   const messageActions = useMessageActions({
     context: { kind: 'conversation', postId: postId ?? '', canReply: true },
@@ -460,6 +469,10 @@ export default function ConversationScreen() {
   const expiryInfo = channel != null
     ? getPostExpiryInfo(post.timestamp, channel.isDaily === true)
     : null;
+
+  const canSend = editingMessage
+    ? messageText.trim().length > 0
+    : messageText.trim().length > 0 || pendingImages.length > 0;
 
   const headerBg = tierTheme.headerGradientColors[0] !== 'transparent'
     ? tierTheme.headerGradientColors[0]
@@ -616,7 +629,33 @@ export default function ConversationScreen() {
               </View>
             )}
 
+            {!editingMessage && (
+              <PendingImageStrip
+                images={pendingImages}
+                onRemove={imagePicker.removeImage}
+                insetLeft={INPUT_BUTTON_SIZE + INPUT_ROW_GAP}
+              />
+            )}
+
             <View style={styles.inputRow}>
+              <Pressable
+                onPress={() => {
+                  void imagePicker.pickImages();
+                }}
+                disabled={!imagePicker.canAddMore || !!editingMessage}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel="Add photo"
+                style={({ pressed }) => [
+                  styles.imageButton,
+                  {
+                    opacity:
+                      !imagePicker.canAddMore || editingMessage ? 0.4 : pressed ? 0.6 : 1,
+                  },
+                ]}
+              >
+                <Feather name="image" size={22} color={theme.mutedForeground} />
+              </Pressable>
               <TextInput
                 ref={inputRef}
                 value={messageText}
@@ -636,10 +675,10 @@ export default function ConversationScreen() {
               />
               <Pressable
                 onPress={handleSend}
-                disabled={!messageText.trim()}
+                disabled={!canSend}
                 style={({ pressed }) => [
                   styles.sendButton,
-                  { backgroundColor: theme.primary, opacity: !messageText.trim() ? 0.4 : pressed ? 0.75 : 1 },
+                  { backgroundColor: theme.primary, opacity: !canSend ? 0.4 : pressed ? 0.75 : 1 },
                 ]}
               >
                 <Feather name={editingMessage ? 'check' : 'send'} size={18} color="#FFFFFF" />
@@ -683,6 +722,9 @@ export default function ConversationScreen() {
     </View>
   );
 }
+
+const INPUT_BUTTON_SIZE = 40;
+const INPUT_ROW_GAP = 8;
 
 const styles = StyleSheet.create({
   centered: {
@@ -812,7 +854,7 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 8,
+    gap: INPUT_ROW_GAP,
   },
   textInput: {
     flex: 1,
@@ -824,9 +866,16 @@ const styles = StyleSheet.create({
     maxHeight: 120,
     textAlignVertical: 'top',
   },
+  imageButton: {
+    width: INPUT_BUTTON_SIZE,
+    height: INPUT_BUTTON_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   sendButton: {
-    width: 40,
-    height: 40,
+    width: INPUT_BUTTON_SIZE,
+    height: INPUT_BUTTON_SIZE,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',

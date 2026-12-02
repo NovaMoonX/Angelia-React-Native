@@ -14,6 +14,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useNavigation, type EventArg } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConversationMessage } from '@/components/conversation/ConversationMessage';
+import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
 import { EmojiPicker } from '@/components/EmojiPicker';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -27,6 +28,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { usePrivateNoteThread } from '@/hooks/usePrivateNoteThread';
 import { usePrivateNoteById } from '@/hooks/usePrivateNoteById';
 import { useMessageActions } from '@/hooks/useMessageActions';
+import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -69,6 +71,8 @@ export default function PrivateNoteThreadScreen() {
   const { messages: threadMessages, loaded } = usePrivateNoteThread({ postId, noteId });
 
   const [messageText, setMessageText] = useState('');
+  const imagePicker = useMessageImagePicker();
+  const { images: pendingImages, clear: clearPendingImages, restore: restorePendingImages } = imagePicker;
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
@@ -177,7 +181,7 @@ export default function PrivateNoteThreadScreen() {
       return;
     }
 
-    const pendingDraft = messageText.trim();
+    const pendingDraft = messageText.trim() || pendingImages.length > 0;
     if (pendingDraft && (!editingMessage || editingMessage.id !== message.id)) {
       const ok = await confirm({
         title: 'Edit this message instead?',
@@ -191,10 +195,11 @@ export default function PrivateNoteThreadScreen() {
 
     setEditingMessage(message);
     setMessageText(message.text);
+    clearPendingImages();
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
-  }, [confirm, currentUser, editingMessage, messageText]);
+  }, [clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
 
   const messageActions = useMessageActions({
     context: { kind: 'privateNote', postId: postId ?? '', noteId: noteId ?? '' },
@@ -206,7 +211,8 @@ export default function PrivateNoteThreadScreen() {
 
   const handleSend = useCallback(async () => {
     const trimmed = messageText.trim();
-    if (!trimmed || !postId || !noteId || isSending) {
+    const imagesToSend = editingMessage ? [] : pendingImages;
+    if ((!trimmed && imagesToSend.length === 0) || !postId || !noteId || isSending) {
       return;
     }
 
@@ -227,11 +233,22 @@ export default function PrivateNoteThreadScreen() {
         return;
       }
 
-      await dispatch(sendPrivateNoteReply({ postId, noteId, text: trimmed })).unwrap();
+      // The optimistic message (with its photos) is already in the list while it uploads, so
+      // empty the composer now and put it back if the send fails.
       setMessageText('');
+      clearPendingImages();
       requestAnimationFrame(() => {
         listRef.current?.scrollToEnd({ animated: true });
       });
+      try {
+        await dispatch(
+          sendPrivateNoteReply({ postId, noteId, text: trimmed, images: imagesToSend }),
+        ).unwrap();
+      } catch (err) {
+        setMessageText((current) => current || trimmed);
+        restorePendingImages(imagesToSend);
+        throw err;
+      }
     } catch (err) {
       addToast({
         type: 'error',
@@ -240,7 +257,18 @@ export default function PrivateNoteThreadScreen() {
     } finally {
       setIsSending(false);
     }
-  }, [addToast, dispatch, editingMessage, isSending, messageText, noteId, postId]);
+  }, [
+    addToast,
+    clearPendingImages,
+    dispatch,
+    editingMessage,
+    isSending,
+    messageText,
+    noteId,
+    pendingImages,
+    postId,
+    restorePendingImages,
+  ]);
 
   const handleCancelEditing = useCallback(() => {
     setEditingMessage(null);
@@ -269,6 +297,10 @@ export default function PrivateNoteThreadScreen() {
       />
     );
   }
+
+  const canSend = editingMessage
+    ? messageText.trim().length > 0
+    : messageText.trim().length > 0 || pendingImages.length > 0;
 
   const headerTitle = otherParticipant
     ? `${otherParticipant.firstName} ${otherParticipant.lastName}`
@@ -339,7 +371,36 @@ export default function PrivateNoteThreadScreen() {
             </View>
           )}
 
+          {!editingMessage && (
+            <PendingImageStrip
+              images={pendingImages}
+              onRemove={imagePicker.removeImage}
+              insetLeft={INPUT_BUTTON_SIZE + INPUT_ROW_GAP}
+            />
+          )}
+
           <View style={styles.inputRow}>
+            <Pressable
+              onPress={() => {
+                void imagePicker.pickImages();
+              }}
+              disabled={!imagePicker.canAddMore || isSending || !!editingMessage}
+              accessibilityRole="button"
+              accessibilityLabel="Add photo"
+              style={({ pressed }) => [
+                styles.imageButton,
+                {
+                  opacity:
+                    !imagePicker.canAddMore || isSending || editingMessage
+                      ? 0.4
+                      : pressed
+                        ? 0.6
+                        : 1,
+                },
+              ]}
+            >
+              <Feather name="image" size={22} color={theme.mutedForeground} />
+            </Pressable>
             <TextInput
               ref={inputRef}
               value={messageText}
@@ -361,12 +422,12 @@ export default function PrivateNoteThreadScreen() {
               onPress={() => {
                 void handleSend();
               }}
-              disabled={!messageText.trim() || isSending}
+              disabled={!canSend || isSending}
               style={({ pressed }) => [
                 styles.sendButton,
                 {
                   backgroundColor: theme.primary,
-                  opacity: !messageText.trim() || isSending ? 0.4 : pressed ? 0.75 : 1,
+                  opacity: !canSend || isSending ? 0.4 : pressed ? 0.75 : 1,
                 },
               ]}
             >
@@ -411,6 +472,9 @@ export default function PrivateNoteThreadScreen() {
   );
 }
 
+const INPUT_BUTTON_SIZE = 44;
+const INPUT_ROW_GAP = 10;
+
 const styles = StyleSheet.create({
   listContainer: {
     flex: 1,
@@ -437,7 +501,7 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
+    gap: INPUT_ROW_GAP,
   },
   textInput: {
     flex: 1,
@@ -450,9 +514,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
+  imageButton: {
+    width: INPUT_BUTTON_SIZE,
+    height: INPUT_BUTTON_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sendButton: {
-    width: 44,
-    height: 44,
+    width: INPUT_BUTTON_SIZE,
+    height: INPUT_BUTTON_SIZE,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
