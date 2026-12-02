@@ -15,7 +15,6 @@ interface ConversationMessageProps {
   hasReplies?: boolean;
   continuationDepths?: number[];
   depth?: number;
-  parentText?: string | null;
   currentUserId?: string | null;
   showReactions?: boolean;
   onSinglePress?: () => void;
@@ -31,7 +30,6 @@ export function ConversationMessage({
   hasReplies = false,
   continuationDepths = [],
   depth = 0,
-  parentText,
   currentUserId = null,
   showReactions = true,
   onSinglePress,
@@ -170,18 +168,6 @@ export function ConversationMessage({
           ) : null}
         </View>
 
-        {isThreaded && parentText != null && (
-          <Text
-            style={[
-              styles.parentQuote,
-              { color: theme.mutedForeground, borderLeftColor: theme.border },
-            ]}
-            numberOfLines={2}
-          >
-            {parentText.length > 80 ? `${parentText.slice(0, 80)}…` : parentText}
-          </Text>
-        )}
-
         <Text style={[styles.messageText, { color: theme.foreground }]}>
           {message.text}
         </Text>
@@ -261,14 +247,6 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 16,
     lineHeight: 22,
-  },
-  parentQuote: {
-    fontSize: 13,
-    lineHeight: 18,
-    borderLeftWidth: 2,
-    paddingLeft: 8,
-    marginBottom: 4,
-    opacity: 0.7,
   },
   systemRow: {
     flexDirection: 'row',

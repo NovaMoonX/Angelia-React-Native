@@ -32,11 +32,7 @@ import { selectMessages, setMessages } from '@/store/slices/conversationSlice';
 import { joinConversation } from '@/store/actions/postActions';
 import { markUserInboxReadForPost, subscribeToMessages } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
-import {
-  normalizeMessageList,
-  quoteText,
-  resolveThreadParentKey,
-} from '@/lib/conversation/threadLineage';
+import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -235,10 +231,12 @@ export default function ConversationScreen() {
     });
 
     const rows: Array<Pick<ThreadedConversationRow, 'message' | 'depth' | 'ancestorIds' | 'rowIndex'>> = [];
-    const subtreeEndIndexByMessageId = new Map<string, number>();
+    // Row index of each message's last direct reply. An ancestor's line only needs to keep
+    // running through a row if one of its own replies is still below it; running it down to a
+    // deeper descendant leaves a line that ends without reaching any avatar.
+    const lastChildIndexByMessageId = new Map<string, number>();
 
-    const walk = (parentId: string | null, depth: number, ancestorIds: string[]): number => {
-      let lastIndex = -1;
+    const walk = (parentId: string | null, depth: number, ancestorIds: string[]) => {
       const children = childrenByParent.get(parentId) ?? [];
 
       children.forEach((child) => {
@@ -249,22 +247,20 @@ export default function ConversationScreen() {
           ancestorIds: [...ancestorIds],
           rowIndex,
         });
+        if (parentId != null) {
+          lastChildIndexByMessageId.set(parentId, rowIndex);
+        }
 
-        const subtreeEnd = walk(child.id, depth + 1, [...ancestorIds, child.id]);
-        const endIndex = Math.max(rowIndex, subtreeEnd);
-        subtreeEndIndexByMessageId.set(child.id, endIndex);
-        lastIndex = endIndex;
+        walk(child.id, depth + 1, [...ancestorIds, child.id]);
       });
-
-      return lastIndex;
     };
 
     walk(null, 0, []);
 
     return rows.map((row) => {
       const continuationDepths = row.ancestorIds.flatMap((ancestorId, ancestorDepth) => {
-        const subtreeEndIndex = subtreeEndIndexByMessageId.get(ancestorId);
-        return subtreeEndIndex != null && row.rowIndex < subtreeEndIndex ? [ancestorDepth] : [];
+        const lastChildIndex = lastChildIndexByMessageId.get(ancestorId);
+        return lastChildIndex != null && row.rowIndex < lastChildIndex ? [ancestorDepth] : [];
       });
 
       return {
@@ -407,11 +403,6 @@ export default function ConversationScreen() {
 
   const renderMessage = useCallback(
     ({ item }: { item: ThreadedConversationRow }) => {
-      const parentMsg = item.message.parentId
-        ? normalizedMessages.find((m) => {
-            return m.id === (item.depth >= 2 ? resolveThreadParentKey(item.message) : item.message.parentId);
-          })
-        : null;
       const depth = messageDepthById[item.message.id] ?? 0;
       return (
         <ConversationMessage
@@ -420,7 +411,6 @@ export default function ConversationScreen() {
           hasReplies={messageIdsWithReplies.has(item.message.id)}
           continuationDepths={item.continuationDepths}
           depth={depth}
-          parentText={parentMsg?.text ? quoteText(parentMsg.text, depth >= 2 ? 48 : 60) : null}
           currentUserId={currentUser?.id ?? null}
           onSinglePress={() => {
             Keyboard.dismiss();
@@ -434,7 +424,7 @@ export default function ConversationScreen() {
         />
       );
     },
-    [currentUser?.id, messageActions, messageIdsWithReplies, normalizedMessages],
+    [currentUser?.id, messageActions, messageIdsWithReplies, messageDepthById],
   );
 
   const keyExtractor = useCallback((item: ThreadedConversationRow) => item.message.id, []);
