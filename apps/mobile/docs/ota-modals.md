@@ -58,6 +58,8 @@ When more than one modal would trigger simultaneously, the hook shows only the h
 1. Set `iosVersion` or `androidVersion` to the new required version string (or run `APP_VERSION=<version> npm run release:publish-version`).
 2. Leave `androidStoreUrl` populated with the current Play Store listing URL.
 
+**To stop prompting people onto a broken release:** lower the fields back to the last good version with `npm run release:rollback-version -- --from <broken> --to <last good> --dry-run` (then without `--dry-run`). See [rollback.md](./rollback.md#4-the-version-gate-appconfigmobile).
+
 ---
 
 ## 2. App Message Modal (Broadcast)
