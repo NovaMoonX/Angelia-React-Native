@@ -18,6 +18,11 @@ interface NewPostsPillProps {
   offset: number;
   /** Hides the pill without changing its posts (e.g. while the FAB menu is open). */
   hidden?: boolean;
+  /**
+   * Extra vertical shift to follow something that moves (the up pill follows the feed header as
+   * it slides away, so it doesn't float mid-screen over the posts).
+   */
+  followY?: Animated.AnimatedInterpolation<number> | Animated.Value;
   onPress: () => void;
 }
 
@@ -29,7 +34,7 @@ interface NewPostsPillProps {
  * – Up to 3 overlapping author avatars + count label + arrow
  * – Fades and slides in from its own edge, out again when its side has nothing unseen
  */
-export function NewPostsPill({ direction, posts, offset, hidden = false, onPress }: NewPostsPillProps) {
+export function NewPostsPill({ direction, posts, offset, hidden = false, followY, onPress }: NewPostsPillProps) {
   const { theme } = useTheme();
   const usersMap = useAppSelector(selectAllUsersMapById);
 
@@ -85,6 +90,7 @@ export function NewPostsPill({ direction, posts, offset, hidden = false, onPress
                 outputRange: [isAbove ? -12 : 12, 0],
               }),
             },
+            ...(followY ? [{ translateY: followY }] : []),
           ],
         },
       ]}
