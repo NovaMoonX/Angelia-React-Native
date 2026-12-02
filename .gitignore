@@ -78,3 +78,6 @@ apps/mobile/.qa/
 google-services.json
 GoogleService-Info.plist
 .aider*
+
+# Claude Code agent worktrees
+.claude/worktrees/
