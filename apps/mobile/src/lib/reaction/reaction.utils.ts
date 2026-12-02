@@ -1,7 +1,9 @@
 import { COMMON_EMOJIS } from '@/models/constants';
+import { applySkinTone } from '@/lib/emoji/skinTone';
+import type { EmojiSkinTone } from '@/models/types';
 import type { Reaction } from '@/models/types';
 
-const EMOJI_STRENGTH_ORDER = ['🔥', '❤️', '🎉', '😮', '😄', '😊', '👀', '😢'];
+const EMOJI_STRENGTH_ORDER = ['🔥', '❤️', '😂', '🎉', '😮', '😄', '😊', '👀', '😢'];
 
 const EMOJI_STRENGTH_RANK: Record<string, number> = EMOJI_STRENGTH_ORDER.reduce(
   (acc, emoji, index) => {
@@ -42,12 +44,15 @@ interface GetSuggestedReactionEmojisOptions {
   reactions: Reaction[];
   currentUserId: string | null;
   max?: number;
+  /** The user's emoji skin tone; applied to the default suggestions (not to others' reactions). */
+  skinTone?: EmojiSkinTone | null;
 }
 
 export function getSuggestedReactionEmojis({
   reactions,
   currentUserId,
   max = 10,
+  skinTone = null,
 }: GetSuggestedReactionEmojisOptions): string[] {
   const reactionStatsByEmoji: Record<string, { count: number; latestTimestamp: number; oldestTimestamp: number }> = {};
   const myEmojis = new Set<string>();
@@ -94,7 +99,8 @@ export function getSuggestedReactionEmojis({
       return entry.emoji;
     });
 
-  const merged = [...prioritizedFromOtherUsers, ...COMMON_EMOJIS];
+  const defaults = COMMON_EMOJIS.map((emoji) => { return applySkinTone(emoji, skinTone); });
+  const merged = [...prioritizedFromOtherUsers, ...defaults];
   const deduped: string[] = [];
 
   merged.forEach((emoji) => {

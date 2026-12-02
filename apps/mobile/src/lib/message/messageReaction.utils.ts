@@ -1,5 +1,6 @@
-import { COMMON_EMOJIS } from '@/models/constants';
-import type { Message, User } from '@/models/types';
+import { MESSAGE_QUICK_REACTIONS } from '@/models/constants';
+import { applySkinTone } from '@/lib/emoji/skinTone';
+import type { EmojiSkinTone, Message, User } from '@/models/types';
 import { compareReactionGroupPriority } from '@/lib/reaction/reaction.utils';
 import { getUserDisplayName } from '@/lib/user/user.utils';
 
@@ -101,10 +102,13 @@ export function getSuggestedMessageReactionEmojis({
   reactions,
   currentUserId,
   max = 8,
+  skinTone = null,
 }: {
   reactions: Record<string, string[]>;
   currentUserId: string | null;
   max?: number;
+  /** The user's emoji skin tone; applied to the defaults (👍 👎), not to others' reactions. */
+  skinTone?: EmojiSkinTone | null;
 }): string[] {
   const myEmojis = new Set<string>();
   const prioritized = getMessageReactionGroups(reactions)
@@ -117,7 +121,8 @@ export function getSuggestedMessageReactionEmojis({
     })
     .map((group) => group.emoji);
 
-  const merged = [...prioritized, ...COMMON_EMOJIS];
+  const defaults = MESSAGE_QUICK_REACTIONS.map((emoji) => { return applySkinTone(emoji, skinTone); });
+  const merged = [...prioritized, ...defaults];
   const deduped: string[] = [];
 
   merged.forEach((emoji) => {

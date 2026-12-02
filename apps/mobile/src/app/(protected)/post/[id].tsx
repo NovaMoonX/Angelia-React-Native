@@ -20,7 +20,7 @@ import { AudioAttachmentPlayer } from '@/components/AudioAttachmentPlayer';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { selectPostById, selectPostAuthor, selectPostChannel } from '@/store/slices/postsSlice';
 import { selectMessages, setMessages } from '@/store/slices/conversationSlice';
-import { selectAllUsersMapById } from '@/store/slices/usersSlice';
+import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import { selectChannelsRevision } from '@/store/slices/channelsSlice';
 import { ensurePostLeaveSuggestionsLoaded, selectPostLeaveSuggestionsEntry } from '@/store/slices/postLeaveSuggestionsSlice';
 import { usePostComments } from '@/hooks/usePostComments';
@@ -68,6 +68,7 @@ export default function PostDetailScreen() {
 	const channelRevision = useAppSelector(selectChannelsRevision);
 	const conversationMessages = useAppSelector((state) => selectMessages(state, id || ''));
 	const usersMap = useAppSelector(selectAllUsersMapById);
+	const emojiSkinTone = useAppSelector(selectEmojiSkinTone);
 	const outgoingJoinRequests = useAppSelector((state) => state.invites.outgoing);
 	const { comments: postComments } = usePostComments({ postId: id });
 	const currentUserId = currentUser?.id ?? '';
@@ -301,8 +302,9 @@ export default function PostDetailScreen() {
 			reactions: post.reactions,
 			currentUserId: currentUser.id,
 			max: 12,
+			skinTone: emojiSkinTone,
 		});
-	}, [post, currentUser]);
+	}, [post, currentUser, emojiSkinTone]);
 
 	const circleSuggestions = useMemo(() => {
 		const seenIdSet = new Set(seenCircleSuggestionIds);

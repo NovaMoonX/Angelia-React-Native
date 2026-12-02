@@ -30,7 +30,15 @@ export const MAX_VIDEO_SECONDS = 30;
 export const AUDIO_TITLE_MAX_LENGTH = 60;
 export const AUDIO_CAPTION_MAX_LENGTH = 300;
 
-export const COMMON_EMOJIS = ['❤️', '👀', '😊', '🎉', '😮', '😢', '😄', '🔥'];
+/** Default quick reactions for posts (feed pill, post detail). Shown in the user's skin tone where it applies. */
+export const COMMON_EMOJIS = ['❤️', '😂', '👀', '😊', '🎉', '😮', '😢', '😄', '🔥'];
+
+/**
+ * Default quick reactions for conversation and private-note messages: the familiar message
+ * tapbacks (love, laugh, thumbs up/down, emphasis) plus a few warm extras.
+ * Shown in the user's skin tone where it applies (👍 👎).
+ */
+export const MESSAGE_QUICK_REACTIONS = ['❤️', '😂', '👍', '👎', '‼️', '😮', '😢', '🎉'];
 
 /** Default values for the wind-down prompt settings. */
 export const DEFAULT_WIND_DOWN_PROMPT: NotificationSettings['windDownPrompt'] = {

@@ -17,7 +17,7 @@ import {
   arrayRemove,
 } from '@react-native-firebase/firestore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
-import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview } from '@/models/types';
+import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone } from '@/models/types';
 import {
   DAILY_CHANNEL_SUFFIX,
   DEFAULT_WIND_DOWN_PROMPT,
@@ -55,6 +55,7 @@ const DEFAULT_USER_SECRET: UserSecret = {
     onboardingComplete: false,
   },
   customChannelCount: 0,
+  emojiSkinTone: null,
 };
 
 /** Merges the three user sub-documents into a single User object. */
@@ -69,6 +70,8 @@ function mergeUserDocs(
     funFact: priv?.funFact ?? '',
     status: priv?.status ?? null,
     ...(secret ?? DEFAULT_USER_SECRET),
+    // Accounts created before skin tones existed have no field: default to yellow.
+    emojiSkinTone: secret?.emojiSkinTone ?? null,
   };
 }
 
@@ -132,6 +135,7 @@ export async function createUserProfile(userData: NewUser): Promise<void> {
       onboardingComplete: false,
     },
     customChannelCount: 0,
+    emojiSkinTone: null,
   };
   await Promise.all([
     setDoc(doc(getDb(), 'usersPublic', userData.id), publicData),
@@ -142,6 +146,11 @@ export async function createUserProfile(userData: NewUser): Promise<void> {
 
 export async function savePublicProfile(uid: string, data: Pick<UserPublic, 'id' | 'firstName' | 'lastName' | 'avatar' | 'avatarUrl'>): Promise<void> {
   await setDoc(doc(getDb(), 'usersPublic', uid), { ...data, joinedAt: Date.now() }, { merge: true });
+}
+
+/** Saves the user's preferred emoji skin tone (`null` = default yellow) on their owner-only secret doc. */
+export async function updateEmojiSkinTone(uid: string, emojiSkinTone: EmojiSkinTone | null): Promise<void> {
+  await updateDoc(doc(getDb(), 'usersSecret', uid), { emojiSkinTone });
 }
 
 export async function updateUserProfile(uid: string, data: UpdateUserProfileData): Promise<void> {

@@ -5,10 +5,11 @@ import {
   updateAccountProgress as firestoreUpdateAccountProgress,
   updateUserProfile as firestoreUpdateUserProfile,
   updateUserStatus as firestoreUpdateUserStatus,
+  updateEmojiSkinTone as firestoreUpdateEmojiSkinTone,
 } from '@/services/firebase/firestore';
 import { uploadUserAvatar } from '@/services/firebase/storage';
 import { setCurrentUser, updateCurrentUser, updateCurrentUserStatus } from '@/store/slices/usersSlice';
-import type { NewUser, UpdateUserProfileData, UserStatus, User } from '@/models/types';
+import type { EmojiSkinTone, NewUser, UpdateUserProfileData, UserStatus, User } from '@/models/types';
 import type { RootState } from '@/store';
 import { isDemoActive } from './globalActions';
 
@@ -95,6 +96,36 @@ export const saveStatus = createAsyncThunk(
       dispatch(updateCurrentUserStatus(status));
       return status;
     } catch (err) {
+      return rejectWithValue(err instanceof Error ? err.message : err);
+    }
+  },
+);
+
+/**
+ * Saves the user's emoji skin tone (`null` = default yellow). Applied optimistically so pickers
+ * re-tone immediately; rolled back if the write fails.
+ */
+export const saveEmojiSkinTone = createAsyncThunk(
+  'users/saveEmojiSkinTone',
+  async (
+    emojiSkinTone: EmojiSkinTone | null,
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) return rejectWithValue('User not authenticated');
+
+    const previous = user.emojiSkinTone ?? null;
+    dispatch(updateCurrentUser({ emojiSkinTone }));
+    if (isDemoActive(getState)) {
+      return emojiSkinTone;
+    }
+
+    try {
+      await firestoreUpdateEmojiSkinTone(user.id, emojiSkinTone);
+      return emojiSkinTone;
+    } catch (err) {
+      dispatch(updateCurrentUser({ emojiSkinTone: previous }));
       return rejectWithValue(err instanceof Error ? err.message : err);
     }
   },

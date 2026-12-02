@@ -13,17 +13,24 @@ interface MessageReactionRowProps {
   currentUserId: string | null;
   onToggleReaction: (emoji: string) => void;
   onOpenReactionPicker: () => void;
+  /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
+  onLongPress?: () => void;
 }
+
+/** With this many different emoji, chips show emoji + count only so the row stays compact. */
+const COMPACT_CHIP_THRESHOLD = 6;
 
 export function MessageReactionRow({
   reactions,
   currentUserId,
   onToggleReaction,
   onOpenReactionPicker,
+  onLongPress,
 }: MessageReactionRowProps) {
   const { theme } = useTheme();
   const usersMap = useAppSelector(selectAllUsersMapById);
   const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId);
+  const compact = groups.length >= COMPACT_CHIP_THRESHOLD;
 
   if (groups.length === 0) {
     return (
@@ -32,6 +39,7 @@ export function MessageReactionRow({
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           onOpenReactionPicker();
         }}
+        onLongPress={onLongPress}
         style={[styles.addOnlyButton, { borderColor: theme.border }]}
         hitSlop={8}
       >
@@ -49,10 +57,12 @@ export function MessageReactionRow({
           count={group.count}
           names={group.names}
           currentUserReacted={group.currentUserReacted}
+          compact={compact}
           onClick={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             onToggleReaction(group.emoji);
           }}
+          onLongPress={onLongPress}
         />
       ))}
       <Pressable
@@ -60,6 +70,7 @@ export function MessageReactionRow({
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           onOpenReactionPicker();
         }}
+        onLongPress={onLongPress}
         style={[styles.addButton, { borderColor: theme.border }]}
       >
         <AddReactionIcon size={16} color={theme.mutedForeground} />

@@ -38,6 +38,8 @@ export interface UserPrivate {
  * Secret profile — readable only by the user themselves.
  * Stored at `usersSecret/{uid}`.
  */
+export type EmojiSkinTone = 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
+
 export interface UserSecret {
   accountProgress: {
     signUpComplete: boolean;
@@ -46,6 +48,8 @@ export interface UserSecret {
     onboardingComplete: boolean;
   };
   customChannelCount: number;
+  /** Preferred emoji skin tone for reactions and pickers; `null` = default yellow. Owner-only (usersSecret). */
+  emojiSkinTone: EmojiSkinTone | null;
 }
 
 /**
@@ -54,7 +58,7 @@ export interface UserSecret {
  */
 export interface User extends UserPublic, UserPrivate, UserSecret {}
 
-export type NewUser = Omit<User, 'joinedAt' | 'accountProgress' | 'customChannelCount' | 'status'>;
+export type NewUser = Omit<User, 'joinedAt' | 'accountProgress' | 'customChannelCount' | 'status' | 'emojiSkinTone'>;
 
 export interface FcmTokenEntry {
   /** Stable per-device ID stored locally in AsyncStorage. */

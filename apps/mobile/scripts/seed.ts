@@ -3,6 +3,7 @@ import { seedActivity } from './seeds/activity';
 import { seedCircles } from './seeds/circles';
 import { seedCore } from './seeds/core';
 import { seedFeed } from './seeds/feed';
+import { seedReactionsScale } from './seeds/reactionsScale';
 import { combineSeedResults, FIXTURE_PASSWORD, FIXTURE_USERS, type SeedScope } from './seeds/types';
 
 /**
@@ -13,10 +14,10 @@ import { combineSeedResults, FIXTURE_PASSWORD, FIXTURE_USERS, type SeedScope } f
 function readScope(args: string[]): SeedScope {
   const index = args.indexOf('--scope');
   const scope = index >= 0 ? args[index + 1] : 'all';
-  if (scope === 'all' || scope === 'core' || scope === 'activity' || scope === 'feed' || scope === 'circles') {
+  if (scope === 'all' || scope === 'core' || scope === 'activity' || scope === 'feed' || scope === 'circles' || scope === 'reactions-scale') {
     return scope;
   }
-  throw new Error('Use --scope all, core, activity, feed or circles.');
+  throw new Error('Use --scope all, core, activity, feed, circles or reactions-scale.');
 }
 
 async function main(): Promise<void> {
@@ -37,6 +38,10 @@ async function main(): Promise<void> {
   }
   if (scope === 'all' || scope === 'circles') {
     results.push(await seedCircles(context));
+  }
+  // Not part of 'all': ten extra connections would crowd other screens. Run it explicitly.
+  if (scope === 'reactions-scale') {
+    results.push(await seedReactionsScale(context));
   }
 
   const total = combineSeedResults(...results);
