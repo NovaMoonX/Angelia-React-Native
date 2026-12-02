@@ -3,7 +3,7 @@ Beta update notes
 Last updated: 2026-12-02
 Current version: 1.0.10
 Next version:
-Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91)
+Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84)
 
 Use this file as the source for the next beta update modal. Keep it short, warm, and focused on what changed for beta testers.
 
@@ -18,3 +18,5 @@ Current branch highlights (1.0.10):
 - Daily reminder taps now open post creation with the prompt shown as a hint above your draft (the wind-down reminder too) instead of filling your draft with the prompt text.
 - Unread activity no longer quietly disappears when you open the app — replies, reactions, and new posts from your people stay unread until you actually look at them.
 - Opening Angelia (or coming back to it) now starts you at the top of your feed, even while new posts are still loading in.
+- Circle invite links work again: tap one to see the Circle and join, or get a clear message if the link is old or the Circle is gone.
+- Conversation threads read more cleanly: replies no longer repeat the message they answer, and thread lines always end at a reply.
