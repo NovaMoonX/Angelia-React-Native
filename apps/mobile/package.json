@@ -52,6 +52,7 @@
     "release:setup": "bash scripts/releaseSetup.sh",
     "release:check": "bash scripts/releaseSetup.sh --check",
     "release:check-access": "tsx scripts/checkReleaseAccess.ts",
+    "release:ota": "bash scripts/releaseOta.sh",
     "release:rollback-version": "tsx scripts/rollbackAppVersion.ts"
   },
   "dependencies": {
