@@ -373,7 +373,9 @@ service cloud.firestore {
           && resource.data.get('images', null) is list
           && request.resource.data.get('images', null) is list
           && request.resource.data.images.size() < resource.data.images.size()
-          && resource.data.images.hasAll(request.resource.data.images);
+          && resource.data.images.hasAll(request.resource.data.images)
+          // A photo-only message keeps at least one photo (delete the message instead).
+          && (request.resource.data.text != '' || request.resource.data.images.size() > 0);
 
         // Conversation participants may toggle reactions on a message.
         allow update: if isSignedIn()
@@ -482,7 +484,9 @@ service cloud.firestore {
             && resource.data.get('images', null) is list
             && request.resource.data.get('images', null) is list
             && request.resource.data.images.size() < resource.data.images.size()
-            && resource.data.images.hasAll(request.resource.data.images);
+            && resource.data.images.hasAll(request.resource.data.images)
+          // A photo-only message keeps at least one photo (delete the message instead).
+          && (request.resource.data.text != '' || request.resource.data.images.size() > 0);
 
           allow update: if isSignedIn()
             && isPrivateNoteParticipant()

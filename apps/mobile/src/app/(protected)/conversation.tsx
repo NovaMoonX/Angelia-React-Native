@@ -451,6 +451,9 @@ export default function ConversationScreen() {
             void messageActions.toggleReaction(item.message, emoji);
           }}
           onOpenReactionPicker={() => messageActions.openReactionPicker(item.message)}
+          onRemoveImage={(image) => {
+            void messageActions.removeImage(item.message, image);
+          }}
         />
       );
     },
