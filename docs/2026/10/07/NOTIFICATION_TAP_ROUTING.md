@@ -55,7 +55,7 @@ No Cloud Functions, rules, or index changes — nothing to deploy.
 
 ## Known follow-up (not changed here)
 
-`useDataListenerRealtimeData` prunes inbox items whose post/channel is not in Redux yet and marks them read. At startup posts load incrementally, so unread items for not-yet-loaded posts can be marked read prematurely. Tracked as a separate task.
+`useDataListenerRealtimeData` prunes inbox items whose post/channel is not in Redux yet and marks them read. At startup posts load incrementally, so unread items for not-yet-loaded posts can be marked read prematurely. Fixed in the stacked branch `fix/inbox-startup-prune-race` — see `/docs/2026/12/02/INBOX_STARTUP_PRUNE_RACE.md`.
 
 ## Manual test
 

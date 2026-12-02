@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -52,9 +52,8 @@ import {
   subscribeToTasks,
   subscribeToUserInbox,
   subscribeToMobileAppConfig,
-  markUserInboxItemsRead,
 } from '@/services/firebase/firestore';
-import { partitionUserInboxItems } from '@/lib/userInbox/userInbox.utils';
+import { filterVisibleUserInboxItems } from '@/lib/userInbox/userInbox.utils';
 import { requestNotificationPermission } from '@/services/notifications';
 import type {
   Channel,
@@ -64,6 +63,7 @@ import type {
   NotificationSettings,
   Post,
   User,
+  UserInboxItem,
 } from '@/models/types';
 
 export function useDataListenerRealtimeData() {
@@ -103,6 +103,8 @@ export function useDataListenerRealtimeData() {
   const connectionChannelsUnsubRef = useRef<(() => void) | null>(null);
   const tasksUnsubRef = useRef<(() => void) | null>(null);
   const userInboxUnsubRef = useRef<(() => void) | null>(null);
+  // Raw unread inbox items from Firestore; `null` until the first snapshot for this user.
+  const [rawInboxItems, setRawInboxItems] = useState<UserInboxItem[] | null>(null);
   const pendingInviteProcessedRef = useRef(false);
   const pendingConnectionProcessedRef = useRef(false);
   const notifInitInFlightRef = useRef(false);
@@ -493,28 +495,40 @@ export function useDataListenerRealtimeData() {
     };
   }, [dispatch, firebaseUser, isDemo]);
 
+  // Subscribe to the inbox once per user. (It used to re-subscribe on every posts/channels
+  // change — e.g. every reaction — because the filtering lived inside the snapshot callback.)
   useEffect(() => {
     if (isDemo || !firebaseUser || !currentUser) {
       userInboxUnsubRef.current?.();
       userInboxUnsubRef.current = null;
+      setRawInboxItems(null);
       dispatch(setUserInboxItems([]));
       return;
     }
 
     userInboxUnsubRef.current?.();
+    // Drop the previous user's items so the filter effect can't re-dispatch them.
+    setRawInboxItems(null);
     userInboxUnsubRef.current = subscribeToUserInbox(currentUser.id, (items) => {
-      const { validItems, staleItemIds } = partitionUserInboxItems(items, posts, channels);
-      if (staleItemIds.length > 0) {
-        void markUserInboxItemsRead(currentUser.id, staleItemIds).catch(() => {});
-      }
-      dispatch(setUserInboxItems(validItems));
+      setRawInboxItems(items);
     });
 
     return () => {
       userInboxUnsubRef.current?.();
       userInboxUnsubRef.current = null;
     };
-  }, [channels, currentUser?.id, dispatch, firebaseUser, isDemo, posts]);
+  }, [currentUser?.id, dispatch, firebaseUser, isDemo]);
+
+  // Hide items whose post/circle isn't loaded (or is no longer active). Display-only on purpose:
+  // at startup posts arrive one circle at a time, so "not in memory" often just means "not loaded
+  // yet". This used to mark those items read in Firestore, permanently wiping real unread activity.
+  // Deleted posts/circles are already cleaned out of the inbox server-side.
+  useEffect(() => {
+    if (rawInboxItems == null) {
+      return;
+    }
+    dispatch(setUserInboxItems(filterVisibleUserInboxItems(rawInboxItems, posts, channels)));
+  }, [channels, dispatch, posts, rawInboxItems]);
 
   useEffect(() => {
     if (isDemo) {
