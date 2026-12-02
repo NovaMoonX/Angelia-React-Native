@@ -29,6 +29,8 @@ Password for all: `angelia-fixture` (defined once in `src/lib/dev/fixtureAccount
 | Jamie Chen | `jamie@angelia.test` | Connection. Sent Alex a note with a two-way thread; has a post Alex reacted to |
 | Sam Okafor | `sam@angelia.test` | Connection. A fresh "Worth Knowing" post in their Daily Circle (connection circles load last at startup) |
 
+Jamie's emoji skin tone is medium-dark; Alex's and Sam's are the default, so the toned picker and pasted-tone choice can be checked from either side.
+
 All three are fully onboarded, email-verified, mutually connected and on each other's Daily Circles. Reminders are off so a scheduled prompt never covers a screenshot. IDs are fixed (`fixture-alex`, `fixture-post-alex-snow`, `fixture-note-jamie-to-alex`, …) so deep links and push payloads can target them: see `scripts/seeds/activity.ts` → `FIXTURE_IDS`.
 
 ## Commands
@@ -38,6 +40,7 @@ All three are fully onboarded, email-verified, mutually connected and on each ot
 | `npm run emulators` | Build Functions and start the Emulator Suite |
 | `npm run seed` | Upsert every fixture (keeps anything you created; resets seeded docs, e.g. marks the seeded inbox unread again) |
 | `npm run seed -- --scope core` | Accounts, Daily Circles and connections only |
+| `npm run seed -- --scope reactions-scale` | Not part of `all`. Ten extra people connected to Alex and a party post (`fixture-post-alex-party`) whose messages carry one emoji from 12 people, 12 different emoji (incl. 👍🏻 👍🏽 👍🏿), and mixed skin tones. For checking reaction chips at scale |
 | `npm run seed:reset` | Wipe the emulators, then seed everything |
 | `npm run start:emulators` | Metro pointed at the emulators |
 
