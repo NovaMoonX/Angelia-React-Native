@@ -225,6 +225,34 @@ Use the iPhone when:
 
 ---
 
+## Feature 7: Unread Inbox Activity Survives App Launch
+
+**Branch:** fix/inbox-startup-prune-race (stacked on claude/fervent-knuth-g6g5wq — see `/docs/2026/12/02/INBOX_STARTUP_PRUNE_RACE.md`)
+
+**Devices:** Android + iPhone (two accounts).
+
+### Setup
+
+- [ ] Account A is connected to B, and B has a post in B's **Daily Circle** (connection posts load last, so they are the most at risk)
+- [ ] A also has at least one post of their own
+
+### Android
+
+- [ ] As B, react to A's post and reply in a private note on A's post; as A, leave the app without opening anything
+- [ ] As A, also have B post something new in B's Daily Circle
+- [ ] Force-quit A, then relaunch → the bell / Post Activity dots are still on, and every item is still listed in Notifications
+- [ ] Force-quit and relaunch A two more times → items are still unread (nothing silently marked seen)
+- [ ] Open each item → it marks seen as before (post detail, conversation, private note thread)
+- [ ] Turn on airplane mode, relaunch A, wait 10s, turn it off → items stay unread once data loads
+
+### Edge cases
+
+- [ ] As B, delete the post A had unread activity on → A's item disappears (server cleanup) and does not come back after relaunch
+- [ ] Have A leave a circle that had unread activity → those items are hidden for A (they stay unread in Firestore, which is harmless)
+- [ ] React several times in a row on a post while A is on the Notifications screen → no flicker of the inbox list
+
+---
+
 ## Regression Checks
 
 - [ ] Feed loads and scrolls normally with status pills and expiring row visible
