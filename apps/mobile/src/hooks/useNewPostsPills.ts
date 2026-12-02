@@ -25,6 +25,9 @@ interface ViewableIds {
 /** Holds `items` back until they have been non-empty for SETTLE_MS; empty clears at once. */
 function useSettled(items: Post[]): Post[] {
   const [settled, setSettled] = useState<Post[]>([]);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const idsKey = items.map((post) => post.id).join(',');
   const hasSettledRef = useRef(false);
   hasSettledRef.current = settled.length > 0;
 
@@ -37,9 +40,12 @@ function useSettled(items: Post[]): Post[] {
       setSettled(items);
       return undefined;
     }
-    const timer = setTimeout(() => setSettled(items), SETTLE_MS);
+    const timer = setTimeout(() => setSettled(itemsRef.current), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [items]);
+    // Keyed on the ids, not the array: snapshots rebuild the array constantly at startup, and
+    // restarting the timer on each would hold a real pill back until the stream went quiet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey]);
 
   return settled;
 }
@@ -47,12 +53,15 @@ function useSettled(items: Post[]): Post[] {
 /**
  * Drives the feed's two directional "new posts" pills.
  *
- * Feed passes the list it renders (`listPosts`, already filtered and sorted) and wires
+ * Feed passes the whole sorted, filtered feed (`listPosts`, not just the loaded page) and wires
  * `onViewableChange` to a FlashList viewability callback. Posts count as seen the moment they are
  * viewable; the stored last-seen timestamp (AsyncStorage, device-only) advances once every newer
  * post in the list has been seen. See `src/lib/post/newPosts.ts` for the exact rules.
  */
-export function useNewPostsPills(listPosts: Post[]) {
+export function useNewPostsPills(
+  listPosts: Post[],
+  { canAdvanceLastSeen = true }: { canAdvanceLastSeen?: boolean } = {},
+) {
   const allPosts = useAppSelector((state) => state.posts.items);
   const postsLoaded = useAppSelector((state) => state.posts.loaded);
   const currentUserId = useAppSelector((state) => state.users.currentUser?.id ?? null);
@@ -88,6 +97,19 @@ export function useNewPostsPills(listPosts: Post[]) {
     if (timestamp !== null) persistLastSeen(timestamp);
   }, [lastSeenTimestamp, postsLoaded, currentUserId, allPosts, persistLastSeen]);
 
+  // Marks posts seen without touching the viewable range (the second viewability rule, for posts
+  // too tall to show half of themselves).
+  const markSeen = useCallback((viewableItems: ViewToken[]) => {
+    let added = false;
+    for (const token of viewableItems) {
+      const id = (token.item as { id?: unknown } | undefined)?.id;
+      if (!token.isViewable || typeof id !== 'string' || seenIdsRef.current.has(id)) continue;
+      seenIdsRef.current.add(id);
+      added = true;
+    }
+    if (added) setSeenIds(new Set(seenIdsRef.current));
+  }, []);
+
   // FlashList callback: everything viewable is seen; the viewable range gives the direction.
   const onViewableChange = useCallback((viewableItems: ViewToken[]) => {
     let first: { index: number; id: string } | null = null;
@@ -122,10 +144,11 @@ export function useNewPostsPills(listPosts: Post[]) {
 
   // Once every post newer than the stored timestamp has been seen, store the newest one.
   useEffect(() => {
-    if (!context) return;
+    // With a filter on, posts it hides aren't in the list; advancing past them would skip them.
+    if (!context || !canAdvanceLastSeen) return;
     const next = nextLastSeenTimestamp(listPosts, context);
     if (next !== null && next > context.lastSeenTimestamp) persistLastSeen(next);
-  }, [context, listPosts, persistLastSeen]);
+  }, [canAdvanceLastSeen, context, listPosts, persistLastSeen]);
 
   const raw = useMemo(() => {
     const none = { above: [] as Post[], below: [] as Post[] };
@@ -141,5 +164,5 @@ export function useNewPostsPills(listPosts: Post[]) {
   const above = useSettled(raw.above);
   const below = useSettled(raw.below);
 
-  return { above, below, onViewableChange };
+  return { above, below, onViewableChange, markSeen };
 }
