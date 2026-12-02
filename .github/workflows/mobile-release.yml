@@ -1,7 +1,8 @@
 name: Mobile release
 
 # On every merge to main that touches the mobile app:
-#   1. Fails fast if app.config.js `version` and APP_VERSION (src/models/constants.ts) disagree.
+#   1. Fails fast if app.config.js `version` and APP_VERSION (src/models/constants.ts) disagree, or if a
+#      NEW version has no release in WHATS_NEW (src/constants/whatsNew.ts).
 #   2. Deploys Firestore rules/indexes, Storage rules and Cloud Functions when they changed, before
 #      the app build, so a new build never meets old rules.
 #   3. Builds iOS and Android with EAS (production profile) and submits them to TestFlight and
@@ -76,6 +77,14 @@ jobs:
 
       - working-directory: .
         run: npm ci
+
+      # Before anything is deployed or built: a new version must say what changed (WHATS_NEW in
+      # src/constants/whatsNew.ts). Also runs in a dry run, so the check can be tried without releasing.
+      - name: Check What's new has an entry for this version (new version only)
+        if: steps.version.outputs.new_version == 'true'
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: npm run release:check-whats-new
 
       - name: Write the Firebase service account
         env:

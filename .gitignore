@@ -68,6 +68,7 @@ apps/mobile/scripts/*
 # Release setup, checks and rollback: they read keys at run time and never contain any.
 !apps/mobile/scripts/releaseSetup.sh
 !apps/mobile/scripts/checkReleaseAccess.ts
+!apps/mobile/scripts/checkWhatsNew.ts
 !apps/mobile/scripts/rollbackAppVersion.ts
 
 # Firebase emulator logs and local QA output (screenshots, Maestro runs)
