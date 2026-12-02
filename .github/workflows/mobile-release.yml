@@ -8,7 +8,9 @@ name: Mobile release
 #      Google Play internal testing, waiting for both submissions.
 #   4. For a NEW version only (no `mobile-v<version>` tag yet): publishes the version gate in
 #      Firestore (appConfig/mobile) so older apps prompt to update, then tags the release.
-# One-time setup and what stays manual: apps/mobile/docs/release-process.md.
+# One-time setup and what stays manual: apps/mobile/docs/release-process.md (`npm run release:setup`).
+# Dry run (run it by hand with dry_run): the same checks plus a test of every secret, and the deploy plan,
+# without deploying, building, submitting, publishing or tagging anything.
 on:
   push:
     branches: [main]
@@ -16,12 +18,18 @@ on:
       - 'apps/mobile/**'
       - '!apps/mobile/**/*.md'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: check versions, secrets and access, print the deploy plan; build, submit, deploy and publish nothing'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: mobile-release
+  # A dry run never waits behind (or holds up) a real release.
+  group: mobile-release${{ inputs.dry_run && '-dry-run' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -80,6 +88,9 @@ jobs:
         # Deploys whatever changed since the last successful backend deploy, marked by the moving
         # `mobile-backend-deployed` tag (so changes merged before this workflow existed, or by an
         # earlier run that failed later, still go out). With no tag yet, it deploys everything once.
+        # A dry run prints the plan and leaves the backend and the tag alone.
+        env:
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
         run: |
           marker=refs/tags/mobile-backend-deployed
           targets=()
@@ -92,6 +103,14 @@ jobs:
           else
             echo "No mobile-backend-deployed tag yet: deploying rules, indexes, Storage rules and Functions."
             targets=(firestore:rules firestore:indexes storage functions)
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            if [ ${#targets[@]} -gt 0 ]; then
+              echo "Dry run: would deploy $(IFS=,; echo "${targets[*]}") and move mobile-backend-deployed to ${GITHUB_SHA::7}."
+            else
+              echo "Dry run: nothing to deploy since mobile-backend-deployed."
+            fi
+            exit 0
           fi
           if [ ${#targets[@]} -gt 0 ]; then
             only=$(IFS=,; echo "${targets[*]}")
@@ -119,8 +138,24 @@ jobs:
           [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
           node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
 
+      - name: Check access to Expo, App Store Connect and Google Cloud (dry run)
+        if: inputs.dry_run
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          eas whoami
+          eas config --platform ios --profile production --non-interactive --json > /dev/null
+          eas config --platform android --profile production --non-interactive --json > /dev/null
+          echo "✓ eas.json and app.config.js resolve for the production profile"
+          npm run release:check-access -- ci
+
       - name: Build iOS and Android
         id: build
+        if: ${{ !inputs.dry_run }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -133,15 +168,17 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Submit to TestFlight
+        if: ${{ !inputs.dry_run }}
         run: eas submit --platform ios --profile production --id "${{ steps.build.outputs.ios_id }}" --non-interactive --wait
 
       - name: Submit to Google Play internal testing
+        if: ${{ !inputs.dry_run }}
         run: eas submit --platform android --profile production --id "${{ steps.build.outputs.android_id }}" --non-interactive --wait
 
       # The version gate prompts everyone on an older version to update, so only publish it once
       # TestFlight has finished processing the build (minutes to an hour after the upload).
       - name: Wait for TestFlight processing (new version only)
-        if: steps.version.outputs.new_version == 'true'
+        if: ${{ !inputs.dry_run && steps.version.outputs.new_version == 'true' }}
         env:
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           APP_VERSION: ${{ steps.version.outputs.version }}
@@ -158,13 +195,13 @@ jobs:
           fi
 
       - name: Publish the version gate (new version only)
-        if: steps.version.outputs.new_version == 'true'
+        if: ${{ !inputs.dry_run && steps.version.outputs.new_version == 'true' }}
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: npm run release:publish-version
 
       - name: Tag the release (new version only)
-        if: steps.version.outputs.new_version == 'true'
+        if: ${{ !inputs.dry_run && steps.version.outputs.new_version == 'true' }}
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -176,13 +213,16 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           IOS_ID: ${{ steps.build.outputs.ios_id }}
           ANDROID_ID: ${{ steps.build.outputs.android_id }}
         run: |
           base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
           {
             echo "### Mobile release $VERSION"
+            # `if`, not `[ … ] && echo`: a false test on the last line makes the step exit 1 (e.g. a dry run has no build IDs).
+            if [ "$DRY_RUN" = "true" ]; then echo "- **Dry run**: checks only; nothing was deployed, built, submitted, published or tagged"; fi
             echo "- New version: $NEW_VERSION (the version gate and tag are only published for a new version)"
-            [ -n "$IOS_ID" ] && echo "- iOS: $base/$IOS_ID"
-            [ -n "$ANDROID_ID" ] && echo "- Android: $base/$ANDROID_ID"
+            if [ -n "$IOS_ID" ]; then echo "- iOS: $base/$IOS_ID"; fi
+            if [ -n "$ANDROID_ID" ]; then echo "- Android: $base/$ANDROID_ID"; fi
           } >> "$GITHUB_STEP_SUMMARY"
