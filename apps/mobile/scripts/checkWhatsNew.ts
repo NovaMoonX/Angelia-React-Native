@@ -25,6 +25,18 @@ if (!release) {
 if (!/^\d{4}-\d{2}-\d{2}$/.test(release.date) || Number.isNaN(Date.parse(release.date))) {
   fail(`WHATS_NEW ${version}: date "${release.date}" must be a real YYYY-MM-DD date.`);
 }
+{
+  // The modal only shows releases dated within 90 days, so a stale (copied) date would ship a
+  // release nobody sees; a future date would hold it back. Date it the day the version is bumped.
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const ageDays = (Date.now() - Date.parse(release.date)) / DAY_MS;
+  if (ageDays > 60) {
+    fail(`WHATS_NEW ${version} is dated ${release.date}, ${Math.floor(ageDays)} days ago; the modal skips releases older than 90 days. Use the day you bump the version.`);
+  }
+  if (ageDays < -2) {
+    fail(`WHATS_NEW ${version} is dated ${release.date}, in the future. Use the day you bump the version.`);
+  }
+}
 if (release.entries.length === 0) {
   fail(`WHATS_NEW ${version} has no entries. Boil BETA_UPDATE_NOTES.txt down into at least one.`);
 }

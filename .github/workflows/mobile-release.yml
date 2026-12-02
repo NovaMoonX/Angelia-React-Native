@@ -83,9 +83,9 @@ jobs:
         run: npm ci
 
       # Before anything is deployed or built: a new version must say what changed (WHATS_NEW in
-      # src/constants/whatsNew.ts). Also runs in a dry run, so the check can be tried without releasing.
-      - name: Check What's new has an entry for this version (new version only)
-        if: steps.version.outputs.new_version == 'true'
+      # src/constants/whatsNew.ts). A dry run always runs it, so it can be tried without releasing.
+      - name: Check What's new has an entry for this version (new version, or dry run)
+        if: steps.version.outputs.new_version == 'true' || inputs.dry_run
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: npm run release:check-whats-new

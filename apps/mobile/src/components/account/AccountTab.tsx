@@ -357,6 +357,8 @@ export function AccountTab() {
         <Button
           variant="outline"
           textStyle={{ flex: 1 }}
+          style={styles.bottomButton}
+          accessibilityLabel="How Angelia works"
           onPress={handleOpenQuickGuide}
         >
           <View style={styles.helpButtonContent}>
@@ -367,6 +369,8 @@ export function AccountTab() {
         <Button
           variant="outline"
           textStyle={{ flex: 1 }}
+          style={styles.bottomButton}
+          accessibilityLabel="What's new"
           onPress={() => setWhatsNewOpen(true)}
         >
           <View style={styles.helpButtonContent}>
@@ -378,12 +382,17 @@ export function AccountTab() {
           <Button
             variant="outline"
             textStyle={{ flex: 1 }}
+            style={styles.bottomButton}
+            accessibilityLabel="Share beta feedback"
             onPress={handleOpenBetaFeedbackForm}
           >
-            📝 Share Beta Feedback
+            <View style={styles.helpButtonContent}>
+              <MaterialCommunityIcons name="message-text-outline" size={16} color={theme.primary} />
+              <Text style={[styles.helpButtonText, { color: theme.primary }]}>Share Beta Feedback</Text>
+            </View>
           </Button>
         )}
-        <Button variant="destructive" textStyle={{ flex: 1 }} onPress={handleSignOut}>
+        <Button variant="destructive" textStyle={{ flex: 1 }} style={styles.bottomButton} onPress={handleSignOut}>
           Sign Out
         </Button>
       </View>
@@ -402,6 +411,10 @@ export function AccountTab() {
 }
 
 const styles = StyleSheet.create({
+  // 44pt tap height for the stacked Account buttons (they rendered 39pt).
+  bottomButton: {
+    minHeight: 44,
+  },
   skinToneCard: {
     marginTop: 16,
     padding: 16,

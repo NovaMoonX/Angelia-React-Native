@@ -309,8 +309,9 @@ export default function NotificationsScreen() {
             ]}
           >
             <View style={styles.settingsRowLeft}>
-              <View style={[styles.settingsRowIcon, { backgroundColor: `${theme.primary}1F` }]}>
-                <Feather name="sliders" size={16} color={theme.primary} />
+              {/* Solid circle: primary on its own pale tint measured 2.8:1, under 3:1 for icons. */}
+              <View style={[styles.settingsRowIcon, { backgroundColor: theme.primary }]}>
+                <Feather name="sliders" size={16} color={theme.primaryForeground} />
               </View>
               <View style={styles.settingsRowTextWrap}>
                 <Text style={[styles.settingsRowTitle, { color: theme.foreground }]}>

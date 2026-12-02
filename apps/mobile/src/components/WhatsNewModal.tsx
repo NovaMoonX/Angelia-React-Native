@@ -17,7 +17,10 @@ export function WhatsNewEntryRow({ entry }: { entry: WhatsNewEntry }) {
 
   return (
     <View style={styles.changeRow}>
-      <Text style={styles.changeEmoji}>{entry.emoji}</Text>
+      {/* A slot as tall as the title's line, so the emoji centres on the title, not lower. */}
+      <View style={styles.changeEmojiSlot}>
+        <Text style={styles.changeEmoji}>{entry.emoji}</Text>
+      </View>
       <View style={styles.changeText}>
         <Text style={[styles.changeTitle, { color: theme.foreground }]}>
           {entry.title}
@@ -54,7 +57,9 @@ export function WhatsNewModal({ visible, entries, onClose }: WhatsNewModalProps)
       <ScrollView
         style={styles.changeList}
         contentContainerStyle={styles.changeListContent}
-        showsVerticalScrollIndicator={false}
+        // At large text sizes the list scrolls; show that it does.
+        showsVerticalScrollIndicator
+        persistentScrollbar
       >
         {entries.map((entry) => {
           return <WhatsNewEntryRow key={entry.title} entry={entry} />;
@@ -78,9 +83,22 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
   },
+  // As tall as the title's first line (21); the emoji's own 32pt line box is centred on it
+  // absolutely, so the glyph is neither clipped nor pushed below the title.
+  changeEmojiSlot: {
+    width: 32,
+    height: 21,
+    overflow: 'visible',
+  },
   changeEmoji: {
+    position: 'absolute',
+    top: (21 - 32) / 2,
+    left: 0,
+    right: 0,
+    height: 32,
     fontSize: 26,
     lineHeight: 32,
+    textAlign: 'center',
   },
   changeText: {
     flex: 1,

@@ -38,7 +38,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
       {
         emoji: '😂',
         title: 'More ways to react',
-        description: 'Quick picks like 😂 👍 ‼️ ❓, your own skin tone (set it in Account), and one bubble per emoji however many tones.',
+        description: 'Your own skin tone (set it in Account), one bubble per emoji however many tones, and new quick picks: 😂 👍 ‼️ ❓'
       },
       {
         emoji: '🔗',
