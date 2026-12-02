@@ -13,12 +13,15 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 - **A connector reaches what it connects.** A thread line, a timeline rail or a reply stub ends on the avatar, dot or card it points to (its edge or centre, whichever the design uses everywhere), never in the air. Derive its length from the same layout constants as the rows it joins, not a magic number. Miss: thread connector lines that stopped short of the reply's avatar.
 - **Equal things get equal gaps.** Chips in a row, items in a pill, rows in a list and sections on a screen use one spacing each; a gap that differs from its siblings by 2pt or more reads as a mistake. Inner padding of a pill or card is the same on both sides.
 - **A leading icon or emoji sits on its text's first line**, centred on that line's cap height, in a fixed-width slot so the text after it starts on one column in every row, whether the slot holds an emoji, an icon or nothing.
+- **Glyph nudges are per platform.** Apple and Noto (Android) draw the same emoji with different side bearings, so measure an optical nudge on each and set it with `Platform.select`; never share one value. Miss: the iOS ✋ nudge put Android's hand 2–3dp right of centre.
 
 ## Fit
 
 - **Phone width first, longest real content.** Every changed screen is checked on the iPhone 16 Pro simulator (402pt) with the longest names and texts the seed has (Alex's 12-name reaction). Nothing clips, overlaps or scrolls sideways; long names truncate with an ellipsis only where the full name is one tap away.
 - **Wrapping keeps lines whole.** A wrapped line never leaves one short word alone under a long line where a shorter label would fit; an icon that belongs to text stays on its last word's line; a date or "+10" never splits.
 - **Large text doesn't break the layout.** At the largest standard Dynamic Type / font scale, text wraps and rows grow instead of clipping, and tap targets stay reachable.
+- **Emoji text gets an explicit `lineHeight`.** Without one, iOS sizes the line for the text font and clips the taller emoji glyph at large Dynamic Type sizes (reaction chips showed half an emoji). Emoji inside a fixed-size circle (avatars, badges) use `allowFontScaling={false}`.
+- **A scrolling list in a sheet shows that it scrolls.** Its max height is not a whole number of rows, so a part row peeks out, and the scroll indicator shows (`persistentScrollbar` on Android, `flashScrollIndicators()` on open for iOS). Miss: the message menu's Reactions list cut exactly after six rows and hid the rest.
 - **Bottom content clears the home bar and keyboard.** `useSafeAreaInsets()` for bottom padding and `ModalKeyboardView` for sheets with inputs (`.github/copilot-instructions.md` "Safe area insets" and "bottom-sheet modal keyboard handling").
 
 ## Both platforms, both themes
