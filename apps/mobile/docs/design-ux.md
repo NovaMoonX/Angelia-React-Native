@@ -29,6 +29,7 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 
 - **iOS and Android are both checked, and emoji are judged on each.** Android draws emoji with Noto Color Emoji, whose size and side bearings differ from Apple's, so an emoji row centred on iOS can be off on Android; fonts, line heights, shadows and ripple differ too.
 - **Light and dark.** The theme follows the system (`ThemeProvider`); every new colour comes from `constants/theme.ts`, and text keeps at least 4.5:1 contrast on its own background in both themes (borders and hairlines must still show in dark).
+- **Tinted surfaces keep text neutral.** A notice, banner or badge on a light tint uses theme text colours (foreground, muted), not the tint's own hue: sky-blue text on a pale sky-blue card is about 2.5:1 and tiring to read. Carry the accent in one small element instead (an icon in a tinted circle, a left rule), and never put an emoji that shares the tint's colours on it (a yellow ✨ on pale blue). Miss: the Notifications screen's "New notification controls" card.
 
 ## Weight and calm
 
@@ -36,6 +37,7 @@ Misalignment is what people notice first, so it is measured, never eyeballed. "L
 - **An icon or an emoji, not both** (`.github/copilot-instructions.md` "Icon + emoji: no duplicates").
 - **Tap targets are at least 44pt (iOS) / 48dp (Android)**, even when the drawn mark is smaller (`hitSlop` or padding), and neighbouring targets don't overlap.
 - **Every state is designed:** loading (skeletons the shape of the content), empty (warm, with the next step), error (says what happened and what to do), pressed and disabled.
+- **Indicators point where the content is.** A "new" pill, unread badge or arrow says which way the thing is (above ↑, below ↓, one indicator per direction when both apply) and goes away once the thing is on screen; it never points at something already visible. Miss: the feed's "1 new post ↑" showed while the feed was at the top with that post in view.
 
 ## How to measure
 

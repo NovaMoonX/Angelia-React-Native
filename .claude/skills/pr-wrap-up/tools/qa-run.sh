@@ -46,6 +46,10 @@ if [ "$PLATFORM" = ios ]; then
   xcrun simctl terminate "$DEVICE" com.angelia.app 2>/dev/null
 else
   adb -s "$DEVICE" shell am force-stop com.angelia.app
+  # Image URLs the emulators hand out point at 127.0.0.1:9209 (Storage), which inside the Android
+  # emulator is the phone itself; forward it (and Metro) to the Mac.
+  adb -s "$DEVICE" reverse tcp:9209 tcp:9209 >/dev/null
+  adb -s "$DEVICE" reverse tcp:8081 tcp:8081 >/dev/null
 fi
 (cd "$MOBILE" && npm run -s seed >/dev/null) || { echo "seed failed (are the emulators running?)" >&2; exit 1; }
 
