@@ -6,12 +6,24 @@ This document outlines the end-to-end steps for building, submitting, and verify
 
 | When | Workflow | What happens |
 | --- | --- | --- |
-| A PR touching `apps/mobile` is opened or marked ready (not drafts), or gets the `eas-build` label | `.github/workflows/mobile-pr-builds.yml` | iOS + Android EAS production builds start and submit to **TestFlight** and **Google Play internal testing** when they finish; the PR gets a comment with the build links |
-| A merge to `main` touching `apps/mobile` | `.github/workflows/mobile-release.yml` | Checks `app.config.js` and `APP_VERSION` match → deploys Firestore rules / indexes / Storage rules / Functions changed since the last backend deploy (the moving `mobile-backend-deployed` tag; everything on the first run) → builds both platforms → submits to TestFlight and Play internal (waits for both) → **for a new version only**: waits until TestFlight has processed the build, publishes `appConfig/mobile` (`iosVersion` / `androidVersion`), and tags `mobile-v<version>` |
+| A PR touching `apps/mobile` is opened, reopened or marked ready (not drafts), or the owner adds the `eas-build` label (drafts too) | `.github/workflows/mobile-pr-builds.yml` | iOS + Android EAS builds (`pr` profile: production settings, its own `pr-builds` channel) start and submit to **TestFlight** and **Google Play internal testing** when they finish; the PR gets a comment with the build links |
+| A merge to `main` touching `apps/mobile` | `.github/workflows/mobile-release.yml` | Checks `app.config.js` and `APP_VERSION` match → deploys Firestore rules / indexes / Storage rules / Functions changed since the last backend deploy (the moving `mobile-backend-deployed` tag; everything on the first run) → **chooses a build or an over-the-air update** (section 4) → **build:** both platforms, submitted to TestFlight and Play internal (waits for both); **update:** a JavaScript-only update to the `production` channel, no build → **for a new version only**: waits until TestFlight has processed the build, publishes `appConfig/mobile` (`iosVersion` / `androidVersion`), and tags `mobile-v<version>` |
 
 New here? Run `npm run release:setup` once (section 0). Something broke after a release? See [rollback.md](./rollback.md).
 
-The version gate and tag only go out when `app.config.js` has a version with no `mobile-v<version>` tag yet, so merging fixes without a version bump ships builds but never re-prompts users.
+### When does what happen
+
+| What happens | Result |
+| --- | --- |
+| A PR is opened, reopened or marked ready for review | iOS and Android builds start and go to TestFlight and Play internal testing |
+| Someone pushes more commits to the PR | Nothing. Builds don't re-run on every push |
+| The owner adds the `eas-build` label (works on drafts too) | The builds run again for the latest push. The label removes itself once they start, so adding it again runs them again |
+| The PR is merged to `main` | Rules, indexes and Functions that changed are deployed first. Then the next two rows |
+| ...and the version in `app.config.js` is new, or native code changed | Both platforms are built and submitted to TestFlight and Play internal testing |
+| ...and the version is the same and the native code is the same | **No build.** The JavaScript is published as an over-the-air update to the `production` channel |
+| ...and the version is new | After the build: wait for TestFlight, publish the version gate (the in-app "update available" prompt), and tag `mobile-v<version>`. Write the What's new entry in the PR ([section 1](#1-pre-release-prep)) |
+
+The version gate and tag only go out when `app.config.js` has a version with no `mobile-v<version>` tag yet, so merging fixes without a version bump never re-prompts users: they ship as an update, or as a build when native code changed.
 
 ---
 
@@ -44,7 +56,7 @@ EXPO_TOKEN=<token> npm run release:check    # also checks the EAS credentials th
 gh workflow run mobile-release.yml -f dry_run=true   # in CI, with the real secrets (once the workflow is on main)
 ```
 
-`release:check` reports what's missing, each with the command that fixes it. It also covers the release preflight: `app.config.js` and `APP_VERSION` agree, `eas.json` and the app config resolve for the production profile, and what the next release will deploy and tag. GitHub never shows secrets back, so the **dry run** is what tests them. It runs the release workflow with every secret: the version check, `eas whoami` and `eas config`, the EAS credentials, the App Store Connect key against the app, the deploy account's IAM permissions and a read of `appConfig/mobile`. It also prints which backend targets it would deploy. It deploys, builds, submits, publishes and tags nothing. The setup offers to start it at the end.
+`release:check` reports what's missing, each with the command that fixes it. It also covers the release preflight: `app.config.js` and `APP_VERSION` agree, `eas.json` and the app config resolve for the production profile, and what the next release will deploy and tag. Its last section covers over-the-air updates: the runtime policy is `fingerprint`, the `development`, `preview` and `production` channels exist, point at the branch of the same name and (for production) aren't paused, and this checkout's native fingerprint next to the latest production builds'. GitHub never shows secrets back, so the **dry run** is what tests them. It runs the release workflow with every secret: the version check, `eas whoami` and `eas config`, the EAS credentials, the App Store Connect key against the app, the deploy account's IAM permissions and a read of `appConfig/mobile`. It also prints which backend targets it would deploy, and whether it would build or publish an over-the-air update (with the fingerprint comparison). It deploys, builds, submits, publishes and tags nothing. The setup offers to start it at the end.
 
 Android submissions go to the **internal** track (`eas.json` → `submit.production.android.track`). Promote to closed/open testing or production from the Play Console as before.
 
@@ -54,7 +66,7 @@ When a release goes wrong, see [rollback.md](./rollback.md).
 
 ## 1. Pre-Release Prep
 
-Do these steps **before** triggering any build. This is mandatory — see the copilot instructions for full rules on each.
+Do these steps **before** triggering any build, whenever the PR ships a **new version**. This is mandatory — see the copilot instructions for full rules on each. A change that ships as an over-the-air update (same version, no native change, section 4) skips this prep.
 
 ### 1a. Update Beta Update Notes
 
@@ -141,7 +153,7 @@ Releases go out automatically on every merge, so what people are told is tied to
 
 ## 2. Merge — the release runs itself
 
-Merge the PR. `mobile-release.yml` builds, submits, waits for TestFlight, publishes the version gate and tags the release (see the table at the top). Watch it under GitHub → Actions → **Mobile release**; the run summary links both EAS builds.
+Merge the PR. `mobile-release.yml` deploys the backend, then either builds, submits, waits for TestFlight, publishes the version gate and tags the release (a new version or native change), or publishes an over-the-air update (see the tables at the top and section 4). Watch it under GitHub → Actions → **Mobile release**; the run summary says which it chose and why, and links the EAS builds or the update.
 
 ### If you need to do it by hand
 
@@ -173,10 +185,76 @@ The workflow is the normal path. To release manually (e.g. it's failing on setup
 
 ---
 
+## 4. Over-the-air updates
+
+An over-the-air (OTA) update, an [EAS Update](https://docs.expo.dev/eas-update/introduction/), replaces the JavaScript and images inside an installed app without a store build. Devices on the `production` channel pick it up on their own; there is no review and no new TestFlight build.
+
+### Versioning rules
+
+| The change | Ships as | Version | Prep |
+| --- | --- | --- | --- |
+| JavaScript or images only: anything under `src/`, copy, styling, a bug fix, a package that has no native code | **Update** | Unchanged | None. The PR title becomes the update message |
+| A new version you want users to be prompted for | **Store build**, the version gate and the `mobile-v<version>` tag | Bump `app.config.js` `version` **and** `APP_VERSION` together | [Section 1](#1-pre-release-prep), including the What's new entry |
+| Native code: a new or upgraded package with native code, an Expo SDK upgrade, `plugins/`, `patches/`, the `plugins` list or permissions in `app.config.js`, the app icon or splash | **Store build**, even with no version bump | Unchanged is fine, but bump it if users should be prompted | Build only. No gate or tag without a new version |
+
+- **A version bump always means a store build.** The version is part of the native fingerprint, so a bumped version has no installed build to receive an update.
+- **An update never changes the version.** Updates don't touch `app.config.js`, so `APP_VERSION` (what the update prompt compares) must only change together with `app.config.js` `version` in a bump. The release workflow fails if they disagree.
+- **Updates are not announced.** The What's new modal (a `WHATS_NEW` release, shown once per version), the version gate and the release notes belong to a version bump; an over-the-air update ships quietly under the same version. A change people should be told about is a version bump (or a contextual tip in the UI).
+- **The backend ships first.** The release workflow deploys rules, indexes and Functions before it publishes the update, so new JavaScript never meets old rules.
+
+### How a device gets an update
+
+`expo-updates` runs with its defaults (nothing in `src/` calls it): it checks for an update every time the app launches (`checkAutomatically: ON_LOAD`) and waits 0 ms for the download (`fallbackToCacheTimeout: 0`). So the launch that finds the update runs the previous JavaScript, downloads the new one in the background, and runs it from the **next cold start**. Expect "everyone has it" to take a day or two of normal use, and an app that stays open (not killed) doesn't switch.
+
+### How a release chooses
+
+`app.config.js` sets `runtimeVersion: { policy: 'fingerprint' }`. The runtime version of every build and every update is then a hash of the project's native surface (`@expo/fingerprint`: the app version, `app.config.js` plugins and settings, native dependencies and their versions, `plugins/`, `patches/`, icon and splash). An update is served only to builds with the **same** runtime version, so it can never reach a binary it isn't compatible with. `fingerprint.config.js` lists what is left out of the hash on purpose (`eas.json`, `package.json` scripts, `.gitignore`).
+
+On a merge to `main`, `mobile-release.yml` decides like this:
+
+```
+version has no mobile-v<version> tag          → build  (new version)
+else, on iOS or Android, no finished production build has this commit's fingerprint
+                                              → build  (native code changed)
+else the fingerprint matches on both platforms
+                                              → over-the-air update, no build
+the comparison itself failed                  → build  (the safe default; a warning is printed)
+```
+
+"Matches" is `eas fingerprint:generate --platform <p> --environment production` for the merge commit against `eas build:list --platform <p> --build-profile production --status finished --fingerprint-hash <hash>`. The run summary prints the decision, the reason and both comparisons. A dry run (`gh workflow run mobile-release.yml -f dry_run=true`) prints the same decision and publishes nothing.
+
+An update is published with `eas update --channel production --environment production --message "<commit subject> (<sha7>)" --non-interactive`. It goes to 100% of devices on the channel at once.
+
+### Publishing one by hand (hotfix, or the workflow is off)
+
+```bash
+npm run release:ota -- --message "Fix the feed crash"             # from the repo root or apps/mobile; asks before publishing
+npm run release:ota -- --message "Fix the feed crash" --dry-run   # everything but the publish
+npm run release:ota -- --message "Fix the feed crash" --rollout 10   # only 10% of devices first; raise it with: eas update:edit
+npm run release:ota -- --check                                    # read-only: do the builds match this checkout's native code?
+```
+
+It checks that the working tree is clean and HEAD is the tip of `origin/main` (an update should be exactly what's merged), that `app.config.js` and `APP_VERSION` agree, that you're signed in to EAS and the `production` channel isn't paused, and that a finished production build has this checkout's fingerprint on both platforms. If native code or the version changed it refuses and tells you a build is needed. Then it prints the plan (version, channel, message, the builds the update reaches and the exact command) and asks. Merging to `main` does the same on its own when it can, so you rarely need this.
+
+A fingerprint computed on your machine can differ from CI's if your `node_modules` or `eas-cli` differ (a stale install, a different `eas-cli`). If the script says native code changed and you know it didn't, run `npm ci`, update `eas-cli` (`npm install -g eas-cli`), and compare against the build: `eas fingerprint:compare --build-id <id> --environment production`. The workflow's result is the one that counts.
+
+### Things to know
+
+- **Builds made before this change keep their old runtime versions** (`1.0.9` and earlier were set by the old `appVersion` policy). They never receive an update: the only update on the `production` channel targets `1.0.7`, which no installed build has. The first build from this change starts the new line, and its new version prompts users to move to it.
+- **PR builds have their own channel.** `mobile-pr-builds.yml` uses the `pr` profile (`eas.json`: the production profile with channel `pr-builds`), and nothing publishes updates there, so a PR build in TestFlight keeps running that PR's JavaScript even after `main` ships an update.
+- **The `development` and `preview` channels** exist for development and preview builds (`eas.json`). Nothing in CI publishes to them.
+- **Rolling back an update:** [rollback.md](./rollback.md#6-ota-updates-eas-update).
+- **Why earlier attempts did nothing:** with the old `appVersion` policy an update targets the version in `app.config.js` of the checkout it's published from. Publishing after a version bump but before the build existed targeted a version no installed build had, and the publish still looked successful.
+
+---
+
 ## Quick Checklist
 
 ```
-In the PR (you):
+JavaScript-only change (same version):
+[ ] Nothing extra. Merge it: the release publishes an over-the-air update (check the Mobile release run)
+
+New version (a store build, with the prompt and What's new entry). In the PR (you):
 [ ] BETA_UPDATE_NOTES.txt updated (each PR adds its bullets)
 [ ] versions/<version>.txt created or updated
 [ ] WHATS_NEW has a release for the new version (the release workflow fails without one)
@@ -184,9 +262,10 @@ In the PR (you):
 [ ] APP_VERSION in src/models/constants.ts synced to app.config.js version (the release workflow fails if they differ)
 [ ] (If shipping new notification controls) NOTIFICATION_SETTINGS_NOTICE_VERSION bumped
 
-After merging (automatic — check the Mobile release run):
+After merging (automatic — check the Mobile release run, which says build or update and why):
 [ ] Rules / indexes / Functions deployed (if changed)
-[ ] iOS + Android built and submitted (TestFlight, Play internal)
-[ ] TestFlight processing finished
+[ ] Build path: iOS + Android built and submitted (TestFlight, Play internal)
+[ ] Update path: update published to the production channel (no build)
+[ ] TestFlight processing finished (new version only)
 [ ] appConfig/mobile version gate published + mobile-v<version> tag pushed (new version only)
 ```

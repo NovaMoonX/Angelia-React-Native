@@ -665,7 +665,7 @@ export default function ConversationScreen() {
                 onPress={() => {
                   void imagePicker.pickImages();
                 }}
-                disabled={!imagePicker.canAddMore || !!editingMessage}
+                disabled={!!editingMessage}
                 accessibilityRole="button"
                 accessibilityLabel="Add photo"
                 style={({ pressed }) => [

@@ -24,7 +24,12 @@ export function useMessageImagePicker() {
 
   const pickImages = useCallback(async () => {
     const room = MAX_MESSAGE_IMAGES - imagesRef.current.length;
-    if (room <= 0 || isPickingRef.current) {
+    if (isPickingRef.current) {
+      return;
+    }
+    if (room <= 0) {
+      // The button stays tappable (dimmed) at the limit so a tap explains itself.
+      addToast({ type: 'info', title: `A message can have up to ${MAX_MESSAGE_IMAGES} photos.` });
       return;
     }
     isPickingRef.current = true;

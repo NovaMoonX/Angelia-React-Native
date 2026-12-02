@@ -685,6 +685,82 @@ preflight_done() {
 }
 preflight_run() { return 1; }
 
+# ---------------------------------------------------------------- 9. Over-the-air updates (EAS Update)
+
+# Read-only. Reports the update setup and what the next merge to main would do (build or update).
+ota_done() {
+  local failed=0 cfg_out policy url project_id kind text fix
+  project_id="$(config_project_id)"
+  if [[ -x "$ROOT/node_modules/.bin/expo" ]]; then
+    cfg_out="$(cd "$MOBILE" && "$ROOT/node_modules/.bin/expo" config --json --type public 2>/dev/null || true)"
+    {
+      read -r policy
+      read -r url
+    } < <(node -e 'const s=require("fs").readFileSync(0,"utf8");try{const j=JSON.parse(s.slice(s.indexOf("{")));console.log((j.runtimeVersion&&j.runtimeVersion.policy)||"none");console.log((j.updates&&j.updates.url)||"none")}catch(e){console.log("unreadable");console.log("unreadable")}' <<<"$cfg_out")
+    if [[ "$policy" == "fingerprint" ]]; then
+      ok "runtimeVersion policy is fingerprint: an update reaches exactly the builds with the same native code"
+    else
+      problem "runtimeVersion policy is '$policy', not fingerprint, so updates are tied to the wrong builds (the release workflow assumes fingerprint)" "set runtimeVersion: { policy: 'fingerprint' } in app.config.js"
+      failed=1
+    fi
+    if [[ -n "$project_id" && "$url" == *"$project_id" ]]; then
+      ok "updates.url points at the EAS project"
+    else
+      problem "updates.url ($url) doesn't end in the EAS project id ($project_id)" "set updates.url to https://u.expo.dev/$project_id in app.config.js"
+      failed=1
+    fi
+  else
+    info "Skipped the runtime version check (needs npm ci)."
+  fi
+
+  if (( HAVE_EAS )) && eas_in_mobile channel:list --json --non-interactive >"$WORK/channels.json" 2>/dev/null; then
+    while IFS='|' read -r kind text fix; do
+      case "$kind" in
+        ok) ok "$text" ;;
+        info) info "$text" ;;
+        problem) problem "$text" "$fix"; failed=1 ;;
+      esac
+    done < <(node -e '
+      const s=require("fs").readFileSync(process.argv[1],"utf8");
+      const j=JSON.parse(s.slice(s.search(/[\[{]/)));
+      const by=Object.fromEntries(j.currentPage.map((c)=>[c.name,c]));
+      for(const name of ["development","preview","production"]){
+        const c=by[name];
+        if(!c){console.log("problem|EAS channel "+name+" doesn'"'"'t exist (builds with that profile get no updates)|cd apps/mobile && eas channel:create "+name);continue}
+        let m;try{m=JSON.parse(c.branchMapping).data}catch(e){m=[]}
+        const names=m.map((x)=>(c.updateBranches.find((b)=>b.id===x.branchId)||{}).name);
+        if(names.length!==1||names[0]!==name)console.log("problem|channel "+name+" points at "+(names.join(", ")||"no branch")+", not the branch "+name+"|cd apps/mobile && eas channel:edit "+name+" --branch "+name);
+        else console.log("ok|channel "+name+" → branch "+name);
+        if(c.isPaused)console.log(name==="production"?"problem|The production channel is paused, so no device is served updates|cd apps/mobile && eas channel:resume production":"info|channel "+name+" is paused");
+      }
+      const b=by.production&&by.production.updateBranches[0];
+      const g=b&&b.updateGroups[0];
+      if(g)console.log("info|Latest update on production: \""+g[0].message+"\", runtime "+g[0].runtimeVersion+", "+String(g[0].createdAt).slice(0,10)+" (it reaches only builds with that exact runtime version)");
+      else console.log("info|No update has been published to production yet");
+    ' "$WORK/channels.json")
+  else
+    info "Skipped the channel check (needs a signed-in eas)."
+  fi
+
+  if (( HAVE_EAS )); then
+    local native_out native_rc=0 config_version
+    info "Comparing this checkout's native fingerprint with the production builds (about 20 seconds)…"
+    native_out="$(bash "$MOBILE/scripts/releaseOta.sh" --check 2>&1)" || native_rc=$?
+    sed 's/^/  /' <<<"$native_out"
+    case $native_rc in
+      0|10) ;;
+      *) problem "Couldn't compare the native fingerprint with the production builds" "bash apps/mobile/scripts/releaseOta.sh --check"; failed=1 ;;
+    esac
+    config_version="$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" "$MOBILE/app.config.js" | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
+    if (( native_rc == 0 )); then
+      info "A merge of this checkout to main publishes an update to the production channel, unless mobile-v$config_version isn't tagged yet (a new version always builds)."
+    elif (( native_rc == 10 )); then
+      info "A merge of this checkout to main builds and submits new binaries."
+    fi
+  fi
+  return $failed
+}
+
 # ---------------------------------------------------------------- run
 
 if (( CHECK )); then echo "Read-only check: nothing below changes anything."; fi
@@ -713,6 +789,10 @@ CURRENT="Release preflight"
 echo
 echo "── Release preflight"
 preflight_done || true
+CURRENT="Over-the-air updates"
+echo
+echo "── Over-the-air updates (EAS Update)"
+ota_done || true
 
 DRY_RUN_CMD="gh workflow run mobile-release.yml --repo $REPO --ref ${DEFAULT_BRANCH:-main} -f dry_run=true && sleep 5 && gh run watch --repo $REPO \$(gh run list --repo $REPO --workflow mobile-release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 

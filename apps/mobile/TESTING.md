@@ -410,6 +410,45 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 8b: Feed Opens at the Top, and New-Posts Pills Point the Right Way
+
+**Branch:** fix/feed-open-at-top
+
+**Devices:** Android + iPhone; one extra account (B) to post while A watches.
+
+### Setup
+
+- [ ] Account A is connected to B and has opened the feed at least once (a fresh install shows no pills by design)
+- [ ] B can post in a circle A is in
+
+### Android
+
+- [ ] Open the feed, scroll down a few posts, background the app for a few seconds, reopen -> the feed is back at the top
+- [ ] Force-quit, have B post twice, relaunch A -> the newest posts show at the top of the feed and **no** pill points at them
+- [ ] Scroll down in A's feed, have B post -> a **"1 new post ↑"** pill sits under the header; no pill at the bottom
+- [ ] Tap the up pill -> the feed scrolls to B's post (under the header, not hidden) and the pill goes away
+- [ ] Scroll to the top yourself -> the up pill goes away once the new post is on screen
+- [ ] Scroll to the top and have B post while A is looking at the top -> the new post appears at the top; the up pill does not flash or stay
+- [ ] Force-quit, have B post 6+ times, relaunch A (more posts than fit on screen) -> a **"N new posts ↓"** pill floats above the bottom; it clears the + button, help button, Beta Feedback and the home bar
+- [ ] Tap the down pill -> the feed scrolls to the first unseen post below (under the header) and the count drops by the posts now on screen
+- [ ] Keep scrolling down until every new post has been on screen -> the down pill goes away
+- [ ] With posts above and below at once, scroll to the middle -> both pills show, each counting only its own side
+- [ ] Open the + menu while the down pill is showing -> the down pill hides while the menu is open and returns when it closes
+- [ ] Force-quit and relaunch after seeing everything -> no pills (what you saw stays seen)
+
+### iPhone
+
+- [ ] Repeat the up-pill tap and the down-pill tap; confirm the landed post sits below the header on a device with a home bar and the down pill clears the home bar
+
+### Edge cases
+
+- [ ] Filter the feed to one circle while B posts in another -> no pill for the hidden post; clear the filter -> it is counted on its side
+- [ ] Sort **Oldest first**, have B post -> the new post is below, so only the down pill shows
+- [ ] A very tall post (more than a screen) that is new -> scrolling to it counts it as seen once about a tenth of the screen shows it
+- [ ] Neither pill ever points at a post that is on screen (check right after posts load and right after a tap)
+
+---
+
 ## Feature 11: Emoji Reactions, Skin Tones, and Scaling
 
 **Devices:** Android + iPhone. Seed with `npm run seed && npm run seed -- --scope reactions-scale`, sign in as Alex, open `angelia://conversation?postId=fixture-post-alex-party`.
