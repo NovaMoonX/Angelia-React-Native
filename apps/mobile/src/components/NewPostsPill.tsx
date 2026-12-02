@@ -98,7 +98,13 @@ export function NewPostsPill({ direction, posts, offset, hidden = false, followY
     >
       <Pressable
         onPress={onPress}
-        style={[styles.pill, { backgroundColor: theme.foreground }]}
+        style={[
+          styles.pill,
+          { backgroundColor: theme.foreground },
+          // Centre on what's drawn: the arrow glyph carries ~2pt of side bearing and the avatars
+          // a 2pt border in the pill's colour, so with avatars the arrow side needs less padding.
+          authors.length > 0 ? { paddingRight: 9 } : { paddingLeft: 14 },
+        ]}
         accessibilityRole='button'
         accessibilityLabel={`${displayedCount} new ${noun} ${isAbove ? 'above, scroll up' : 'below, scroll down'}`}
       >
