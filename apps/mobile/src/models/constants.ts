@@ -93,6 +93,11 @@ export const ALL_POST_TIERS: PostTier[] = POST_TIERS.map((t) => t.value);
 
 /** AsyncStorage key that persists the newest post timestamp the user has acknowledged on the feed. */
 export const FEED_LAST_SEEN_TIMESTAMP_KEY = '@angelia/feed_last_seen_timestamp';
+/**
+ * Ids of posts newer than FEED_LAST_SEEN_TIMESTAMP_KEY that have been on screen, so the
+ * new-posts pills don't count them again after a relaunch (device-only, pruned, capped).
+ */
+export const FEED_SEEN_POST_IDS_KEY = '@angelia/feed_seen_post_ids';
 export const POST_UPLOAD_QUEUE_KEY = '@angelia/post_upload_queue_v1';
 
 /** AsyncStorage key storing when the user last opened the app on this device. */

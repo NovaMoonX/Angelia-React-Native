@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ViewToken } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAppSelector } from '@/store/hooks';
-import { FEED_LAST_SEEN_TIMESTAMP_KEY } from '@/models/constants';
+import { FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 import {
   classifyNewPosts,
   firstVisitTimestamp,
@@ -16,6 +16,8 @@ import type { Post } from '@/models/types';
  * settles), and a post that is about to be on screen must not flash a pill. Hiding is immediate.
  */
 const SETTLE_MS = 450;
+/** Most seen-post ids kept across launches (the newest ones). */
+const MAX_REMEMBERED_SEEN_IDS = 500;
 
 interface ViewableIds {
   firstId: string;
@@ -78,8 +80,24 @@ export function useNewPostsPills(
   }, []);
 
   useEffect(() => {
-    AsyncStorage.getItem(FEED_LAST_SEEN_TIMESTAMP_KEY)
-      .then((value) => {
+    // Seen ids load with the timestamp (before any pill is computed), so posts seen in an earlier
+    // session don't count as new again after a relaunch.
+    Promise.all([
+      AsyncStorage.getItem(FEED_LAST_SEEN_TIMESTAMP_KEY),
+      AsyncStorage.getItem(FEED_SEEN_POST_IDS_KEY).catch(() => null),
+    ])
+      .then(([value, seenJson]) => {
+        try {
+          const stored: unknown = seenJson ? JSON.parse(seenJson) : [];
+          if (Array.isArray(stored)) {
+            for (const id of stored) {
+              if (typeof id === 'string') seenIdsRef.current.add(id);
+            }
+            setSeenIds(new Set(seenIdsRef.current));
+          }
+        } catch {
+          // A corrupt list just means nothing is remembered.
+        }
         const parsed = value ? Number(value) : 0;
         setLastSeenTimestamp(Number.isFinite(parsed) ? parsed : 0);
         return null;
@@ -89,6 +107,19 @@ export function useNewPostsPills(
         setLastSeenTimestamp(0);
       });
   }, []);
+
+  // Remember what's been seen across launches: only ids of posts still newer than the stored
+  // timestamp matter (older ones aren't new anyway), capped so the list can't grow without bound.
+  useEffect(() => {
+    // Wait for posts: filtering against a half-loaded list would drop remembered ids.
+    if (lastSeenTimestamp === null || !postsLoaded) return;
+    const keep = allPosts
+      .filter((post) => post.timestamp > lastSeenTimestamp && seenIds.has(post.id))
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, MAX_REMEMBERED_SEEN_IDS)
+      .map((post) => post.id);
+    void AsyncStorage.setItem(FEED_SEEN_POST_IDS_KEY, JSON.stringify(keep)).catch(() => {});
+  }, [allPosts, lastSeenTimestamp, postsLoaded, seenIds]);
 
   // First-ever visit: every existing post counts as seen, so a fresh install gets no pills.
   useEffect(() => {
