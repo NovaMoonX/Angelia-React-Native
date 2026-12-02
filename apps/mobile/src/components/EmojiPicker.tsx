@@ -178,6 +178,9 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
     if (manualEmojiInput.length === 0) return false;
     return isValidSingleEmoji(manualEmojiInput);
   }, [manualEmojiInput]);
+  // Words ("hand", "food") are a category search, not a pasted emoji: don't flag them as invalid.
+  const showManualEntry =
+    manualEmojiInput.length > 0 && (isManualEmojiValid || !/[a-z0-9\s]/i.test(manualEmojiInput));
   // A pasted emoji that takes a skin tone can be used as pasted or in the user's own tone.
   const manualToneChoice = useMemo(() => {
     if (!isManualEmojiValid || !supportsSkinTone(manualEmojiInput)) {
@@ -446,7 +449,7 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                 )}
               </View>
               {/* When the pasted emoji's tone differs from the user's, the two choices below replace this row. */}
-              {manualEmojiInput.length > 0 && !manualToneChoice?.differs && (
+              {showManualEntry && !manualToneChoice?.differs && (
                 <View
                   style={[
                     styles.customEntryButton,
