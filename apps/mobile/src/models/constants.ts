@@ -199,7 +199,7 @@ export const BETA_UPDATE_MODAL_SEEN_KEY = (version: string) => `@angelia/beta_up
  */
 export const NOTIFICATION_SETTINGS_NOTICE_VERSION = '2026-05-16-reactions-and-messages-notifications';
 
-/** Accent color for notification-settings release notice card and bell badge dot. */
+/** Accent color for the feed bell's release-notice dot (the notice card itself uses theme colours). */
 export const NOTIFICATION_SETTINGS_NOTICE_ACCENT = '#0EA5E9';
 
 /**
