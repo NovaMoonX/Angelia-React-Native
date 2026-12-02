@@ -12,16 +12,17 @@ async function upsertAuthUser(
 ): Promise<void> {
   const properties = {
     email: fixture.email,
-    password: FIXTURE_PASSWORD,
     displayName: `${fixture.firstName} ${fixture.lastName}`,
     // Verified, so the app's verify-email gate lets the fixture straight in.
     emailVerified: true,
   };
 
   try {
+    // Existing users keep their password: re-setting it revokes the app's signed-in session,
+    // and the app's next writes then stall until it re-authenticates.
     await context.auth.updateUser(fixture.uid, properties);
   } catch {
-    await context.auth.createUser({ uid: fixture.uid, ...properties });
+    await context.auth.createUser({ uid: fixture.uid, password: FIXTURE_PASSWORD, ...properties });
   }
 }
 

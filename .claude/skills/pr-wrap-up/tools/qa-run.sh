@@ -40,6 +40,13 @@ fi
 
 maestro_run() { maestro --device "$DEVICE" test "$@" > "$MOBILE/.qa/last-flow.log" 2>&1 || echo "flow failed: $(grep -E 'FAILED' "$MOBILE/.qa/last-flow.log" | head -2)"; }
 mkdir -p "$OUT/$PLATFORM"
+# Close the app before re-seeding: rewriting a signed-in user's documents under a live app can
+# leave its next write waiting ~90 s on the emulator.
+if [ "$PLATFORM" = ios ]; then
+  xcrun simctl terminate "$DEVICE" com.angelia.app 2>/dev/null
+else
+  adb -s "$DEVICE" shell am force-stop com.angelia.app
+fi
 (cd "$MOBILE" && npm run -s seed >/dev/null) || { echo "seed failed (are the emulators running?)" >&2; exit 1; }
 
 launch() {
