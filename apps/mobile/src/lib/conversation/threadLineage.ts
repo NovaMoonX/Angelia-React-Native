@@ -41,27 +41,3 @@ export function normalizeMessageList(messages: Message[]): Message[] {
   const byId = new Map(messages.map((message) => [message.id, message]));
   return messages.map((message) => normalizeMessageThreadFields(message, byId));
 }
-
-export function resolveThreadParentKey(message: Message): string | null {
-  if (message.parentId == null) {
-    return null;
-  }
-  if (message.grandparentId != null) {
-    return message.grandparentId;
-  }
-  if (message.rootId != null) {
-    return message.rootId;
-  }
-  return message.parentId;
-}
-
-export function quoteText(text: string, maxLength = 60): string {
-  const normalized = text.replace(/\s+/g, ' ').trim();
-  if (!normalized) {
-    return '';
-  }
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, maxLength)}...`;
-}
