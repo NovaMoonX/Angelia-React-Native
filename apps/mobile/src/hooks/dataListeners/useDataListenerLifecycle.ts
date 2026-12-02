@@ -7,7 +7,7 @@ import {
   ensurePostUploadTaskDefined,
   setPostUploadResumeHandler,
 } from '@/services/uploads/postUploadTask';
-import { APP_LAST_OPENED_AT_KEY, FEED_SESSION_SCROLLED_KEY } from '@/models/constants';
+import { APP_LAST_OPENED_AT_KEY } from '@/models/constants';
 import { validateAndRefreshFcmToken } from '@/store/actions/notificationActions';
 
 interface UseDataListenerLifecycleParams {
@@ -96,16 +96,4 @@ export function useDataListenerLifecycle({
       setPostUploadResumeHandler(null);
     };
   }, [dispatch, hasFirebaseUser, isDemo]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
-      if (nextState === 'background') {
-        void AsyncStorage.removeItem(FEED_SESSION_SCROLLED_KEY);
-      }
-    });
-
-    return () => {
-      subscription.remove();
-    };
-  }, []);
 }

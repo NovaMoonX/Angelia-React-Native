@@ -1,7 +1,7 @@
-# Testing Guide — fix/section-1-core-bug-fixes
+# Testing Guide — 1.0.10
 
-**Branch:** fix/section-1-core-bug-fixes  
-**Last updated:** June 11, 2026
+**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
+**Last updated:** December 2, 2026
 
 ---
 
@@ -203,7 +203,115 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
-## Feature 6: Circle Join Links & Public Invite Preview
+## Regression Checks
+
+- [ ] Circle invite link from Notifications (host accepts/declines join request) still works end-to-end
+- [ ] Feed loads and scrolls normally with status pills and expiring row visible
+- [ ] Post Detail opens and closes normally; host can open Conversation and Private Notes
+- [ ] Post Activity -> Post Detail -> back returns to Post Activity
+- [ ] Private Notes host and sender screens open from Post Detail without errors
+- [ ] Pending connection / circle request UI on Notifications still works alongside Activity section
+
+---
+
+## Feature 6: Message Reactions, Actions, and Message Deletes
+
+**Devices:** Android primary. iPhone parity recommended.
+
+### Setup
+
+- [ ] Use two connected accounts in the same circle with at least one post conversation and one private note thread
+- [ ] Ensure both users can send conversation replies and private note replies
+
+### Android
+
+- [ ] In Conversation, long-press a non-system message -> action sheet opens with Reply/React/Edit/Delete options as appropriate
+- [ ] Tap the ⋯ button on a message -> same action sheet opens
+- [ ] Choose **React with emoji** and pick an emoji -> chip appears immediately on that message
+- [ ] Tap an existing reaction chip -> your reaction toggles on/off and stays synced after snapshot refresh
+- [ ] Confirm reaction chip labels include reacting users (for example: You + another member)
+- [ ] As message author, choose **Edit** from action sheet -> composer switches to edit mode and save updates the same message
+- [ ] As message author, choose **Delete** -> destructive confirmation appears, confirming removes the message
+- [ ] As non-author, verify Edit/Delete actions are not shown for someone else's message
+- [ ] Tap another participant avatar in Conversation -> profile modal opens
+- [ ] In Private Note Thread, repeat React/Edit/Delete flow on non-seed thread replies
+- [ ] Confirm seed private note message does not expose edit/delete/reaction actions
+- [ ] Tap another participant avatar in Private Note Thread -> profile modal opens
+
+### iPhone
+
+- [ ] Repeat one full Conversation flow (react, edit, delete)
+- [ ] Repeat one Private Note Thread flow (react, edit, delete) and avatar modal open
+
+---
+
+## Feature 7: Notification Tap Routing & Private Note Blank Screen Fix
+
+**Branch:** claude/fervent-knuth-g6g5wq (start of the next version — see `/docs/2026/10/07/NOTIFICATION_TAP_ROUTING.md`)
+
+**Devices:** Android primary. iPhone required for the iOS `trigger.payload` push shape and for two-account note replies.
+
+### Setup
+
+- [ ] Two accounts: A = post Host, B = Circle member who can send private notes on A's post
+- [ ] B has sent A at least one private note, and A has replied once so a thread exists
+- [ ] Push notifications are enabled on the device receiving the tap
+
+### Android
+
+- [ ] Force-quit A's app. As B, reply in the private note thread. Tap A's "Private Note Reply" push → spinner, then the thread opens (not blank)
+- [ ] Repeat as B: force-quit B, have A reply, tap B's push → thread opens (B is the note author / sender)
+- [ ] With the app in the background (not quit), repeat both → thread opens
+- [ ] With the app in the foreground, tap the system banner → thread opens
+- [ ] Open the Notifications inbox → tap the "replied in a private note" row → thread opens
+- [ ] Back arrow from a thread opened via a push/inbox → returns to Notifications
+- [ ] Tap a "Private Note" push as A (force-quit) → Private Notes list for that post opens
+- [ ] Delete the post (or use a `noteId` that doesn't exist via NOTIFICATION_TESTING.md Scenario F2) and tap the push → "This private note isn't available" with a working back button
+- [ ] Tap each other push type from a force-quit state: new post, reaction, conversation message, comment reply, connection request/accepted, join request/accepted, circle invite → each opens its screen
+- [ ] Daily reminder tap (midday and wind-down) → post creation opens with the prompt as a hint banner and an **empty** draft
+
+### iPhone
+
+- [ ] Repeat the force-quit private note reply tap (iOS delivers custom keys via `trigger.payload`) → thread opens
+- [ ] Repeat the wind-down reminder tap → hint banner, empty draft
+
+### Edge cases
+
+- [ ] Tap the same push twice quickly → navigates once
+- [ ] Tap a push while signed out → no crash; after signing in, that tap is routed exactly once (not repeatedly on later launches)
+- [ ] Sender opens `/private-notes-sender/<postId>` for a post they host → redirected to post details with no flicker loop
+
+---
+
+## Feature 8: Unread Inbox Activity Survives App Launch
+
+**Branch:** fix/inbox-startup-prune-race (stacked on claude/fervent-knuth-g6g5wq — see `/docs/2026/12/02/INBOX_STARTUP_PRUNE_RACE.md`)
+
+**Devices:** Android + iPhone (two accounts).
+
+### Setup
+
+- [ ] Account A is connected to B, and B has a post in B's **Daily Circle** (connection posts load last, so they are the most at risk)
+- [ ] A also has at least one post of their own
+
+### Android
+
+- [ ] As B, react to A's post and reply in a private note on A's post; as A, leave the app without opening anything
+- [ ] As A, also have B post something new in B's Daily Circle
+- [ ] Force-quit A, then relaunch → the bell / Post Activity dots are still on, and every item is still listed in Notifications
+- [ ] Force-quit and relaunch A two more times → items are still unread (nothing silently marked seen)
+- [ ] Open each item → it marks seen as before (post detail, conversation, private note thread)
+- [ ] Turn on airplane mode, relaunch A, wait 10s, turn it off → items stay unread once data loads
+
+### Edge cases
+
+- [ ] As B, delete the post A had unread activity on → A's item disappears (server cleanup) and does not come back after relaunch
+- [ ] Have A leave a circle that had unread activity → those items are hidden for A (they stay unread in Firestore, which is harmless)
+- [ ] React several times in a row on a post while A is on the Notifications screen → no flicker of the inbox list
+
+---
+
+## Feature 9: Circle Join Links & Public Invite Preview
 
 **Devices:** Android primary; iPhone for deep-link / universal-link parity.
 
@@ -262,7 +370,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
-## Feature 7: Conversation Depth-2 Thread Replies
+## Feature 10: Conversation Depth-2 Thread Replies
 
 **Devices:** Android + iPhone required (two accounts on a post with conversation enabled).
 
@@ -285,17 +393,6 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 ### iPhone
 
 - [ ] Repeat one depth-2 reply chain and confirm quote + nesting match Android
-
----
-
-## Regression Checks
-
-- [ ] Circle invite link from Notifications (host accepts/declines join request) still works end-to-end
-- [ ] Feed loads and scrolls normally with status pills and expiring row visible
-- [ ] Post Detail opens and closes normally; host can open Conversation and Private Notes
-- [ ] Post Activity -> Post Detail -> back returns to Post Activity
-- [ ] Private Notes host and sender screens open from Post Detail without errors
-- [ ] Pending connection / circle request UI on Notifications still works alongside Activity section
 
 ---
 

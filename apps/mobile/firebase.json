@@ -24,5 +24,31 @@
         "destination": "/index.html"
       }
     ]
+  },
+  "emulators": {
+    "singleProjectMode": true,
+    "auth": {
+      "port": 9109
+    },
+    "firestore": {
+      "port": 8090,
+      "websocketPort": 9160
+    },
+    "functions": {
+      "port": 5011
+    },
+    "storage": {
+      "port": 9209
+    },
+    "hub": {
+      "port": 4410
+    },
+    "logging": {
+      "port": 4510
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4010
+    }
   }
 }

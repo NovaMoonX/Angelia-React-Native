@@ -1,0 +1,98 @@
+name: Mobile PR builds
+
+# Starts iOS and Android EAS builds as soon as a pull request that touches the mobile app is
+# published (opened or marked ready for review, not while it's a draft), and submits them to
+# TestFlight and Google Play internal testing when they finish. Add the `eas-build` label to
+# build again after more pushes. See apps/mobile/docs/release-process.md for the one-time setup.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, labeled]
+    paths:
+      - 'apps/mobile/**'
+      - '!apps/mobile/**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: mobile-pr-builds-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  eas-build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       (github.event.action != 'labeled' || github.event.label.name == 'eas-build'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Expo token is configured
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add an EXPO_TOKEN repository secret (expo.dev → Account settings → Access tokens). See apps/mobile/docs/release-process.md."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # EAS reads app.config.js and its config plugins, which need the installed packages.
+      - run: npm ci
+
+      - name: Point iOS submissions at the App Store Connect app
+        if: vars.ASC_APP_ID != ''
+        working-directory: apps/mobile
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: |
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+
+      - name: Start the builds (they submit to the stores when done)
+        id: builds
+        working-directory: apps/mobile
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HAS_ASC_APP_ID: ${{ vars.ASC_APP_ID != '' }}
+        run: |
+          message="PR #${PR_NUMBER:-manual}: ${PR_TITLE:-$GITHUB_REF_NAME}"
+          # Android always auto-submits to Play internal testing; iOS auto-submits to TestFlight
+          # once the ASC_APP_ID variable is set (until then it only builds).
+          ios_submit=""; [ "$HAS_ASC_APP_ID" = "true" ] && ios_submit="--auto-submit"
+          eas build --platform android --profile production --non-interactive --no-wait --json --auto-submit --message "$message" > android.json
+          eas build --platform ios --profile production --non-interactive --no-wait --json $ios_submit --message "$message" > ios.json
+          {
+            echo "android_id=$(node -p "require('./android.json')[0].id")"
+            echo "ios_id=$(node -p "require('./ios.json')[0].id")"
+            echo "ios_submit=$HAS_ASC_APP_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Comment the build links on the PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ANDROID_ID: ${{ steps.builds.outputs.android_id }}
+          IOS_ID: ${{ steps.builds.outputs.ios_id }}
+          IOS_SUBMIT: ${{ steps.builds.outputs.ios_submit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
+          ios_line="iOS: $base/$IOS_ID → TestFlight when it finishes"
+          [ "$IOS_SUBMIT" = "true" ] || ios_line="iOS: $base/$IOS_ID (build only — set the ASC_APP_ID repository variable to submit to TestFlight)"
+          body=$(printf '📦 **EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nAdd the `eas-build` label to build again after more pushes.\n' "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line")
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"

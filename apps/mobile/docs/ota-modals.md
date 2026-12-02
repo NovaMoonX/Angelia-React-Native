@@ -54,8 +54,8 @@ When more than one modal would trigger simultaneously, the hook shows only the h
 - On iOS the "Open TestFlight" button deep-links to the TestFlight app (`itms-beta://`) then falls back to the TestFlight web URL.
 - On Android the "Open Play Store" button opens `androidStoreUrl` (or the fallback constant).
 
-**To prompt users to update:**
-1. Set `iosVersion` or `androidVersion` to the new required version string.
+**To prompt users to update:** this is automatic. When a merge to `main` releases a new version, `.github/workflows/mobile-release.yml` waits until the TestFlight build has finished processing, then runs `npm run release:publish-version` to set both fields (see `docs/release-process.md`). By hand:
+1. Set `iosVersion` or `androidVersion` to the new required version string (or run `APP_VERSION=<version> npm run release:publish-version`).
 2. Leave `androidStoreUrl` populated with the current Play Store listing URL.
 
 ---

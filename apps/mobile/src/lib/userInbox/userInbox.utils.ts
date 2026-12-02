@@ -54,25 +54,24 @@ export function isUserInboxItemValid(
   return true;
 }
 
-export function partitionUserInboxItems(
+/**
+ * Returns the inbox items whose post / circle is currently loaded and active, i.e. the
+ * ones worth showing. DISPLAY-ONLY: posts and circles load incrementally at startup, so an
+ * item missing here may simply not be loaded yet — never write `readAt` based on this.
+ * Items for deleted posts/circles are removed server-side (onPostMarkedForDeletion,
+ * deleteExpiredPosts, deleteMarkedChannels).
+ */
+export function filterVisibleUserInboxItems(
   items: UserInboxItem[],
   posts: Post[],
   channels: Channel[],
-): { validItems: UserInboxItem[]; staleItemIds: string[] } {
-  const postsById = new Map(posts.map((post) => [post.id, post] as const));
-  const channelsById = new Map(channels.map((channel) => [channel.id, channel] as const));
-  const validItems: UserInboxItem[] = [];
-  const staleItemIds: string[] = [];
+): UserInboxItem[] {
+  const postsById = new Map(posts.map((post) => { return [post.id, post] as const; }));
+  const channelsById = new Map(channels.map((channel) => { return [channel.id, channel] as const; }));
 
-  items.forEach((item) => {
-    if (isUserInboxItemValid(item, postsById, channelsById)) {
-      validItems.push(item);
-      return;
-    }
-    staleItemIds.push(item.id);
+  return items.filter((item) => {
+    return isUserInboxItemValid(item, postsById, channelsById);
   });
-
-  return { validItems, staleItemIds };
 }
 
 function scheduleInboxItemRead(userId: string, itemId: string): void {

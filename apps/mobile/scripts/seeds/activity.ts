@@ -1,0 +1,227 @@
+import { dailyChannelId } from './core';
+import { FIXTURE_USERS, HOUR, MINUTE, type SeedContext, type SeedResult } from './types';
+
+const { alex, jamie, sam } = FIXTURE_USERS;
+
+export const FIXTURE_IDS = {
+  alexPost: 'fixture-post-alex-snow',
+  jamiePost: 'fixture-post-jamie-pottery',
+  samPost: 'fixture-post-sam-run',
+  /** Jamie → Alex on Alex's post; Jamie's latest reply is unread for Alex (Alex is the Host). */
+  jamieNote: 'fixture-note-jamie-to-alex',
+  /** Sam → Alex on Alex's post; unread private note. */
+  samNote: 'fixture-note-sam-to-alex',
+  /** Alex → Jamie on Jamie's post; Jamie's reply is unread for Alex (Alex is the sender). */
+  alexNote: 'fixture-note-alex-to-jamie',
+} as const;
+
+/**
+ * Activity fixtures, written in the shapes the app and Cloud Functions write:
+ *  - posts in each Daily Circle, with reactions and a threaded conversation;
+ *  - private notes with replies in both directions (Alex as Host and as sender);
+ *  - unread inbox items for Alex on both surfaces, including a new post in Sam's
+ *    Daily Circle (connection circles load last at startup).
+ */
+export async function seedActivity(context: SeedContext): Promise<SeedResult> {
+  const db = context.firestore;
+  const at = (msAgo: number) => { return context.now - msAgo; };
+  const batch = db.batch();
+  let documents = 0;
+  const set = (ref: FirebaseFirestore.DocumentReference, data: FirebaseFirestore.DocumentData) => {
+    batch.set(ref, data);
+    documents += 1;
+  };
+
+  // ── Posts ────────────────────────────────────────────────────────────────
+  const posts = [
+    {
+      id: FIXTURE_IDS.alexPost,
+      authorId: alex.uid,
+      text: 'First snow of the season ❄️ Took the long way home just to walk through it.',
+      timestamp: at(3 * HOUR),
+      reactions: [
+        { emoji: '❤️', userId: jamie.uid, timestamp: at(2.9 * HOUR) },
+        { emoji: '😍', userId: sam.uid, timestamp: at(1.6 * HOUR) },
+      ],
+      conversationEnrollees: [alex.uid, jamie.uid, sam.uid],
+      tier: 'everyday',
+    },
+    {
+      id: FIXTURE_IDS.jamiePost,
+      authorId: jamie.uid,
+      text: 'Week 3 of pottery class: my bowl is officially a plate.',
+      timestamp: at(6 * HOUR),
+      reactions: [{ emoji: '😂', userId: alex.uid, timestamp: at(5.5 * HOUR) }],
+      conversationEnrollees: [jamie.uid, alex.uid],
+      tier: 'everyday',
+    },
+    {
+      id: FIXTURE_IDS.samPost,
+      authorId: sam.uid,
+      text: 'Long run done. 18 miles and one very confused goose.',
+      timestamp: at(45 * MINUTE),
+      reactions: [],
+      conversationEnrollees: [sam.uid],
+      tier: 'worth-knowing',
+    },
+  ];
+  posts.forEach((post) => {
+    set(db.collection('posts').doc(post.id), {
+      ...post,
+      channelId: dailyChannelId(post.authorId),
+      media: null,
+      lastEditedAt: null,
+      markedForDeletionAt: null,
+      status: 'ready',
+    });
+  });
+
+  // ── Conversation on Alex's post (reactions on messages, one threaded reply) ──
+  const alexPostMessages = db.collection('posts').doc(FIXTURE_IDS.alexPost).collection('messages');
+  [
+    {
+      id: 'fixture-msg-jamie-1',
+      authorId: jamie.uid,
+      text: "So jealous — it's still 70° here.",
+      timestamp: at(2.5 * HOUR),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: { '😂': [alex.uid], '❤️': [sam.uid] },
+    },
+    {
+      id: 'fixture-msg-alex-1',
+      authorId: alex.uid,
+      text: "Come visit! I'll make the good hot cocoa.",
+      timestamp: at(2 * HOUR),
+      parentId: 'fixture-msg-jamie-1',
+      rootId: 'fixture-msg-jamie-1',
+      grandparentId: null,
+      reactions: { '🥹': [jamie.uid] },
+    },
+    {
+      id: 'fixture-msg-sam-1',
+      authorId: sam.uid,
+      text: 'Did you get pictures??',
+      timestamp: at(1.5 * HOUR),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: {},
+    },
+  ].forEach((message) => { set(alexPostMessages.doc(message.id), message); });
+
+  // ── Private notes ────────────────────────────────────────────────────────
+  const notes = [
+    {
+      id: FIXTURE_IDS.jamieNote,
+      postId: FIXTURE_IDS.alexPost,
+      authorId: jamie.uid,
+      hostId: alex.uid,
+      text: 'Miss our snow walks. Call me this week?',
+      timestamp: at(2.8 * HOUR),
+      replies: [
+        { id: 'fixture-reply-alex-1', authorId: alex.uid, text: 'Yes! Thursday after work?', timestamp: at(2.4 * HOUR), reactions: { '💛': [jamie.uid] } },
+        { id: 'fixture-reply-jamie-1', authorId: jamie.uid, text: 'Thursday works 💛', timestamp: at(40 * MINUTE) },
+      ],
+    },
+    {
+      id: FIXTURE_IDS.samNote,
+      postId: FIXTURE_IDS.alexPost,
+      authorId: sam.uid,
+      hostId: alex.uid,
+      text: 'Your photos always make my day.',
+      timestamp: at(1 * HOUR),
+      replies: [],
+    },
+    {
+      id: FIXTURE_IDS.alexNote,
+      postId: FIXTURE_IDS.jamiePost,
+      authorId: alex.uid,
+      hostId: jamie.uid,
+      text: 'Frame it. Plates are just bowls that believed in themselves.',
+      timestamp: at(5 * HOUR),
+      replies: [
+        { id: 'fixture-reply-jamie-2', authorId: jamie.uid, text: '😂 printing this on a mug', timestamp: at(30 * MINUTE) },
+      ],
+    },
+  ];
+  notes.forEach(({ replies, ...note }) => {
+    const noteRef = db.collection('posts').doc(note.postId).collection('privateNotes').doc(note.id);
+    set(noteRef, note);
+    replies.forEach((reply) => {
+      set(noteRef.collection('messages').doc(reply.id), { reactions: {}, ...reply, parentId: null });
+    });
+  });
+
+  // ── Alex's unread inbox (what sendAppNotification would have written) ─────
+  const inbox = db.collection('userInbox').doc(alex.uid).collection('items');
+  const base = (id: string, actorId: string, createdAt: number) => {
+    return { id, actorId, createdAt, readAt: null };
+  };
+  [
+    {
+      ...base(`${FIXTURE_IDS.alexPost}_post_reaction`, sam.uid, at(1.6 * HOUR)),
+      type: 'post_reaction',
+      surface: 'post_activity',
+      postId: FIXTURE_IDS.alexPost,
+      reactorFirstName: sam.firstName,
+      reactorLastName: sam.lastName,
+      emoji: '😍',
+    },
+    {
+      ...base('fixture-inbox-convo-sam', sam.uid, at(1.5 * HOUR)),
+      type: 'conversation_message',
+      surface: 'post_activity',
+      postId: FIXTURE_IDS.alexPost,
+      senderFirstName: sam.firstName,
+      senderLastName: sam.lastName,
+      messagePreview: 'Did you get pictures??',
+    },
+    {
+      ...base('fixture-inbox-note-sam', sam.uid, at(1 * HOUR)),
+      type: 'private_note',
+      surface: 'post_activity',
+      postId: FIXTURE_IDS.alexPost,
+      authorFirstName: sam.firstName,
+      authorLastName: sam.lastName,
+    },
+    {
+      ...base('fixture-inbox-reply-jamie-host', jamie.uid, at(40 * MINUTE)),
+      type: 'private_note_reply',
+      surface: 'post_activity',
+      postId: FIXTURE_IDS.alexPost,
+      noteId: FIXTURE_IDS.jamieNote,
+      senderFirstName: jamie.firstName,
+      senderLastName: jamie.lastName,
+      messagePreview: 'Thursday works 💛',
+    },
+    {
+      ...base('fixture-inbox-reply-jamie-sender', jamie.uid, at(30 * MINUTE)),
+      type: 'private_note_reply',
+      surface: 'notifications',
+      postId: FIXTURE_IDS.jamiePost,
+      noteId: FIXTURE_IDS.alexNote,
+      senderFirstName: jamie.firstName,
+      senderLastName: jamie.lastName,
+      messagePreview: '😂 printing this on a mug',
+    },
+    {
+      ...base('fixture-inbox-new-post-sam', sam.uid, at(45 * MINUTE)),
+      type: 'new_post',
+      surface: 'notifications',
+      postId: FIXTURE_IDS.samPost,
+      channelId: dailyChannelId(sam.uid),
+      channelName: 'Daily',
+      isDaily: true,
+      tier: 'worth-knowing',
+      hasAttachments: false,
+      authorFirstName: sam.firstName,
+      authorLastName: sam.lastName,
+      postTextPreview: 'Long run done. 18 miles and one very confused goose.',
+    },
+  ].forEach((item) => { set(inbox.doc(item.id), item); });
+
+  await batch.commit();
+  return { authUsers: 0, firestoreDocuments: documents };
+}

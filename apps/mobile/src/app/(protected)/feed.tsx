@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
 	Animated,
+	AppState,
 	NativeSyntheticEvent,
 	NativeScrollEvent,
 	Platform,
@@ -57,7 +58,6 @@ import { useFeedModals } from '@/hooks/useFeedModals';
 
 import {
 	BETA_FEEDBACK_FORM_URL,
-	FEED_SESSION_SCROLLED_KEY,
 	NOTIFICATION_SETTINGS_NOTICE_ACCENT,
 	NOTIFICATION_SETTINGS_NOTICE_BADGE_SEEN_KEY,
 	NOTIFICATION_SETTINGS_NOTICE_SEEN_KEY,
@@ -162,24 +162,32 @@ export default function FeedScreen() {
 	const didRunColdLaunchInitRef = useRef(false);
 	const didRunFilterEffectRef = useRef(false);
 
-	// Cold-launch: scroll to top once per app session. Within-session navigation
-	// (e.g. going to notifications and back) preserves the user's scroll position.
-	useEffect(() => {
-		if (didRunColdLaunchInitRef.current) return;
-		didRunColdLaunchInitRef.current = true;
-		void AsyncStorage.getItem(FEED_SESSION_SCROLLED_KEY).then((value) => {
-			if (value === 'true') return null;
-			// Cold launch — scroll to top after posts are rendered
-			void AsyncStorage.setItem(FEED_SESSION_SCROLLED_KEY, 'true');
-			setTimeout(() => {
-				flatListRef.current?.scrollToIndex({ index: 0, animated: false });
-			}, 300);
-			return null;
-		});
-	}, []);
-
 	const reactionPickerOpenRef = useRef(false);
 	const flatListRef = useRef<FlashListRef<Post>>(null);
+
+	// Opening the app — a cold start, or coming back from the background — always starts at the
+	// top of the feed. Posts arrive one circle at a time while it loads, and FlashList keeps the
+	// visible post anchored when newer posts land above it, so one scroll isn't enough: hold the
+	// list at the top while posts keep arriving, until the person first touches it.
+	// Moving between screens within a session keeps the scroll position.
+	const pinToTopRef = useRef(true);
+	useEffect(() => {
+		let wasBackgrounded = false;
+		const subscription = AppState.addEventListener('change', (nextState) => {
+			if (nextState === 'background') {
+				wasBackgrounded = true;
+				return;
+			}
+			if (nextState === 'active' && wasBackgrounded) {
+				wasBackgrounded = false;
+				pinToTopRef.current = true;
+				flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+			}
+		});
+		return () => {
+			subscription.remove();
+		};
+	}, []);
 
 	// Animated dots for filtering indicator
 	const filteringOpacity = useRef(new Animated.Value(0)).current;
@@ -330,6 +338,27 @@ export default function FeedScreen() {
 		});
 		return sorted.slice(0, displayCount);
 	}, [displayCount, scopedFeedPosts, sortOrder]);
+
+	// While pinned, the newest posts are on screen at the top, so the new-posts pill shouldn't
+	// point at them.
+	useEffect(() => {
+		if (pinToTopRef.current && firstFullyVisiblePostId) {
+			newPostsPillRef.current?.markSeenIfTopVisible();
+		}
+	}, [firstFullyVisiblePostId]);
+
+	// While pinned (see pinToTopRef), keep the list at the top as more posts load in.
+	useEffect(() => {
+		if (!pinToTopRef.current || filteredPosts.length === 0) {
+			return undefined;
+		}
+		const frame = requestAnimationFrame(() => {
+			flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+		};
+	}, [filteredPosts]);
 
 	const hasMore = useMemo(() => {
 		return displayCount < scopedFeedPosts.length;
@@ -559,11 +588,13 @@ export default function FeedScreen() {
 				setActiveReactionPeelPostId(null);
 			}
 
-			if (isUserScrollingRef.current) {
-				if (currentY <= 0 && !headerVisible.current) {
-					headerVisible.current = true;
-					animateHeader(0, 150);
-				} else if (delta > 5 && currentY > threshold && headerVisible.current) {
+			// At the very top the header always shows, however the list got there (a finger, the
+			// new-posts pill, or opening the app).
+			if (currentY <= 0 && !headerVisible.current) {
+				headerVisible.current = true;
+				animateHeader(0, 150);
+			} else if (isUserScrollingRef.current) {
+				if (delta > 5 && currentY > threshold && headerVisible.current) {
 					headerVisible.current = false;
 					animateHeader(-threshold, 200);
 				} else if (delta < -5 && !headerVisible.current) {
@@ -697,6 +728,12 @@ export default function FeedScreen() {
 					onViewableItemsChanged={onViewableItemsChanged}
 					viewabilityConfig={viewabilityConfig}
 					onScroll={onScroll}
+					onTouchStart={() => {
+						pinToTopRef.current = false;
+					}}
+					// When someone is already at the top, show posts that arrive above instead of
+					// keeping the old first post in place and hiding the new ones above the fold.
+					maintainVisibleContentPosition={{ autoscrollToTopThreshold: 48 }}
 					onScrollBeginDrag={() => {
 						isUserScrollingRef.current = true;
 					}}

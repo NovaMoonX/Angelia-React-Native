@@ -1,0 +1,21 @@
+# Angelia
+
+Monorepo: `apps/mobile` (Expo / React Native app, Firebase backend in `apps/mobile/functions`) and `apps/web` (Vite site).
+
+## Conventions
+
+The product, copy, code-style and docs rules live in `.github/copilot-instructions.md` (Cursor reads the same rules from `.cursor/rules/`). Follow them: terminology ("Circle", "Host"), Firestore field conventions, Cloud Functions type sync, `BETA_UPDATE_NOTES.txt`, `TESTING.md`, dated docs under `/docs/YYYY/MM/DD/`, and never working on `main`.
+
+## Local development and testing
+
+- Run against the **Firebase emulators with seeded fixtures**, never the production project: `apps/mobile/SEEDING.md` (`npm run emulators`, `npm run seed:reset`, `npm run start:emulators`; sign in as `alex@angelia.test` / `angelia-fixture`).
+- `npm run ts:check` in `apps/mobile` — compare against the base branch; the baseline has existing errors.
+- Device flows and push payloads: `apps/mobile/.maestro/`.
+
+## Every PR
+
+Ends with `.claude/skills/pr-wrap-up/SKILL.md`: verify on the iOS simulator and Android emulator, before/after screenshots in the PR body, a regression check with security rules first, and the standard PR body.
+
+## Releases
+
+`apps/mobile/docs/release-process.md`. Opening a PR that touches `apps/mobile` starts iOS and Android EAS builds that go to TestFlight and Play internal testing; merging to `main` builds, submits, and (for a new version) publishes the version gate in Firestore and tags the release.
