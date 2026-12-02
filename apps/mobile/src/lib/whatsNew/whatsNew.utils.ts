@@ -79,3 +79,14 @@ export function getUnseenWhatsNew(params: {
 
   return { entries: entries.slice(0, WHATS_NEW_MAX_ENTRIES), markSeenVersion: appVersion };
 }
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-12-02" becomes "Dec 2, 2026". Returns the input unchanged if it isn't a `YYYY-MM-DD` date. */
+export function formatWhatsNewDate(date: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return date;
+  const month = MONTH_NAMES[Number(match[2]) - 1];
+  if (!month) return date;
+  return `${month} ${Number(match[3])}, ${match[1]}`;
+}

@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/Label';
 import { Separator } from '@/components/ui/Separator';
 import { Textarea } from '@/components/ui/Textarea';
 import { NowStatusModal } from '@/components/NowStatusModal';
+import { WhatsNewHistoryModal } from '@/components/account/WhatsNewHistoryModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
@@ -47,6 +48,7 @@ export function AccountTab() {
   const [editAvatarUri, setEditAvatarUri] = useState<string | null>(currentUser?.avatarUrl ?? null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
 
   const feedbackFormUrl = mobileAppConfig?.feedbackForm.url ?? BETA_FEEDBACK_FORM_URL;
 
@@ -362,6 +364,16 @@ export function AccountTab() {
             <Text style={[styles.helpButtonText, { color: theme.primary }]}>How Angelia works</Text>
           </View>
         </Button>
+        <Button
+          variant="outline"
+          textStyle={{ flex: 1 }}
+          onPress={() => setWhatsNewOpen(true)}
+        >
+          <View style={styles.helpButtonContent}>
+            <MaterialCommunityIcons name="creation" size={16} color={theme.primary} />
+            <Text style={[styles.helpButtonText, { color: theme.primary }]}>What's new</Text>
+          </View>
+        </Button>
         {!isDemo && (
           <Button
             variant="outline"
@@ -375,6 +387,8 @@ export function AccountTab() {
           Sign Out
         </Button>
       </View>
+
+      <WhatsNewHistoryModal visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
 
       <NowStatusModal
         visible={statusModalOpen}

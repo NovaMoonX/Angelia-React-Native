@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import type { WhatsNewRelease } from '../../../models/types';
 import { compareVersions } from '../../version/version.utils';
 import {
+  formatWhatsNewDate,
   getUnseenWhatsNew,
   resolveLastSeenWhatsNewVersion,
   WHATS_NEW_MAX_ENTRIES,
@@ -220,5 +221,17 @@ describe('resolveLastSeenWhatsNewVersion', () => {
 
   it('is null for an account that has seen nothing', () => {
     assert.equal(resolveLastSeenWhatsNewVersion(null, false), null);
+  });
+});
+
+describe('formatWhatsNewDate', () => {
+  it('formats a YYYY-MM-DD date without a time zone shift', () => {
+    assert.equal(formatWhatsNewDate('2026-12-02'), 'Dec 2, 2026');
+    assert.equal(formatWhatsNewDate('2027-01-31'), 'Jan 31, 2027');
+  });
+
+  it('returns anything else unchanged', () => {
+    assert.equal(formatWhatsNewDate('soon'), 'soon');
+    assert.equal(formatWhatsNewDate('2026-13-01'), '2026-13-01');
   });
 });

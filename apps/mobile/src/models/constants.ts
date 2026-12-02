@@ -172,10 +172,12 @@ export const POST_DETAIL_UNREAD_LEAVE_WARNING_DISABLED_KEY = (userId: string) =>
 };
 
 /**
- * AsyncStorage key that records which beta update version the user has already dismissed.
- * When BETA_UPDATE_VERSION in BetaUpdateModal is bumped, the modal will show again automatically.
+ * The 1.0.10 "What's new" modal used to be remembered per device under this AsyncStorage key
+ * (`BETA_UPDATE_MODAL_SEEN_KEY(LEGACY_BETA_UPDATE_VERSION)`). It is now read only to migrate: a
+ * device that dismissed it counts as having seen 1.0.10 (see `resolveLastSeenWhatsNewVersion`).
+ * "What's new" itself is tracked per account, per app version: `usersSecret.lastSeenWhatsNewVersion`.
  */
-export const BETA_UPDATE_VERSION = '2026-06-10-beta-v1.0.10';
+export const LEGACY_BETA_UPDATE_VERSION = '2026-06-10-beta-v1.0.10';
 
 /**
  * Version for the one-time private-circles notice shown on the My Circles tab.
