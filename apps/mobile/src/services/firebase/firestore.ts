@@ -26,6 +26,7 @@ import {
 } from '@/models/constants';
 import { generateId } from '@/utils/generateId';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
+import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 
 // const db = getFirestore();
 const getDb = () => getFirestore();
@@ -1364,21 +1365,7 @@ export async function toggleMessageReaction(
     }
 
     const message = messageSnap.data() as Message;
-    const reactions = { ...(message.reactions ?? {}) };
-    const users = [...(reactions[emoji] ?? [])];
-    const existingIndex = users.indexOf(userId);
-
-    if (existingIndex >= 0) {
-      users.splice(existingIndex, 1);
-      if (users.length === 0) {
-        delete reactions[emoji];
-      } else {
-        reactions[emoji] = users;
-      }
-    } else {
-      reactions[emoji] = [...users, userId];
-    }
-
+    const reactions = toggleMessageReactionMap(message.reactions ?? {}, userId, emoji);
     transaction.update(messageRef, { reactions });
   });
 }
@@ -1716,21 +1703,7 @@ export async function togglePrivateNoteThreadMessageReaction(
     }
 
     const message = messageSnap.data() as Message;
-    const reactions = { ...(message.reactions ?? {}) };
-    const users = [...(reactions[emoji] ?? [])];
-    const existingIndex = users.indexOf(userId);
-
-    if (existingIndex >= 0) {
-      users.splice(existingIndex, 1);
-      if (users.length === 0) {
-        delete reactions[emoji];
-      } else {
-        reactions[emoji] = users;
-      }
-    } else {
-      reactions[emoji] = [...users, userId];
-    }
-
+    const reactions = toggleMessageReactionMap(message.reactions ?? {}, userId, emoji);
     transaction.update(messageRef, { reactions });
   });
 }

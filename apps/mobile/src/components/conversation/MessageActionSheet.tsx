@@ -57,7 +57,7 @@ export function MessageActionSheet({
     skinTone,
   });
   // Chips on the message are kept short ("You, Jamie C. +4"); the full list of who reacted lives here.
-  const reactionGroups = getMessageReactionDisplayGroups(message.reactions, usersMap, currentUserId);
+  const reactionGroups = getMessageReactionDisplayGroups(message.reactions, usersMap, currentUserId, skinTone);
 
   return (
     <Modal isOpen={visible} onClose={onClose} title="Message options">
@@ -81,7 +81,7 @@ export function MessageActionSheet({
             <Text style={[styles.reactionsTitle, { color: theme.mutedForeground }]}>Reactions</Text>
             <ScrollView style={styles.reactionsList} nestedScrollEnabled>
               {reactionGroups.map((group) => (
-                <View key={group.emoji} style={styles.reactionRow}>
+                <View key={group.key} style={styles.reactionRow}>
                   <Text style={styles.reactionRowEmoji}>{group.emoji}</Text>
                   <Text style={[styles.reactionRowCount, { color: theme.foreground }]}>{group.count}</Text>
                   <Text style={[styles.reactionRowNames, { color: theme.mutedForeground }]}>
@@ -128,6 +128,8 @@ export function MessageActionSheet({
   );
 }
 
+const REACTION_ROW_LINE_HEIGHT = 22;
+
 const styles = StyleSheet.create({
   content: {
     gap: 12,
@@ -147,6 +149,8 @@ const styles = StyleSheet.create({
   reactionsList: {
     maxHeight: 180,
   },
+  // Emoji, count and names share one line height so the count and the first line of names sit
+  // on the same baseline, with the emoji centred on that line.
   reactionRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -155,19 +159,23 @@ const styles = StyleSheet.create({
   },
   reactionRowEmoji: {
     fontSize: 18,
+    lineHeight: REACTION_ROW_LINE_HEIGHT,
     width: 26,
+    textAlign: 'center',
   },
+  // Counts right-aligned in a fixed column with tabular digits, so 2 lines up under the 2 of 12.
   reactionRowCount: {
     fontSize: 14,
+    lineHeight: REACTION_ROW_LINE_HEIGHT,
     fontWeight: '600',
-    minWidth: 18,
-    paddingTop: 2,
+    width: 24,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
   reactionRowNames: {
     flex: 1,
     fontSize: 14,
-    lineHeight: 20,
-    paddingTop: 1,
+    lineHeight: REACTION_ROW_LINE_HEIGHT,
   },
   actionRow: {
     flexDirection: 'row',

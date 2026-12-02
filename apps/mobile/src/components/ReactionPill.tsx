@@ -43,7 +43,14 @@ export function ReactionPill({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { gap: isCompact ? 4 : 6 }]}
+        contentContainerStyle={[
+          styles.content,
+          { gap: isCompact ? 4 : 6 },
+          // An emoji glyph sits inside a wider tap target, but the add button's circle fills its
+          // target, so centring the buttons leaves more space on the left of the first emoji than
+          // on the right of the circle. Padding the end by that slack centres what you see.
+          onOpenPicker ? { paddingRight: isCompact ? (36 - 20) / 2 : (44 - 24) / 2 } : null,
+        ]}
       >
         {emojis.map((emoji) => {
           return (

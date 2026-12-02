@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { AddReactionIcon } from '@/components/AddReactionIcon';
 import { ReactionDisplay } from '@/components/ReactionDisplay';
 import { useAppSelector } from '@/store/hooks';
-import { selectAllUsersMapById } from '@/store/slices/usersSlice';
+import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { getMessageReactionDisplayGroups } from '@/lib/message/messageReaction.utils';
 
@@ -29,7 +29,9 @@ export function MessageReactionRow({
 }: MessageReactionRowProps) {
   const { theme } = useTheme();
   const usersMap = useAppSelector(selectAllUsersMapById);
-  const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId);
+  const skinTone = useAppSelector(selectEmojiSkinTone);
+  // Skin tones of one emoji share a pill (👍 + 👍🏾), like Slack.
+  const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId, skinTone);
   const compact = groups.length >= COMPACT_CHIP_THRESHOLD;
 
   if (groups.length === 0) {
@@ -54,7 +56,7 @@ export function MessageReactionRow({
     <View style={styles.row}>
       {groups.map((group) => (
         <ReactionDisplay
-          key={group.emoji}
+          key={group.key}
           emoji={group.emoji}
           count={group.count}
           names={group.names}
@@ -62,7 +64,7 @@ export function MessageReactionRow({
           compact={compact}
           onClick={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onToggleReaction(group.emoji);
+            onToggleReaction(group.toggleEmoji);
           }}
           onLongPress={onLongPress}
         />
