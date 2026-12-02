@@ -75,8 +75,8 @@ jobs:
           # Android always auto-submits to Play internal testing; iOS auto-submits to TestFlight
           # once the ASC_APP_ID variable is set (until then it only builds).
           ios_submit=""; [ "$HAS_ASC_APP_ID" = "true" ] && ios_submit="--auto-submit"
-          eas build --platform android --profile production --non-interactive --no-wait --json --auto-submit --message "$message" > android.json
-          eas build --platform ios --profile production --non-interactive --no-wait --json $ios_submit --message "$message" > ios.json
+          eas build --platform android --profile pr --non-interactive --no-wait --json --auto-submit --message "$message" > android.json
+          eas build --platform ios --profile pr --non-interactive --no-wait --json $ios_submit --message "$message" > ios.json
           {
             echo "android_id=$(node -p "require('./android.json')[0].id")"
             echo "ios_id=$(node -p "require('./ios.json')[0].id")"

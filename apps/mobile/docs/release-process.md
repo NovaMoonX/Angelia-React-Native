@@ -6,7 +6,7 @@ This document outlines the end-to-end steps for building, submitting, and verify
 
 | When | Workflow | What happens |
 | --- | --- | --- |
-| A PR touching `apps/mobile` is opened, reopened or marked ready (not drafts), or the owner adds the `eas-build` label (drafts too) | `.github/workflows/mobile-pr-builds.yml` | iOS + Android EAS production builds start and submit to **TestFlight** and **Google Play internal testing** when they finish; the PR gets a comment with the build links |
+| A PR touching `apps/mobile` is opened, reopened or marked ready (not drafts), or the owner adds the `eas-build` label (drafts too) | `.github/workflows/mobile-pr-builds.yml` | iOS + Android EAS builds (`pr` profile: production settings, its own `pr-builds` channel) start and submit to **TestFlight** and **Google Play internal testing** when they finish; the PR gets a comment with the build links |
 | A merge to `main` touching `apps/mobile` | `.github/workflows/mobile-release.yml` | Checks `app.config.js` and `APP_VERSION` match → deploys Firestore rules / indexes / Storage rules / Functions changed since the last backend deploy (the moving `mobile-backend-deployed` tag; everything on the first run) → **chooses a build or an over-the-air update** (section 4) → **build:** both platforms, submitted to TestFlight and Play internal (waits for both); **update:** a JavaScript-only update to the `production` channel, no build → **for a new version only**: waits until TestFlight has processed the build, publishes `appConfig/mobile` (`iosVersion` / `androidVersion`), and tags `mobile-v<version>` |
 
 New here? Run `npm run release:setup` once (section 0). Something broke after a release? See [rollback.md](./rollback.md).
@@ -221,7 +221,7 @@ A fingerprint computed on your machine can differ from CI's if your `node_module
 ### Things to know
 
 - **Builds made before this change keep their old runtime versions** (`1.0.9` and earlier were set by the old `appVersion` policy). They never receive an update: the only update on the `production` channel targets `1.0.7`, which no installed build has. The first build from this change starts the new line, and its new version prompts users to move to it.
-- **PR builds are on the `production` channel too** (`mobile-pr-builds.yml` uses the production profile). A PR build sitting in TestFlight receives the next update published for its runtime, so after any update a tester's PR build runs `main`'s JavaScript, not the PR's.
+- **PR builds have their own channel.** `mobile-pr-builds.yml` uses the `pr` profile (`eas.json`: the production profile with channel `pr-builds`), and nothing publishes updates there, so a PR build in TestFlight keeps running that PR's JavaScript even after `main` ships an update.
 - **The `development` and `preview` channels** exist for development and preview builds (`eas.json`). Nothing in CI publishes to them.
 - **Rolling back an update:** [rollback.md](./rollback.md#6-ota-updates-eas-update).
 - **Why earlier attempts did nothing:** with the old `appVersion` policy an update targets the version in `app.config.js` of the checkout it's published from. Publishing after a version bump but before the build existed targeted a version no installed build had, and the publish still looked successful.
