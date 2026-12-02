@@ -9,7 +9,7 @@ This document outlines the end-to-end steps for building, submitting, and verify
 | A PR touching `apps/mobile` is opened or marked ready (not drafts), or gets the `eas-build` label | `.github/workflows/mobile-pr-builds.yml` | iOS + Android EAS production builds start and submit to **TestFlight** and **Google Play internal testing** when they finish; the PR gets a comment with the build links |
 | A merge to `main` touching `apps/mobile` | `.github/workflows/mobile-release.yml` | Checks `app.config.js` and `APP_VERSION` match → deploys Firestore rules / indexes / Storage rules / Functions changed since the last backend deploy (the moving `mobile-backend-deployed` tag; everything on the first run) → builds both platforms → submits to TestFlight and Play internal (waits for both) → **for a new version only**: waits until TestFlight has processed the build, publishes `appConfig/mobile` (`iosVersion` / `androidVersion`), and tags `mobile-v<version>` |
 
-New here? Run `npm run release:setup` once (section 0).
+New here? Run `npm run release:setup` once (section 0). Something broke after a release? See [rollback.md](./rollback.md).
 
 The version gate and tag only go out when `app.config.js` has a version with no `mobile-v<version>` tag yet, so merging fixes without a version bump ships builds but never re-prompts users.
 
@@ -47,6 +47,8 @@ gh workflow run mobile-release.yml -f dry_run=true   # in CI, with the real secr
 `release:check` reports what's missing, each with the command that fixes it. It also covers the release preflight: `app.config.js` and `APP_VERSION` agree, `eas.json` and the app config resolve for the production profile, and what the next release will deploy and tag. GitHub never shows secrets back, so the **dry run** is what tests them. It runs the release workflow with every secret: the version check, `eas whoami` and `eas config`, the EAS credentials, the App Store Connect key against the app, the deploy account's IAM permissions and a read of `appConfig/mobile`. It also prints which backend targets it would deploy. It deploys, builds, submits, publishes and tags nothing. The setup offers to start it at the end.
 
 Android submissions go to the **internal** track (`eas.json` → `submit.production.android.track`). Promote to closed/open testing or production from the Play Console as before.
+
+When a release goes wrong, see [rollback.md](./rollback.md).
 
 ---
 
@@ -146,6 +148,8 @@ The workflow is the normal path. To release manually (e.g. it's failing on setup
 | `androidStoreUrl` | Play Store URL (only update if it changed; the script leaves it alone) |
 
 > See [`docs/ota-modals.md`](./ota-modals.md) for the full Firestore field reference and how the update modal priority system works.
+>
+> Shipped a broken version? `npm run release:rollback-version -- --from <broken> --to <last good>` lowers the gate again; [rollback.md](./rollback.md) covers the binaries, backend and web too.
 
 ---
 

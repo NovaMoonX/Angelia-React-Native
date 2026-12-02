@@ -51,7 +51,8 @@
     "release:wait-testflight": "tsx scripts/waitForTestFlight.ts",
     "release:setup": "bash scripts/releaseSetup.sh",
     "release:check": "bash scripts/releaseSetup.sh --check",
-    "release:check-access": "tsx scripts/checkReleaseAccess.ts"
+    "release:check-access": "tsx scripts/checkReleaseAccess.ts",
+    "release:rollback-version": "tsx scripts/rollbackAppVersion.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
