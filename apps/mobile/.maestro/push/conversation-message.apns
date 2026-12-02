@@ -1,0 +1,9 @@
+{
+  "Simulator Target Bundle": "com.angelia.app",
+  "aps": { "alert": { "title": "💬 New message on your post", "body": "Sam: Did you get pictures??" }, "sound": "default" },
+  "type": "conversation_message",
+  "postId": "fixture-post-alex-snow",
+  "senderFirstName": "Sam",
+  "senderLastName": "Okafor",
+  "messagePreview": "Did you get pictures??"
+}

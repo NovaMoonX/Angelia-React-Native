@@ -1,0 +1,10 @@
+# iOS asks "Open in “Angelia”?" when a deep link comes from outside the app (xcrun simctl openurl).
+appId: com.angelia.app
+---
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- waitForAnimationToEnd:
+    timeout: 6000

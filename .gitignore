@@ -57,6 +57,16 @@ ios/
 
 # scripts (contain secrets / local tooling)
 scripts/
+# ...except the emulator seed, which only ever writes to local emulators (see apps/mobile/SEEDING.md).
+# Re-include the folder, ignore its contents again, then allow just the seed files.
+!apps/mobile/scripts/
+apps/mobile/scripts/*
+!apps/mobile/scripts/seed.ts
+!apps/mobile/scripts/seeds/
+
+# Firebase emulator logs and local QA output (screenshots, Maestro runs)
+*-debug.log
+apps/mobile/.qa/
 
 # Google services files
 google-services.json
