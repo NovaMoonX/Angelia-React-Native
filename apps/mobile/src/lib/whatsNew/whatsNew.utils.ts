@@ -11,14 +11,14 @@ export const WHATS_NEW_MAX_ENTRIES = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Before "What's new" followed the account, the 1.0.10 modal was remembered per device in
- * AsyncStorage. Someone who dismissed it counts as having seen 1.0.10.
+ * Before "What's new" followed the account, the modal was remembered per device in AsyncStorage;
+ * the last one that shipped was 1.0.9's. Someone who dismissed it counts as having seen 1.0.9.
  */
-export const LEGACY_BETA_MODAL_SEEN_AS_VERSION = '1.0.10';
+export const LEGACY_BETA_MODAL_SEEN_AS_VERSION = '1.0.9';
 
 /**
  * The version "What's new" should treat as seen: the account's own value when it has one, else
- * 1.0.10 for a device that dismissed the old per-device modal, else `null` (never seen anything).
+ * 1.0.9 for a device that dismissed the old per-device modal, else `null` (never seen anything).
  */
 export function resolveLastSeenWhatsNewVersion(
   accountValue: string | null | undefined,

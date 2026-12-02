@@ -214,9 +214,9 @@ describe('resolveLastSeenWhatsNewVersion', () => {
     assert.equal(resolveLastSeenWhatsNewVersion('1.0.12', true), '1.0.12');
   });
 
-  it('treats a device that dismissed the old 1.0.10 modal as having seen 1.0.10', () => {
-    assert.equal(resolveLastSeenWhatsNewVersion(null, true), '1.0.10');
-    assert.equal(resolveLastSeenWhatsNewVersion(undefined, true), '1.0.10');
+  it('treats a device that dismissed the old 1.0.9 modal as having seen 1.0.9', () => {
+    assert.equal(resolveLastSeenWhatsNewVersion(null, true), '1.0.9');
+    assert.equal(resolveLastSeenWhatsNewVersion(undefined, true), '1.0.9');
   });
 
   it('is null for an account that has seen nothing', () => {
