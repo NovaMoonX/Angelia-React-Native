@@ -413,3 +413,21 @@ All invite entry points (web link, deep link, QR scan, manual code) route to one
 	Durable feature reference, deploy steps, and backfill runbook.
 
 ---
+
+---
+
+## Feature: Photos and GIFs in Messages
+
+### The Problem
+
+Conversations and private notes were text only, and GIFs posted to the feed froze on their first frame because every picked image was re-encoded as a JPEG.
+
+### The Solution
+
+Up to 5 photos or GIFs can go with any conversation message or private-note reply, shown as one photo or a grid, with full screen on tap. Messages one person sends back to back read as one burst. Photos live in the post's own Storage folder, so they go when the post is deleted (right away) or expires. GIFs skip compression everywhere.
+
+### Technical Detail
+
+- Feature doc: [docs/2026/12/02/MESSAGE_IMAGES.md](../../docs/2026/12/02/MESSAGE_IMAGES.md) (data model, rules, file map).
+- Testing: [TESTING.md → Feature 12](TESTING.md#feature-12-photos-and-gifs-in-messages).
+

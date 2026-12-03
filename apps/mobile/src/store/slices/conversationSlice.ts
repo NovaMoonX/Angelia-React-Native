@@ -1,5 +1,6 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
-import type { Message } from '@/models/types';
+import { mergeSnapshotWithUploading } from '@/lib/message/pendingMessages';
+import type { Message, MessageImage } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -20,7 +21,8 @@ const conversationSlice = createSlice({
       state,
       action: PayloadAction<{ postId: string; messages: Message[] }>,
     ) {
-      state.messagesByPost[action.payload.postId] = action.payload.messages;
+      const { postId, messages } = action.payload;
+      state.messagesByPost[postId] = mergeSnapshotWithUploading(messages, state.messagesByPost[postId]);
     },
     addMessageOptimistic(
       state,
@@ -47,6 +49,16 @@ const conversationSlice = createSlice({
       });
       if (!target) return;
       target.text = text;
+    },
+    /** Swaps an optimistic message's local image URIs for the uploaded images. */
+    updateMessageImagesOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; messageId: string; images: MessageImage[] }>,
+    ) {
+      const { postId, messageId, images } = action.payload;
+      const target = state.messagesByPost[postId]?.find((message) => message.id === messageId);
+      if (!target) return;
+      target.images = images;
     },
     updateMessageReactionsOptimistic(
       state,
@@ -97,6 +109,7 @@ export const {
   setMessages,
   addMessageOptimistic,
   updateMessageTextOptimistic,
+  updateMessageImagesOptimistic,
   updateMessageReactionsOptimistic,
   removeMessageOptimistic,
   clearConversation,

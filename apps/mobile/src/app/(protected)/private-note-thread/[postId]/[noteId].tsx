@@ -14,6 +14,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useNavigation, type EventArg } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConversationMessage } from '@/components/conversation/ConversationMessage';
+import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
 import { EmojiPicker } from '@/components/EmojiPicker';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -27,6 +28,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { usePrivateNoteThread } from '@/hooks/usePrivateNoteThread';
 import { usePrivateNoteById } from '@/hooks/usePrivateNoteById';
 import { useMessageActions } from '@/hooks/useMessageActions';
+import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -36,7 +38,9 @@ import {
 import { markUserInboxReadForPost } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
-import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
+import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
+import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
+import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 import type { Message } from '@/models/types';
 
 type ThreadRow = {
@@ -69,6 +73,8 @@ export default function PrivateNoteThreadScreen() {
   const { messages: threadMessages, loaded } = usePrivateNoteThread({ postId, noteId });
 
   const [messageText, setMessageText] = useState('');
+  const imagePicker = useMessageImagePicker();
+  const { images: pendingImages, clear: clearPendingImages, restore: restorePendingImages } = imagePicker;
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
@@ -177,7 +183,7 @@ export default function PrivateNoteThreadScreen() {
       return;
     }
 
-    const pendingDraft = messageText.trim();
+    const pendingDraft = messageText.trim() || pendingImages.length > 0;
     if (pendingDraft && (!editingMessage || editingMessage.id !== message.id)) {
       const ok = await confirm({
         title: 'Edit this message instead?',
@@ -191,10 +197,11 @@ export default function PrivateNoteThreadScreen() {
 
     setEditingMessage(message);
     setMessageText(message.text);
+    clearPendingImages();
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
-  }, [confirm, currentUser, editingMessage, messageText]);
+  }, [clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
 
   const messageActions = useMessageActions({
     context: { kind: 'privateNote', postId: postId ?? '', noteId: noteId ?? '' },
@@ -206,7 +213,8 @@ export default function PrivateNoteThreadScreen() {
 
   const handleSend = useCallback(async () => {
     const trimmed = messageText.trim();
-    if (!trimmed || !postId || !noteId || isSending) {
+    const imagesToSend = editingMessage ? [] : pendingImages;
+    if ((!trimmed && imagesToSend.length === 0) || !postId || !noteId || isSending) {
       return;
     }
 
@@ -227,11 +235,22 @@ export default function PrivateNoteThreadScreen() {
         return;
       }
 
-      await dispatch(sendPrivateNoteReply({ postId, noteId, text: trimmed })).unwrap();
+      // The optimistic message (with its photos) is already in the list while it uploads, so
+      // empty the composer now and put it back if the send fails.
       setMessageText('');
+      clearPendingImages();
       requestAnimationFrame(() => {
         listRef.current?.scrollToEnd({ animated: true });
       });
+      try {
+        await dispatch(
+          sendPrivateNoteReply({ postId, noteId, text: trimmed, images: imagesToSend }),
+        ).unwrap();
+      } catch (err) {
+        setMessageText((current) => current || trimmed);
+        restorePendingImages(imagesToSend);
+        throw err;
+      }
     } catch (err) {
       addToast({
         type: 'error',
@@ -240,7 +259,18 @@ export default function PrivateNoteThreadScreen() {
     } finally {
       setIsSending(false);
     }
-  }, [addToast, dispatch, editingMessage, isSending, messageText, noteId, postId]);
+  }, [
+    addToast,
+    clearPendingImages,
+    dispatch,
+    editingMessage,
+    isSending,
+    messageText,
+    noteId,
+    pendingImages,
+    postId,
+    restorePendingImages,
+  ]);
 
   const handleCancelEditing = useCallback(() => {
     setEditingMessage(null);
@@ -270,6 +300,10 @@ export default function PrivateNoteThreadScreen() {
     );
   }
 
+  const canSend = editingMessage
+    ? messageText.trim().length > 0
+    : messageText.trim().length > 0 || pendingImages.length > 0;
+
   const headerTitle = otherParticipant
     ? `${otherParticipant.firstName} ${otherParticipant.lastName}`
     : 'Private note';
@@ -294,10 +328,12 @@ export default function PrivateNoteThreadScreen() {
               paddingTop: 12,
               paddingBottom: 8,
             }}
-            renderItem={({ item }) => (
+            renderItem={({ item, index }) => (
               <ConversationMessage
                 message={item.message}
                 isThreaded={false}
+                isContinuation={isMessageContinuation(index > 0 ? rows[index - 1]?.message : null, item.message)}
+                isFollowedByContinuation={index + 1 < rows.length && isMessageContinuation(item.message, rows[index + 1].message)}
                 currentUserId={currentUser.id}
                 onSinglePress={() => {
                   Keyboard.dismiss();
@@ -308,6 +344,12 @@ export default function PrivateNoteThreadScreen() {
                   void messageActions.toggleReaction(item.message, emoji);
                 }}
                 onOpenReactionPicker={() => messageActions.openReactionPicker(item.message)}
+                onRemoveImage={(image) => {
+                  void messageActions.removeImage(item.message, image, { confirmed: true });
+                }}
+                onDeleteMessage={() => {
+                  void messageActions.handleDelete(item.message, undefined, { confirmed: true });
+                }}
               />
             )}
           />
@@ -330,7 +372,7 @@ export default function PrivateNoteThreadScreen() {
                   Editing your message
                 </Text>
                 <Text style={[styles.editBannerPreview, { color: theme.mutedForeground }]} numberOfLines={1}>
-                  “{editingMessage.text.length > 60 ? `${editingMessage.text.slice(0, 60)}…` : editingMessage.text}”
+                  {editingMessage.text.trim() ? `“${editingMessage.text.length > 60 ? `${editingMessage.text.slice(0, 60)}…` : editingMessage.text}”` : buildMessagePreview(editingMessage, '')}
                 </Text>
               </View>
               <Pressable onPress={handleCancelEditing}>
@@ -339,7 +381,37 @@ export default function PrivateNoteThreadScreen() {
             </View>
           )}
 
+          {!editingMessage && (
+            <PendingImageStrip
+              images={pendingImages}
+              onRemove={imagePicker.removeImage}
+              insetLeft={IMAGE_BUTTON_WIDTH + INPUT_ROW_GAP}
+            />
+          )}
+
           <View style={styles.inputRow}>
+            <Pressable
+                hitSlop={{ top: 8, bottom: 8, left: 16, right: 6 }}
+              onPress={() => {
+                void imagePicker.pickImages();
+              }}
+              disabled={isSending || !!editingMessage}
+              accessibilityRole="button"
+              accessibilityLabel="Add photo"
+              style={({ pressed }) => [
+                styles.imageButton,
+                {
+                  opacity:
+                    !imagePicker.canAddMore || isSending || editingMessage
+                      ? 0.4
+                      : pressed
+                        ? 0.6
+                        : 1,
+                },
+              ]}
+            >
+              <Feather name="image" size={22} color={theme.mutedForeground} />
+            </Pressable>
             <TextInput
               ref={inputRef}
               value={messageText}
@@ -361,12 +433,12 @@ export default function PrivateNoteThreadScreen() {
               onPress={() => {
                 void handleSend();
               }}
-              disabled={!messageText.trim() || isSending}
+              disabled={!canSend || isSending}
               style={({ pressed }) => [
                 styles.sendButton,
                 {
                   backgroundColor: theme.primary,
-                  opacity: !messageText.trim() || isSending ? 0.4 : pressed ? 0.75 : 1,
+                  opacity: !canSend || isSending ? 0.4 : pressed ? 0.75 : 1,
                 },
               ]}
             >
@@ -411,13 +483,17 @@ export default function PrivateNoteThreadScreen() {
   );
 }
 
+const INPUT_BUTTON_SIZE = COMPOSER.buttonSize;
+const IMAGE_BUTTON_WIDTH = COMPOSER.imageButtonWidth;
+const INPUT_ROW_GAP = COMPOSER.rowGap;
+
 const styles = StyleSheet.create({
   listContainer: {
     flex: 1,
   },
   inputContainer: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
+    paddingHorizontal: COMPOSER.barInset,
     paddingTop: 12,
   },
   editBanner: {
@@ -437,23 +513,34 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
+    gap: INPUT_ROW_GAP,
   },
   textInput: {
     flex: 1,
-    minHeight: 44,
+    minHeight: COMPOSER.inputMinHeight,
     maxHeight: 120,
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-    lineHeight: 20,
+    borderRadius: COMPOSER.inputRadius,
+    paddingHorizontal: COMPOSER.inputPaddingHorizontal,
+    paddingVertical: COMPOSER.inputPaddingVertical,
+    fontSize: COMPOSER.inputFontSize,
+    lineHeight: COMPOSER.inputLineHeight,
+    textAlignVertical: 'top',
+  },
+  // Sized to its icon so the icon sits on the bar's edge inset, like the send circle on the
+  // other side (a 40pt box left the glyph ~10pt further in than the circle); hitSlop keeps the
+  // tap area large.
+  imageButton: {
+    width: IMAGE_BUTTON_WIDTH,
+    height: INPUT_BUTTON_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: INPUT_BUTTON_SIZE,
+    height: INPUT_BUTTON_SIZE,
+    borderRadius: INPUT_BUTTON_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },

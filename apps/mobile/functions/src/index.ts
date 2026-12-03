@@ -9,6 +9,13 @@ admin.initializeApp();
 const db = admin.firestore();
 const messaging = admin.messaging();
 
+/**
+ * The app's Storage bucket (google-services.json `storage_bucket`). Named explicitly: the
+ * Functions emulator's default bucket is `<project>.appspot.com`, so post-media cleanup there
+ * silently deleted from an empty bucket, and production shouldn't depend on the default either.
+ */
+const STORAGE_BUCKET = 'angelia-020726.firebasestorage.app';
+
 /** Mirrors DAILY_CHANNEL_SUFFIX in src/models/constants.ts — keep in sync. */
 const DAILY_CHANNEL_SUFFIX = '-daily';
 
@@ -1299,8 +1306,9 @@ async function deleteUserInboxItemsForChannel(channelId: string): Promise<void> 
 
 /**
  * Triggered when a post document is updated. When the author marks a post for
- * deletion, remove all userInbox items tied to that post immediately rather than
- * waiting for the nightly hard-delete job.
+ * deletion, remove its userInbox items and its Storage files (post media and message photos)
+ * immediately rather than waiting for the nightly hard-delete job. Marking can't be undone, and
+ * the nightly job deletes the documents (and retries the files).
  */
 export const onPostMarkedForDeletion = onDocumentUpdated('posts/{postId}', async (event) => {
 	const before = event.data?.before.data() as { markedForDeletionAt?: number | null } | undefined;
@@ -1319,6 +1327,13 @@ export const onPostMarkedForDeletion = onDocumentUpdated('posts/{postId}', async
 	} catch (err) {
 		console.error(`onPostMarkedForDeletion: failed to remove inbox items for post ${postId}:`, err);
 	}
+	try {
+		await admin.storage().bucket(STORAGE_BUCKET).deleteFiles({ prefix: `posts/${postId}/` });
+		console.log(`onPostMarkedForDeletion: removed Storage files for post ${postId}`);
+	} catch (err) {
+		// The nightly deleteMarkedPosts job retries.
+		console.error(`onPostMarkedForDeletion: failed to remove Storage files for post ${postId}:`, err);
+	}
 });
 
 async function deletePostWithMedia(postRef: admin.firestore.DocumentReference, bucket: any): Promise<boolean> {
@@ -1326,12 +1341,13 @@ async function deletePostWithMedia(postRef: admin.firestore.DocumentReference, b
 	try {
 		await deleteUserInboxItemsForPost(postId);
 
-		// Delete Firebase Storage media files (best-effort).
+		// Delete Firebase Storage files (post media and message photos) first. If that fails, keep
+		// the documents so the next run retries: deleting them would orphan the files for good.
 		try {
 			await bucket.deleteFiles({ prefix: `posts/${postId}/` });
 		} catch (err) {
-			console.error(`deletePostWithMedia: failed to delete Storage files for post ${postId}:`, err);
-			// Continue with Firestore deletion even if Storage fails
+			console.error(`deletePostWithMedia: failed to delete Storage files for post ${postId}; will retry:`, err);
+			return false;
 		}
 
 		// Recursively delete the post document and all subcollections.
@@ -1375,7 +1391,7 @@ export const deleteMarkedChannels = onSchedule('every 24 hours', async () => {
 			// ── Step 1 & 2: Collect all posts and delete them with their media ────────
 			const postsSnap = await db.collection('posts').where('channelId', '==', channelId).get();
 
-			const bucket = admin.storage().bucket();
+			const bucket = admin.storage().bucket(STORAGE_BUCKET);
 			let deletedPostCount = 0;
 			for (const postDoc of postsSnap.docs) {
 				const success = await deletePostWithMedia(postDoc.ref, bucket);
@@ -1441,7 +1457,7 @@ export const deleteMarkedPosts = onSchedule('every 24 hours', async () => {
 
 	if (postsSnap.empty) return;
 
-	const bucket = admin.storage().bucket();
+	const bucket = admin.storage().bucket(STORAGE_BUCKET);
 	let deleteCount = 0;
 
 	for (const postDoc of postsSnap.docs) {
@@ -1499,7 +1515,7 @@ export const deleteExpiredPosts = onSchedule('every 24 hours', async () => {
 	}
 
 	// Delete all expired posts with their media.
-	const bucket = admin.storage().bucket();
+	const bucket = admin.storage().bucket(STORAGE_BUCKET);
 	let deleteCount = 0;
 	for (const postRef of toDelete) {
 		const success = await deletePostWithMedia(postRef, bucket);

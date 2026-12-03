@@ -1,30 +1,47 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import type { RootState } from '@/store';
-import type { CommentReplyNotification, ConversationMessageNotification, Message } from '@/models/types';
+import type {
+  CommentReplyNotification,
+  ConversationMessageNotification,
+  Message,
+  MessageImage,
+  PendingMessageImage,
+} from '@/models/types';
 import {
   addMessage as firestoreAddMessage,
   updateMessageText as firestoreUpdateMessageText,
   toggleMessageReaction as firestoreToggleMessageReaction,
   deleteMessage as firestoreDeleteMessage,
+  removeMessageImage as firestoreRemoveMessageImage,
   createAppNotification,
 } from '@/services/firebase/firestore';
 import {
   addMessageOptimistic,
   updateMessageTextOptimistic,
+  updateMessageImagesOptimistic,
   updateMessageReactionsOptimistic,
   removeMessageOptimistic,
   setMessages,
 } from '@/store/slices/conversationSlice';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 import { generateId } from '@/utils/generateId';
-import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
+import {
+  LAST_CONTENT,
+  toOptimisticMessageImages,
+  uploadPendingMessageImages,
+  validateMessageContent,
+} from '@/lib/message/messageImageUpload';
+import { deleteMessageImages } from '@/services/firebase/storage';
 import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
 
 const pendingMessageReactionKeys = new Set<string>();
 
 /**
- * Send a chat message to a post's conversation.
+ * Send a chat message to a post's conversation. `text` may be empty when `images` (up to
+ * MAX_MESSAGE_IMAGES photos or GIFs) are attached. The optimistic message shows the local files
+ * straight away; the files upload to `posts/{postId}/messages/{userId}/` before the message is written.
  */
 export const sendMessage = createAsyncThunk(
   'conversation/sendMessage',
@@ -33,12 +50,16 @@ export const sendMessage = createAsyncThunk(
       postId,
       text,
       parentId = null,
-    }: { postId: string; text: string; parentId?: string | null },
+      images,
+    }: { postId: string; text: string; parentId?: string | null; images?: PendingMessageImage[] },
     { getState, dispatch, rejectWithValue },
   ) => {
     const state = getState() as RootState;
     const user = state.users.currentUser;
     if (!user) return rejectWithValue('User not authenticated');
+    const pendingImages = images ?? [];
+    const contentError = validateMessageContent(text, pendingImages);
+    if (contentError) return rejectWithValue(contentError);
     const post = state.posts.items.find((item) => {
       return item.id === postId;
     });
@@ -81,6 +102,8 @@ export const sendMessage = createAsyncThunk(
       rootId: lineage.rootId,
       grandparentId: lineage.grandparentId,
       reactions: {},
+      // Only set when there are images: Firestore rejects undefined fields.
+      ...(pendingImages.length > 0 ? { images: toOptimisticMessageImages(pendingImages, isDemoActive(getState)) } : {}),
     };
     const joinMessage: Message | null = shouldSendJoinMessage
       ? {
@@ -104,13 +127,25 @@ export const sendMessage = createAsyncThunk(
       return message;
     }
 
+    let uploadedImages: MessageImage[] = [];
+    let joinMessageWritten = false;
     try {
+      if (pendingImages.length > 0) {
+        uploadedImages = await uploadPendingMessageImages(pendingImages, `posts/${postId}/messages/${user.id}`);
+      }
+      const sentMessage: Message = uploadedImages.length > 0 ? { ...message, images: uploadedImages } : message;
+
       if (joinMessage) {
         await firestoreAddMessage(postId, joinMessage);
+        joinMessageWritten = true;
       }
-      await firestoreAddMessage(postId, message);
+      await firestoreAddMessage(postId, sentMessage);
 
-      const messagePreview = buildTextPreview(message.text, 'New message') ?? 'New message';
+      if (uploadedImages.length > 0) {
+        dispatch(updateMessageImagesOptimistic({ postId, messageId, images: uploadedImages }));
+      }
+
+      const messagePreview = buildMessagePreview(sentMessage, 'New message');
 
       if (replyTargetUserId && parentMessage) {
         const replyNotification: CommentReplyNotification = {
@@ -143,8 +178,13 @@ export const sendMessage = createAsyncThunk(
         createAppNotification(messageNotification).catch(() => {});
       }
 
-      return message;
+      return sentMessage;
     } catch (err) {
+      dispatch(removeMessageOptimistic({ postId, messageId }));
+      if (joinMessage && !joinMessageWritten) {
+        dispatch(removeMessageOptimistic({ postId, messageId: joinMessage.id }));
+      }
+      void deleteMessageImages(uploadedImages);
       return rejectWithValue(
         err instanceof Error ? err.message : 'Failed to send message',
       );
@@ -333,10 +373,69 @@ export const deleteConversationMessage = createAsyncThunk(
 
     try {
       await firestoreDeleteMessage(postId, messageId);
+      // Best effort: the files also go with the post when it is deleted or expires.
+      void deleteMessageImages(targetMessage.images ?? []);
       return { postId, messageId };
     } catch (err) {
       dispatch(setMessages({ postId, messages: existingMessages }));
       return rejectWithValue(err instanceof Error ? err.message : 'Failed to delete message');
+    }
+  },
+);
+
+/**
+ * Unsend one photo/GIF from your own message without deleting the message. Rejects with
+ * `LAST_CONTENT` (nothing changed) when the message has no text and this is its only image;
+ * the caller should offer to delete the message instead.
+ */
+export const removeConversationMessageImage = createAsyncThunk(
+  'conversation/removeMessageImage',
+  async (
+    { postId, messageId, storagePath }: { postId: string; messageId: string; storagePath: string },
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) {
+      return rejectWithValue('User not authenticated');
+    }
+
+    const existingMessages = state.conversation.messagesByPost[postId] ?? [];
+    const targetMessage = existingMessages.find((message) => message.id === messageId);
+    if (!targetMessage) {
+      return rejectWithValue('Message not found');
+    }
+    if (targetMessage.authorId !== user.id) {
+      return rejectWithValue('You can only unsend your own photos');
+    }
+    if (targetMessage.isSystem) {
+      return rejectWithValue('System messages cannot be changed');
+    }
+
+    const previousImages = targetMessage.images ?? [];
+    const removedImage = previousImages.find((image) => image.storagePath === storagePath);
+    if (!removedImage || storagePath === '') {
+      return rejectWithValue('Photo not found');
+    }
+    if (previousImages.length === 1 && targetMessage.text.trim() === '') {
+      return rejectWithValue(LAST_CONTENT);
+    }
+
+    const nextImages = previousImages.filter((image) => image.storagePath !== storagePath);
+    dispatch(updateMessageImagesOptimistic({ postId, messageId, images: nextImages }));
+
+    if (isDemoActive(getState)) {
+      return { postId, messageId, storagePath };
+    }
+
+    try {
+      await firestoreRemoveMessageImage(postId, messageId, storagePath);
+      // Best effort: the file also goes with the post when it is deleted or expires.
+      void deleteMessageImages([removedImage]);
+      return { postId, messageId, storagePath };
+    } catch (err) {
+      dispatch(updateMessageImagesOptimistic({ postId, messageId, images: previousImages }));
+      return rejectWithValue(err instanceof Error ? err.message : 'Failed to unsend photo');
     }
   },
 );

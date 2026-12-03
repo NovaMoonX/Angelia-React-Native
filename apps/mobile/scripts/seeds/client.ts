@@ -1,10 +1,15 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 
-import { SEED_PROJECT_ID, type SeedContext } from './types';
+import { SEED_PROJECT_ID, SEED_STORAGE_BUCKET, type SeedContext } from './types';
 
-const REQUIRED_EMULATORS = ['FIREBASE_AUTH_EMULATOR_HOST', 'FIRESTORE_EMULATOR_HOST'] as const;
+const REQUIRED_EMULATORS = [
+  'FIREBASE_AUTH_EMULATOR_HOST',
+  'FIRESTORE_EMULATOR_HOST',
+  'FIREBASE_STORAGE_EMULATOR_HOST',
+] as const;
 
 function isLocalEmulatorHost(host: string): boolean {
   const hostname = host.split(':')[0];
@@ -33,11 +38,12 @@ export function createSeedContext(now = Date.now()): SeedContext {
   assertLocalEmulators();
 
   const projectId = process.env.GCLOUD_PROJECT ?? SEED_PROJECT_ID;
-  const app = getApps()[0] ?? initializeApp({ projectId });
+  const app = getApps()[0] ?? initializeApp({ projectId, storageBucket: SEED_STORAGE_BUCKET });
 
   return {
     auth: getAuth(app),
     firestore: getFirestore(app),
+    bucket: getStorage(app).bucket(),
     projectId,
     now,
   };

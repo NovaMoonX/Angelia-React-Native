@@ -15,6 +15,8 @@ interface MessageReactionRowProps {
   onOpenReactionPicker: () => void;
   /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
   onLongPress?: () => void;
+  /** With no reactions yet, show the lone add button (false inside a burst, except its last message). */
+  showAddWhenEmpty?: boolean;
 }
 
 /** With this many different emoji, chips show emoji + count only so the row stays compact. */
@@ -26,6 +28,7 @@ export function MessageReactionRow({
   onToggleReaction,
   onOpenReactionPicker,
   onLongPress,
+  showAddWhenEmpty = true,
 }: MessageReactionRowProps) {
   const { theme } = useTheme();
   const usersMap = useAppSelector(selectAllUsersMapById);
@@ -35,6 +38,9 @@ export function MessageReactionRow({
   const compact = groups.length >= COMPACT_CHIP_THRESHOLD;
 
   if (groups.length === 0) {
+    if (!showAddWhenEmpty) {
+      return null;
+    }
     return (
       <Pressable
         onPress={() => {
