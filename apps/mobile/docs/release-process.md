@@ -25,8 +25,8 @@ New here? Run `npm run release:setup` once (section 0). Something broke after a 
 | The owner adds the `ota` label | Nothing yet. It is read when the PR merges |
 | A PR is merged to `main` | Rules, indexes and Functions that changed are deployed first, **in every case below** (they are shared by every installed version, so they must stay backward-compatible). Then one of the next three rows |
 | ...and the version in `app.config.js` is new (no `mobile-v<version>` tag yet) | **A release.** Both platforms are built and submitted to TestFlight and Play internal testing; waits for TestFlight; publishes the version gate (the in-app "update available" prompt); tags `mobile-v<version>`. Everything pooled since the last release goes out in this build. Write the What's new entry in the PR ([section 1](#1-pre-release-prep)). An `ota` label is ignored here |
-| ...the version is the same and the PR has the `ota` label | **An over-the-air update**, if the native code is unchanged (the fingerprint matches a finished production build): published to the `production` channel as `<version> update <N>`, and the merge commit is tagged `mobile-v<version>-ota.<N>`. If native code changed, the run **fails** with "this needs a version bump" and publishes nothing |
-| ...the version is the same and the PR has no `ota` label | **Pooled for the next release.** No build, no update. The job summary says "Pooled for the next release (no build, no update)" |
+| ...the version is the same and **any** merge since the last update (or the release) has a PR with the `ota` label | **An over-the-air update**, if the native code is unchanged (the fingerprint matches a finished production build): published to the `production` channel as `<version> update <N>`, and the commit is tagged `mobile-v<version>-ota.<N>` (the tag is pushed first, then the update is published). If native code changed, the run **fails** with "this needs a version bump" and publishes nothing |
+| ...the version is the same and none of those merges has an `ota` label | **Pooled for the next release.** No build, no update. The job summary says "Pooled for the next release (no build, no update)" |
 
 The version gate and `mobile-v<version>` tag only go out for a version with no tag yet, so merging without a bump never re-prompts users. Details, including what can't go over the air, are in [section 4](#4-over-the-air-updates).
 
@@ -225,15 +225,19 @@ What's new for a version lists what changed for people since they last saw it. A
 
 Labels are added by hand by the repo owner; no workflow creates them. Create `ota` once (GitHub → Issues → Labels → New label). `eas-build` is a separate label: it builds a PR, `ota` ships it on merge.
 
-On a merge to `main`, `mobile-release.yml` finds the merged PR (GitHub's commit-to-PR lookup, which handles squash, rebase and merge commits; the PR number in the commit subject is the fallback) and decides:
+On a merge to `main`, `mobile-release.yml` reads **every merge to `apps/mobile` since the last published update or release** (`git log --first-parent <last tag>..HEAD`, where the last tag is the highest `mobile-v<version>-ota.<N>`, or `mobile-v<version>` before the first update). For each commit it finds the merged PR (GitHub's commit-to-PR lookup, which handles squash, rebase and merge commits; the PR number in the commit subject is the fallback) and decides:
 
 ```
 version has no mobile-v<version> tag            → release: build, submit, gate, tag   (an ota label is ignored)
-else the PR has the ota label                   → fingerprint check, then:
-    matches a finished production build on both → eas update, tag mobile-v<version>-ota.<N>
+else ANY of those merges' PRs has the ota label → fingerprint check, then:
+    matches a finished production build on both → tag mobile-v<version>-ota.<N>, then eas update
     doesn't match, or can't be compared         → the run FAILS (::error:: needs a version bump); nothing is published
-else (no label, or no PR found)                 → pooled: no build, no update
+else (no label on any of them)                  → pooled: no build, no update
 ```
+
+**Why every merge since the last update, not just the one that started the run:** a workflow's concurrency group holds one pending run, so when a release is running and two merges queue behind it, the older pending run is cancelled. If the decision looked only at the commit that started the run, an `ota` label on the cancelled merge would never ship. Looking at the whole range means the run that survives publishes for all of them, and the summary lists which labeled PRs triggered the update and every commit it carries. If GitHub can't be asked for a commit's PR and nothing else says `ota`, the run fails (re-run it) rather than pooling, so a label is never missed because of an API error.
+
+**Manual runs:** `gh workflow run mobile-release.yml -f publish_ota=true` publishes as if a labeled PR had merged. On a version with no `mobile-v<version>` tag it **fails** with "the current version must be released before publishing an update" (it never turns into a store build).
 
 "Matches" is `eas fingerprint:generate --platform <p> --environment production` for the merge commit against `eas build:list --platform <p> --build-profile production --status finished --fingerprint-hash <hash>` (that is `npm run release:ota -- --check`). The run summary prints the decision, the reason and both comparisons. A dry run (`gh workflow run mobile-release.yml -f dry_run=true`) prints the same decision, and a failing check as a warning, and publishes nothing.
 
@@ -245,7 +249,7 @@ The update number **N** counts the updates of one version: 1, 2, 3, and so on, s
 eas update --channel production --environment production --message "<version> update <N>: <PR title> (#<PR>, <sha7>)"
 ```
 
-with `EXPO_PUBLIC_OTA_LABEL=<N>` and `EXPO_PUBLIC_OTA_SHA=<sha7>` in the environment, so the JavaScript bundle knows its own number. After a successful publish the merge commit is tagged `mobile-v<version>-ota.<N>`. (Those two names must not exist as EAS environment variables.)
+with `EXPO_PUBLIC_OTA_LABEL=<N>` and `EXPO_PUBLIC_OTA_SHA=<sha7>` in the environment, so the JavaScript bundle knows its own number. The tag `mobile-v<version>-ota.<N>` is created and pushed **before** the publish, because the tags are the record of which numbers are taken: if the publish ran first and the tag push then failed, the next update would reuse N. If the publish fails, the workflow deletes the tag again (locally and on origin), so N is free for the next run; if that delete fails it says so and the number is skipped, which is harmless. A tag that already exists is a collision and the run fails without publishing. `releaseOta.sh` uses the same order. (Those two names must not exist as EAS environment variables.)
 
 **In the app:** the bottom of **Account** shows `Version 1.0.10` on a store build and `Version 1.0.10 · Update 2` once update 2 is running. Long-press it to copy the details for a bug report (`1.0.10 update 2 · <update id> · <date> · <sha7>`). To trace a report: the footer → the tag `mobile-v1.0.10-ota.2` → the commit it points to (and the update group in the `eas update:list --branch production` row with the same message). A user who has downloaded updates 1 and 2 but not 3 shows `Update 2`, which is how you tell who is on what.
 
@@ -260,7 +264,7 @@ npm run release:ota -- --check                                    # read-only: d
 npm run release:ota -- --next                                     # read-only: the number the next update would get
 ```
 
-The script checks that the working tree is clean and HEAD is the tip of `origin/main` (an update should be exactly what's merged), that `app.config.js` and `APP_VERSION` agree, that the current version is released (its `mobile-v<version>` tag exists), that you're signed in to EAS and the `production` channel isn't paused, and that a finished production build has this checkout's fingerprint on both platforms. If native code or the version changed it refuses and tells you a version bump is needed. Then it prints the plan (version, update number, channel, message, tag, the builds the update reaches and the exact command), asks, publishes with the number baked in, and tags and pushes `mobile-v<version>-ota.<N>`. If the tag can't be pushed it tells you the command, so the next update gets the next number.
+The script checks that the working tree is clean and HEAD is the tip of `origin/main` (an update should be exactly what's merged), that `app.config.js` and `APP_VERSION` agree, that the current version is released (its `mobile-v<version>` tag exists), that you're signed in to EAS and the `production` channel isn't paused, and that a finished production build has this checkout's fingerprint on both platforms. If native code or the version changed it refuses and tells you a version bump is needed. Then it prints the plan (version, update number, channel, message, tag, the builds the update reaches and the exact command), asks, tags and pushes `mobile-v<version>-ota.<N>` first (stopping if the tag already exists or can't be pushed), then publishes with the number baked in, and deletes the tag again if the publish fails. `--check` exits 2 (couldn't compare) when `eas fingerprint:generate` or `eas build:list` fails; only a successful comparison with no matching build is exit 10 (native code changed).
 
 A fingerprint computed on your machine can differ from CI's if your `node_modules` or `eas-cli` differ (a stale install, a different `eas-cli`). If the script says native code changed and you know it didn't, run `npm ci`, update `eas-cli` (`npm install -g eas-cli`), and compare against the build: `eas fingerprint:compare --build-id <id> --environment production`. The workflow's result is the one that counts.
 
@@ -271,6 +275,7 @@ By number: find the update with `eas update:list --branch production` (its messa
 ### Things to know
 
 - **Builds made before this change keep their old runtime versions** (`1.0.9` and earlier were set by the old `appVersion` policy). They never receive an update: the only update on the `production` channel targets `1.0.7`, which no installed build has. The first build from this change starts the new line, and its new version prompts users to move to it.
+- **Rule: a workflow's concurrency group still cancels older pending runs; never rely on every merge getting its own run.** Anything a run decides from "the commit that started me" can be lost when a newer run takes its place, so a run decides from everything since the last thing it published (as the `ota` decision does).
 - **PR builds have their own channel.** `mobile-pr-builds.yml` uses the `pr` profile (`eas.json`: the production profile with channel `pr-builds`), and nothing publishes updates there, so a PR build in TestFlight keeps running that PR's JavaScript even after `main` ships an update. When a PR has the `ota` label as its builds start, the PR comment says whether it could ship over the air.
 - **The `development` and `preview` channels** exist for development and preview builds (`eas.json`). Nothing in CI publishes to them.
 - **Why earlier attempts did nothing:** with the old `appVersion` policy an update targets the version in `app.config.js` of the checkout it's published from. Publishing after a version bump but before the build existed targeted a version no installed build had, and the publish still looked successful.
@@ -300,5 +305,5 @@ After merging (automatic — check the Mobile release run, which says release, u
 [ ] Rules / indexes / Functions deployed (if changed)
 [ ] Release: iOS + Android built and submitted (TestFlight, Play internal)
 [ ] Release: TestFlight processing finished; appConfig/mobile version gate published + mobile-v<version> tag pushed
-[ ] Update: published to the production channel, tagged mobile-v<version>-ota.<N> (fails if native code changed: bump the version)
+[ ] Update: tag mobile-v<version>-ota.<N> pushed, then published to the production channel (fails if native code changed: bump the version)
 ```
