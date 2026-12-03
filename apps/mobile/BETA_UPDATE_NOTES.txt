@@ -26,3 +26,7 @@ Current branch highlights (1.0.10):
 - Busy messages stay tidy: popular reactions show a short "You, Sam O. +10" label, and long-pressing any message or reaction shows everyone who reacted.
 - The emoji picker now stays above the keyboard while you search.
 - Reactions in different skin tones now share one bubble, like Slack: 👍 and 👍🏾 count together, and tapping adds yours in your own tone.
+
+Shipped over the air (left out of the next What's new):
+Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10 update 2: ...". The version-bump PR writes What's new from "Current branch highlights" only.
+- (none yet)
