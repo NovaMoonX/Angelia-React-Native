@@ -46,7 +46,7 @@ interface MediaGalleryViewerProps {
   onRemove?: (index: number) => void;
   canRemove?: (index: number) => boolean;
   /** Label of the remove button, e.g. "Unsend photo". */
-  removeLabel?: string;
+  removeLabel?: string | ((index: number) => string);
   /**
    * Confirm before `onRemove`, shown inside the viewer: the app's confirm dialog is a modal of its
    * own and iOS won't present it over this one.
@@ -55,6 +55,8 @@ interface MediaGalleryViewerProps {
 }
 
 const BUTTON_SIZE = 44;
+/** One inset for every control on the viewer's edges (✕ and both arrows). */
+const EDGE_INSET = 16;
 const REMOVE_COLOR = '#F87171';
 
 function itemNoun(item: GalleryItem): string {
@@ -210,7 +212,8 @@ function GalleryContent({
 
   const showNav = total > 1;
   const showRemove = !!onRemove && !!canRemove && canRemove(index);
-  const sideInset = (safe: number) => Math.max(12, safe + 8);
+  const removeText = typeof removeLabel === 'function' ? removeLabel(index) : removeLabel ?? 'Remove';
+  const sideInset = (safe: number) => Math.max(EDGE_INSET, safe + 8);
 
   return (
     // GestureHandlerRootView is required inside a Modal on Android so that GestureDetector
@@ -256,7 +259,7 @@ function GalleryContent({
       />
 
       <Pressable
-        style={[styles.roundButton, { top: insets.top + 12, right: 20 }]}
+        style={[styles.roundButton, { top: insets.top + 12, right: sideInset(insets.right) }]}
         onPress={onClose}
         hitSlop={12}
         accessibilityRole="button"
@@ -316,16 +319,22 @@ function GalleryContent({
                 onRemove?.(index);
               }}
               accessibilityRole="button"
-              accessibilityLabel={removeLabel ?? 'Remove'}
+              accessibilityLabel={removeText}
             >
               <Feather name="trash-2" size={18} color={REMOVE_COLOR} />
-              <Text style={styles.removeText}>{removeLabel ?? 'Remove'}</Text>
+              <Text style={styles.removeText}>{removeText}</Text>
             </Pressable>
           ) : null}
         </View>
       ) : null}
       {confirmingIndex !== null && confirmRemove ? (
         <View style={styles.confirmBackdrop}>
+          {/* Tapping outside the card cancels, like sheets elsewhere. */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setConfirmingIndex(null)}
+            accessibilityLabel="Cancel"
+          />
           <View style={styles.confirmCard} accessibilityViewIsModal>
             <Text style={styles.confirmTitle}>{confirmRemove(confirmingIndex).title}</Text>
             <Text style={styles.confirmMessage}>{confirmRemove(confirmingIndex).message}</Text>
@@ -380,6 +389,8 @@ export function MediaGalleryViewer({ visible, ...rest }: MediaGalleryViewerProps
 const styles = StyleSheet.create({
   confirmBackdrop: {
     ...StyleSheet.absoluteFillObject,
+    // Above ✕, the counter and the remove button, which otherwise stayed lit and tappable.
+    zIndex: 20,
     backgroundColor: 'rgba(0,0,0,0.6)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -439,7 +450,10 @@ const styles = StyleSheet.create({
     width: BUTTON_SIZE,
     height: BUTTON_SIZE,
     borderRadius: BUTTON_SIZE / 2,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    // A dark scrim with a hairline: a translucent white circle vanished over light photos.
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
@@ -505,6 +519,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    // Clear of the side arrows (edge inset 16 + 44pt button + 8pt gap), so the seek bar's start
+    // isn't under the Previous arrow.
+    paddingHorizontal: EDGE_INSET + BUTTON_SIZE + 8,
   },
 });
