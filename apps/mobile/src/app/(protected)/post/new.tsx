@@ -229,6 +229,8 @@ export default function PostCreateScreen() {
   );
   const [media, setMedia] = useState<MediaFile[]>(initialMedia);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  // Memoised so the viewer's pages (React.memo) don't re-render on every composer render.
+  const draftGalleryItems = useMemo(() => toDraftGalleryItems(media), [media]);
 
   // Video thumbnails keyed by media index
   const [videoThumbnails, setVideoThumbnails] = useState<Record<number, VideoThumbnail | null>>({});
@@ -1146,7 +1148,7 @@ export default function PostCreateScreen() {
       {/* Media preview modal */}
       {previewIndex !== null && previewIndex < media.length && (
         <MediaGalleryViewer
-          items={toDraftGalleryItems(media)}
+          items={draftGalleryItems}
           initialIndex={previewIndex}
           visible
           onClose={() => setPreviewIndex(null)}
