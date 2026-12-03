@@ -7,7 +7,7 @@ export { FIXTURE_PASSWORD, FIXTURE_USERS } from '../../src/lib/dev/fixtureAccoun
  * Auth tokens, Firestore rules and the seed all share one project identity. */
 export const SEED_PROJECT_ID = 'angelia-020726';
 
-export type SeedScope = 'all' | 'core' | 'activity';
+export type SeedScope = 'all' | 'core' | 'activity' | 'feed';
 
 export interface SeedContext {
   auth: Auth;

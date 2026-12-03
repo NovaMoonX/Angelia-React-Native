@@ -93,6 +93,11 @@ export const ALL_POST_TIERS: PostTier[] = POST_TIERS.map((t) => t.value);
 
 /** AsyncStorage key that persists the newest post timestamp the user has acknowledged on the feed. */
 export const FEED_LAST_SEEN_TIMESTAMP_KEY = '@angelia/feed_last_seen_timestamp';
+/**
+ * Ids of posts newer than FEED_LAST_SEEN_TIMESTAMP_KEY that have been on screen, so the
+ * new-posts pills don't count them again after a relaunch (device-only, pruned, capped).
+ */
+export const FEED_SEEN_POST_IDS_KEY = '@angelia/feed_seen_post_ids';
 export const POST_UPLOAD_QUEUE_KEY = '@angelia/post_upload_queue_v1';
 
 /** AsyncStorage key storing when the user last opened the app on this device. */
@@ -229,12 +234,6 @@ export const FEEDBACK_FORM_DISMISSED_URL_KEY = '@angelia/feedback_form_dismissed
 /** Sentinel timestamp used for statuses that stay active until manually cleared. */
 export const STATUS_INDEFINITE_EXPIRES_AT = 8_640_000_000_000;
 
-/**
- * AsyncStorage key used to track whether the current app session already
- * performed the cold-launch scroll-to-top. Cleared on each cold launch;
- * preserved during within-session navigation so scroll position is kept.
- */
-export const FEED_SESSION_SCROLLED_KEY = '@angelia/feed_session_scrolled';
 
 /** AsyncStorage key storing the in-progress post compose draft for a user. */
 export const POST_CREATE_DRAFT_KEY = (userId: string) => `@angelia/post_create_draft_${userId}`;
