@@ -208,7 +208,8 @@ export function MessageImages({
         confirmRemove={(index) => (isOnlyContent && onDeleteMessage
           ? { title: 'Delete this message?', message: "This is the message's only photo, so unsending it deletes the message.", confirmText: 'Delete' }
           : { title: 'Unsend this photo?', message: images[index] && isGifMimeType(images[index].mimeType) ? "This GIF is removed for everyone." : "It's removed for everyone.", confirmText: 'Unsend' })}
-        canRemove={canRemoveImages ? () => true : undefined}
+        // Not while a photo is still uploading (no storagePath yet): unsending it would fail.
+        canRemove={canRemoveImages ? (index) => Boolean(images[index]?.storagePath) : undefined}
         removeLabel="Unsend photo"
       />
     </View>

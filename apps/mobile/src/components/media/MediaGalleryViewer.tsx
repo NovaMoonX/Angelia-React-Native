@@ -174,10 +174,20 @@ function GalleryContent({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total]);
 
+  // While an arrow scrolls the list, its in-between offsets round to the old page; acting on them
+  // flipped the counter back and forth and remounted video/audio pages. Ignore them until the
+  // target page is reached.
+  const arrowTargetRef = useRef<number | null>(null);
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (width <= 0) return;
       const next = Math.round(event.nativeEvent.contentOffset.x / width);
+      if (arrowTargetRef.current !== null) {
+        if (Math.abs(event.nativeEvent.contentOffset.x - arrowTargetRef.current * width) < 1) {
+          arrowTargetRef.current = null;
+        }
+        return;
+      }
       if (next !== indexRef.current && next >= 0 && next < total) {
         goTo(next);
       }
@@ -188,6 +198,7 @@ function GalleryContent({
   const step = (delta: number) => {
     const next = indexRef.current + delta;
     if (next < 0 || next > total - 1) return;
+    arrowTargetRef.current = next;
     listRef.current?.scrollToIndex({ index: next, animated: true });
     goTo(next);
   };
@@ -222,6 +233,13 @@ function GalleryContent({
         removeClippedSubviews={false}
         getItemLayout={(_data, i) => ({ length: width, offset: width * i, index: i })}
         onScroll={handleScroll}
+        onMomentumScrollEnd={() => {
+          arrowTargetRef.current = null;
+        }}
+        onScrollBeginDrag={() => {
+          // A finger takes over from an arrow.
+          arrowTargetRef.current = null;
+        }}
         scrollEventThrottle={16}
         extraData={index}
         renderItem={({ item, index: i }) => (
