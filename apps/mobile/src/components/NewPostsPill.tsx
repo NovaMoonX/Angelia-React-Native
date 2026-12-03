@@ -129,7 +129,8 @@ export function NewPostsPill({ direction, posts, offset, hidden = false, followY
         <Text style={[styles.text, { color: theme.background }]}>
           {displayedCount} new {noun}
         </Text>
-        <Feather name={isAbove ? 'arrow-up' : 'arrow-down'} size={13} color={theme.background} />
+        {/* 16pt: at the text's 13pt the thin arrow read smaller than the label. */}
+        <Feather name={isAbove ? 'arrow-up' : 'arrow-down'} size={16} color={theme.background} />
       </Pressable>
     </Animated.View>
   );
