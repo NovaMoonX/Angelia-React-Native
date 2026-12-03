@@ -1,20 +1,21 @@
 name: Mobile release
 
-# On every merge to main that touches the mobile app:
-#   1. Fails fast if app.config.js `version` and APP_VERSION (src/models/constants.ts) disagree.
-#   2. Deploys Firestore rules/indexes, Storage rules and Cloud Functions when they changed, before
-#      the app build, so a new build never meets old rules.
-#   3. Chooses between a build and an over-the-air update (EAS Update). It builds when the version is
-#      NEW (no `mobile-v<version>` tag yet) or the native fingerprint matches no finished production
-#      build (native code changed). Otherwise it publishes a JavaScript-only update to the production
-#      channel and builds nothing. `apps/mobile/scripts/releaseOta.sh --check` makes the comparison.
-#   4. Build path: builds iOS and Android with EAS (production profile) and submits them to TestFlight
-#      and Google Play internal testing, waiting for both submissions.
-#   5. For a NEW version only: waits for TestFlight, publishes the version gate in Firestore
-#      (appConfig/mobile) so older apps prompt to update, then tags the release.
+# On every merge to main that touches the mobile app, what ships depends on the version and the PR's labels
+# (the decision table is in apps/mobile/docs/release-process.md, "When does what happen"):
+#   - The version in app.config.js is NEW (no `mobile-v<version>` tag yet): a release. Builds iOS and Android
+#     (production profile), submits to TestFlight and Google Play internal testing, waits for TestFlight,
+#     publishes the version gate (appConfig/mobile) so older apps prompt to update, tags `mobile-v<version>`.
+#   - Same version and the merged PR has the `ota` label: an over-the-air update (EAS Update) to the production
+#     channel, numbered within the version (1.0.10 update 1, 2, 3...) and tagged `mobile-v<version>-ota.<N>`.
+#     It first checks that the native fingerprint matches a finished production build; if native code changed
+#     it fails, because that needs a version bump (a store build).
+#   - Same version, no `ota` label: changes pool for the next release. No build, no update.
+# Every run first fails fast if app.config.js `version` and APP_VERSION (src/models/constants.ts) disagree, and
+# deploys Firestore rules/indexes, Storage rules and Cloud Functions that changed (in all three cases: the backend
+# is shared by every installed version, so it ships on merge and must stay backward-compatible).
 # One-time setup and what stays manual: apps/mobile/docs/release-process.md (`npm run release:setup`).
-# Dry run (run it by hand with dry_run): the same checks plus a test of every secret, the deploy plan and
-# the build-or-update decision, without deploying, building, submitting, publishing or tagging anything.
+# Dry run (run it by hand with dry_run): the same checks plus a test of every secret, the deploy plan and the
+# decision, without deploying, building, submitting, publishing or tagging anything.
 on:
   push:
     branches: [main]
@@ -27,9 +28,14 @@ on:
         description: 'Dry run: check versions, secrets and access, print the deploy plan and whether it would build or publish an update; build, submit, deploy and publish nothing'
         type: boolean
         default: false
+      publish_ota:
+        description: 'Publish what is on main now as an over-the-air update, as if the merged PR had the ota label (the current version must be released already). Same checks as a merge: fails when native code changed'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   # A dry run never waits behind (or holds up) a real release.
@@ -72,6 +78,75 @@ jobs:
             echo "new_version=$new_version"
           } >> "$GITHUB_OUTPUT"
           echo "Releasing $config_version (new version: $new_version)"
+
+      # What does this merge ship? A new version is a release. Otherwise only a PR labeled `ota` (or a manual run
+      # with publish_ota) publishes an update; everything else pools until the next version bump.
+      # The merged PR comes from GitHub's commit-to-PR lookup, which handles squash, rebase and merge commits;
+      # the PR number in the commit subject ("Title (#12)", "Merge pull request #12") is the fallback.
+      - name: Decide what this merge ships
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          DISPATCH_OTA: ${{ inputs.publish_ota && 'true' || 'false' }}
+          BRANCH_REF: ${{ github.ref }}
+        run: |
+          pr=""
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0] // empty | {number, title, labels: [.labels[].name]}' \
+            2>"$RUNNER_TEMP/gh.err") || pr=""
+          if [ -z "$pr" ]; then
+            number=$(git log -1 --format=%s | grep -oE '(Merge pull request #|\(#)[0-9]+' | tail -1 | grep -oE '[0-9]+' || true)
+            if [ -n "$number" ]; then
+              pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '{number, title, labels: [.labels[].name]}' 2>>"$RUNNER_TEMP/gh.err") || pr=""
+            fi
+          fi
+          pr_number=""; pr_title=""; has_ota=false
+          if [ -n "$pr" ]; then
+            pr_number=$(jq -r '.number' <<<"$pr")
+            pr_title=$(jq -r '.title' <<<"$pr")
+            if [ "$(jq -r 'any(.labels[]; . == "ota")' <<<"$pr")" = "true" ]; then has_ota=true; fi
+            echo "Merged PR: #$pr_number $pr_title (labels: $(jq -r '.labels | join(", ")' <<<"$pr"))"
+          else
+            echo "::notice::No merged pull request found for ${GITHUB_SHA::7}, so there is no ota label to read. $(head -c 300 "$RUNNER_TEMP/gh.err" 2>/dev/null | tr '\n' ' ')"
+          fi
+
+          if [ "$NEW_VERSION" = "true" ]; then
+            mode=build
+            reason="$VERSION is a new version (no mobile-v$VERSION tag yet): a release, which builds and submits to the stores"
+            if [ "$has_ota" = "true" ]; then reason="$reason. The ota label is ignored: a version bump ships as a store build"; fi
+          elif [ "$has_ota" = "true" ] || [ "$DISPATCH_OTA" = "true" ]; then
+            mode=ota
+            if [ "$has_ota" = "true" ]; then reason="the merged PR (#$pr_number) has the ota label and $VERSION is already released"; else reason="publish_ota was set by hand and $VERSION is already released"; fi
+            if [ "$BRANCH_REF" != "refs/heads/main" ]; then
+              echo "::error::Over-the-air updates are published from main only (this run is on $BRANCH_REF)."
+              exit 1
+            fi
+          else
+            mode=pool
+            reason="$VERSION is already released and the merged PR has no ota label"
+          fi
+          echo "Decision: $mode, because $reason."
+
+          # An ota PR records its user-facing bullets under "Shipped over the air" in BETA_UPDATE_NOTES.txt, so the next
+          # version's What's new leaves them out. Warn (never fail) when the merge didn't touch the file or it has no such heading.
+          notes_warning=""
+          if [ "$mode" = "ota" ] && [ -n "$pr_number" ]; then
+            if [ -z "$(git diff --name-only "$GITHUB_SHA^1" "$GITHUB_SHA" -- BETA_UPDATE_NOTES.txt 2>/dev/null)" ] || ! grep -q 'Shipped over the air' BETA_UPDATE_NOTES.txt; then
+              notes_warning="PR #$pr_number has the ota label but didn't add its notes under 'Shipped over the air' in apps/mobile/BETA_UPDATE_NOTES.txt, so the next version's What's new may repeat this change"
+              echo "::warning::$notes_warning"
+            fi
+          fi
+          {
+            echo "mode=$mode"
+            echo "reason=$reason"
+            echo "pr_number=$pr_number"
+            echo "notes_warning=$notes_warning"
+            echo "pr_title<<PR_TITLE_EOF"
+            echo "$pr_title"
+            echo "PR_TITLE_EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
@@ -130,49 +205,51 @@ jobs:
           git tag -f mobile-backend-deployed "$GITHUB_SHA"
           git push -f origin "$marker"
 
+      # EAS is only needed to build or publish an update, or for a dry run's access checks; pooled changes skip it.
       - uses: expo/expo-github-action@v8
+        if: ${{ steps.mode.outputs.mode != 'pool' || inputs.dry_run }}
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Point iOS submissions at the App Store Connect app
+        if: ${{ steps.mode.outputs.mode == 'build' || inputs.dry_run }}
         env:
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
         run: |
           [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
           node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
 
-      # Build or over-the-air update? A new version always builds (store builds carry the version gate and
-      # the What's new entry). Otherwise it builds only if the native fingerprint of this commit matches no
-      # finished production build. If the comparison itself fails, it builds, which is what every merge did
-      # before updates existed.
-      - name: Decide whether to build or publish an update
-        id: plan
+      # An `ota` PR can only ship if an installed store build runs the same native code: the fingerprint of this
+      # commit must match a finished production build on both platforms. If it doesn't (native code changed, or
+      # the comparison itself failed), the run fails here rather than publishing an update no device would take.
+      - name: Check the native code matches a store build (ota only)
+        id: native
+        if: ${{ steps.mode.outputs.mode == 'ota' }}
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          NEW_VERSION: ${{ steps.version.outputs.new_version }}
-          VERSION: ${{ steps.version.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
         run: |
           rc=0
           bash scripts/releaseOta.sh --check > native.txt 2>&1 || rc=$?
           cat native.txt
-          action=build
-          if [ "$NEW_VERSION" = "true" ]; then
-            reason="$VERSION is a new version (no mobile-v$VERSION tag yet), and new versions always get a store build"
-          elif [ "$rc" = "10" ]; then
-            reason="the native code changed since the production builds, so an update would reach no one"
-          elif [ "$rc" = "0" ]; then
-            action=ota
-            reason="the version and native code match a production build, and JavaScript-only changes ship as an update"
-          else
-            reason="the native fingerprint couldn't be compared with the production builds (see the log above), so it builds to be safe"
-            echo "::warning::$reason"
+          problem=""
+          if [ "$rc" = "10" ]; then
+            problem="Native code changed since the last store build, so an over-the-air update would reach no one. This needs a version bump (a store build): bump app.config.js version and APP_VERSION in a PR."
+          elif [ "$rc" != "0" ]; then
+            problem="Couldn't compare the native fingerprint with the production builds (see the log above), so nothing was published. Re-run the workflow, or check by hand: npm run release:ota -- --check"
           fi
-          echo "Decision: $action, because $reason."
-          {
-            echo "action=$action"
-            echo "reason=$reason"
-          } >> "$GITHUB_OUTPUT"
+          if [ -n "$problem" ]; then
+            echo "status=blocked" >> "$GITHUB_OUTPUT"
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::warning::A real run would fail here. $problem"
+              exit 0
+            fi
+            echo "::error::$problem"
+            exit 1
+          fi
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+          echo "number=$(bash scripts/releaseOta.sh --next)" >> "$GITHUB_OUTPUT"
 
       - name: Check access to Expo, App Store Connect and Google Cloud (dry run)
         if: inputs.dry_run
@@ -191,7 +268,7 @@ jobs:
 
       - name: Build iOS and Android
         id: build
-        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' }}
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -204,28 +281,49 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Submit to TestFlight
-        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' }}
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
         run: eas submit --platform ios --profile production --id "${{ steps.build.outputs.ios_id }}" --non-interactive --wait
 
       - name: Submit to Google Play internal testing
-        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' }}
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
         run: eas submit --platform android --profile production --id "${{ steps.build.outputs.android_id }}" --non-interactive --wait
 
-      # Same version, same native code: no build. Devices on the production channel download this on a
-      # launch and run it from the next one. The message is the merge commit's subject (for a squash merge,
-      # the PR title). To undo it: apps/mobile/docs/rollback.md, "OTA updates".
+      # Same version, same native code, and the PR said `ota`: no build. Devices on the production channel download
+      # this on a launch and run it from the next one. The bundle is built with EXPO_PUBLIC_OTA_LABEL=<N>, so Account
+      # shows "Version <version> · Update <N>". (Don't create that name in the EAS environment variables.)
+      # To undo it: apps/mobile/docs/rollback.md, "OTA updates".
       - name: Publish the over-the-air update
         id: ota
-        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'ota' }}
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'ota' }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NUMBER: ${{ steps.native.outputs.number }}
+          PR_NUMBER: ${{ steps.mode.outputs.pr_number }}
+          PR_TITLE: ${{ steps.mode.outputs.pr_title }}
         run: |
-          message="$(git log -1 --format=%s) (${GITHUB_SHA::7})"
-          eas update --channel production --environment production --message "$message" --non-interactive --json > update.json
+          sha7="${GITHUB_SHA::7}"
+          subject="${PR_TITLE:-$(git log -1 --format=%s)}"
+          if [ -n "$PR_NUMBER" ]; then ref="#$PR_NUMBER, $sha7"; else ref="$sha7"; fi
+          message="$VERSION update $NUMBER: $subject ($ref)"
+          # What this update carries beyond the last one: everything merged since it, pooled changes included.
+          prev=$(git tag --list "mobile-v$VERSION-ota.*" --sort=-version:refname | head -n1)
+          git log --first-parent --format='- %s (%h)' "${prev:-mobile-v$VERSION}..$GITHUB_SHA" -- . > "$RUNNER_TEMP/included.txt" || true
+          EXPO_PUBLIC_OTA_LABEL="$NUMBER" EXPO_PUBLIC_OTA_SHA="$sha7" \
+            eas update --channel production --environment production --message "$message" --non-interactive --json > update.json
           echo "group=$(node -p "try{const j=require('./update.json');(Array.isArray(j)?j[0]:j).group||''}catch(e){''}")" >> "$GITHUB_OUTPUT"
+
+      - name: Tag the update
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'ota' }}
+        env:
+          TAG: mobile-v${{ steps.version.outputs.version }}-ota.${{ steps.native.outputs.number }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"
 
       # The version gate prompts everyone on an older version to update, so only publish it once
       # TestFlight has finished processing the build (minutes to an hour after the upload).
       - name: Wait for TestFlight processing (new version only)
-        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' && steps.version.outputs.new_version == 'true' }}
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           APP_VERSION: ${{ steps.version.outputs.version }}
@@ -241,14 +339,16 @@ jobs:
             sleep 2700
           fi
 
+      # Room for the What's new check (it must pass before the gate prompts anyone to update).
+
       - name: Publish the version gate (new version only)
-        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' && steps.version.outputs.new_version == 'true' }}
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: npm run release:publish-version
 
       - name: Tag the release (new version only)
-        if: ${{ !inputs.dry_run && steps.plan.outputs.action == 'build' && steps.version.outputs.new_version == 'true' }}
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -263,8 +363,13 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           IOS_ID: ${{ steps.build.outputs.ios_id }}
           ANDROID_ID: ${{ steps.build.outputs.android_id }}
-          ACTION: ${{ steps.plan.outputs.action }}
-          REASON: ${{ steps.plan.outputs.reason }}
+          MODE: ${{ steps.mode.outputs.mode }}
+          REASON: ${{ steps.mode.outputs.reason }}
+          PR_NUMBER: ${{ steps.mode.outputs.pr_number }}
+          PR_TITLE: ${{ steps.mode.outputs.pr_title }}
+          NOTES_WARNING: ${{ steps.mode.outputs.notes_warning }}
+          NATIVE_STATUS: ${{ steps.native.outputs.status }}
+          NUMBER: ${{ steps.native.outputs.number }}
           OTA_GROUP: ${{ steps.ota.outputs.group }}
         run: |
           base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
@@ -272,9 +377,13 @@ jobs:
             echo "### Mobile release $VERSION"
             # `if`, not `[ … ] && echo`: a false test on the last line makes the step exit 1 (e.g. a dry run has no build IDs).
             if [ "$DRY_RUN" = "true" ]; then echo "- **Dry run**: checks only; nothing was deployed, built, submitted, published or tagged"; fi
-            echo "- New version: $NEW_VERSION (the version gate and tag are only published for a new version)"
-            if [ -n "$ACTION" ]; then
-              if [ "$ACTION" = "ota" ]; then verb="an over-the-air update (no build)"; else verb="a build and store submission"; fi
+            if [ -n "$PR_NUMBER" ]; then echo "- Merged PR: #$PR_NUMBER $PR_TITLE"; fi
+            if [ -n "$MODE" ]; then
+              case "$MODE" in
+                build) verb="a release: build and store submission, then the version gate and the mobile-v$VERSION tag" ;;
+                ota) verb="an over-the-air update (no build)"; if [ -n "$NUMBER" ]; then verb="$verb: $VERSION update $NUMBER"; fi ;;
+                *) verb="**Pooled for the next release (no build, no update).** Backend changes (rules, indexes, Functions) were still deployed; the JavaScript waits for a version bump, or for a PR labeled ota" ;;
+              esac
               if [ "$DRY_RUN" = "true" ]; then echo "- Decision: would do $verb, because $REASON"; else echo "- Decision: $verb, because $REASON"; fi
               if [ -f native.txt ]; then
                 echo "- Native fingerprint against the finished production builds:"
@@ -282,8 +391,14 @@ jobs:
                 sed 's/^/  /' native.txt
                 echo '  ```'
               fi
+              if [ "$NATIVE_STATUS" = "blocked" ]; then echo "- **Blocked**: native code changed since the last store build, or it couldn't be compared. This needs a version bump."; fi
             fi
+            if [ -n "$NOTES_WARNING" ]; then echo "- Warning: $NOTES_WARNING"; fi
             if [ -n "$OTA_GROUP" ]; then echo "- Update group: https://expo.dev/accounts/novamoon/projects/angelia/updates/$OTA_GROUP"; fi
+            if [ -n "$OTA_GROUP" ] && [ -s "$RUNNER_TEMP/included.txt" ]; then
+              echo "- This update carries everything merged since the last one (pooled changes included):"
+              sed 's/^/  /' "$RUNNER_TEMP/included.txt"
+            fi
             if [ -n "$IOS_ID" ]; then echo "- iOS: $base/$IOS_ID"; fi
             if [ -n "$ANDROID_ID" ]; then echo "- Android: $base/$ANDROID_ID"; fi
           } >> "$GITHUB_STEP_SUMMARY"

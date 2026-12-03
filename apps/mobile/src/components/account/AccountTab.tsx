@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/Label';
 import { Separator } from '@/components/ui/Separator';
 import { Textarea } from '@/components/ui/Textarea';
 import { NowStatusModal } from '@/components/NowStatusModal';
+import { AppVersionFooter } from '@/components/account/AppVersionFooter';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
@@ -335,6 +336,8 @@ export function AccountTab() {
           Sign Out
         </Button>
       </View>
+
+      <AppVersionFooter />
 
       <NowStatusModal
         visible={statusModalOpen}

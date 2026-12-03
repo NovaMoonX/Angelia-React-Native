@@ -20,3 +20,7 @@ Current branch highlights (1.0.10):
 - Opening Angelia (or coming back to it) now starts you at the top of your feed, even while new posts are still loading in. The "new posts" pill now knows which way to point: one under the header for new posts above you, one near the bottom for new posts below you, and never one for a post you're already looking at.
 - Circle invite links now open a preview of the Circle so you can ask to join in one tap, or tell you clearly if the link is old or the Circle is gone.
 - Conversation threads read more cleanly: replies no longer repeat the message they answer, and thread lines always end at a reply.
+
+Shipped over the air (left out of the next What's new):
+Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10 update 2: ...". The version-bump PR writes What's new from "Current branch highlights" only.
+- (none yet)
