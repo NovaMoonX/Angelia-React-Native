@@ -19,7 +19,8 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { NowStatusModal } from '@/components/NowStatusModal';
 import { isStatusActive } from '@/components/NowStatusBadge';
-import { MediaViewerModal } from '@/components/MediaViewerModal';
+import { MediaGalleryViewer, type GalleryItem } from '@/components/media/MediaGalleryViewer';
+import { isGifMimeType, isGifUrl } from '@/lib/media/gif';
 import { PostCountdownOverlay } from '@/components/PostCountdownOverlay';
 import { useAppSelector } from '@/store/hooks';
 import { selectPostById } from '@/store/slices/postsSlice';
@@ -77,6 +78,23 @@ function normalizeIncomingMedia(files: MediaFile[]): MediaFile[] {
 
 function getMediaPreviewUri(item: MediaFile): string {
   return item.uri || item.existingUrl || '';
+}
+
+/** The draft's attachments as viewer pages, in the order they will post. */
+function toDraftGalleryItems(files: MediaFile[]): GalleryItem[] {
+  return files.map((file, index) => {
+    const uri = getMediaPreviewUri(file);
+    const type = file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image';
+    return {
+      key: `${uri}#${index}`,
+      type,
+      uri,
+      mimeType: type === 'image' && (isGifMimeType(file.type) || isGifUrl(uri)) ? 'image/gif' : null,
+      thumbnailUri: file.thumbnailUri ?? null,
+      title: file.title ?? null,
+      caption: file.caption ?? null,
+    };
+  });
 }
 
 function toComposerMediaType(type: 'image' | 'video' | 'audio'): string {
@@ -210,7 +228,7 @@ export default function PostCreateScreen() {
       : (editingPost?.tier ?? 'everyday')
   );
   const [media, setMedia] = useState<MediaFile[]>(initialMedia);
-  const [previewItem, setPreviewItem] = useState<{ uri: string; type: 'image' | 'video' | 'audio'; caption: string | null; title: string | null } | null>(null);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
   // Video thumbnails keyed by media index
   const [videoThumbnails, setVideoThumbnails] = useState<Record<number, VideoThumbnail | null>>({});
@@ -433,7 +451,7 @@ export default function PostCreateScreen() {
       setReorderIndex(null);
       setCaptionTargetIndex(null);
       setCaptionDraft('');
-      setPreviewItem(null);
+      setPreviewIndex(null);
       setSelectedChannel(editingPost.channelId ?? dailyChannelId ?? sortedUserChannels[0]?.id ?? '');
       return;
     }
@@ -447,7 +465,7 @@ export default function PostCreateScreen() {
     setReorderIndex(null);
     setCaptionTargetIndex(null);
     setCaptionDraft('');
-    setPreviewItem(null);
+    setPreviewIndex(null);
     setSelectedChannel(dailyChannelId || sortedUserChannels[0]?.id || '');
   }, [dailyChannelId, editingPost, initialMedia, isEditMode, sortedUserChannels]);
 
@@ -944,7 +962,7 @@ export default function PostCreateScreen() {
                     setReorderIndex(null);
                     return;
                   }
-                  setPreviewItem({ uri: getMediaPreviewUri(item), type: isVideo ? 'video' : isAudio ? 'audio' : 'image', caption: item.caption, title: item.title ?? null });
+                  setPreviewIndex(index);
                 }}
                 onLongPress={() => {
                   dismissReorderHint();
@@ -1126,14 +1144,12 @@ export default function PostCreateScreen() {
       </View>
 
       {/* Media preview modal */}
-      {previewItem && (
-        <MediaViewerModal
-          uri={previewItem.uri}
-          mediaType={previewItem.type}
-          caption={previewItem.caption}
-          title={previewItem.title}
+      {previewIndex !== null && previewIndex < media.length && (
+        <MediaGalleryViewer
+          items={toDraftGalleryItems(media)}
+          initialIndex={previewIndex}
           visible
-          onClose={() => setPreviewItem(null)}
+          onClose={() => setPreviewIndex(null)}
         />
       )}
 
