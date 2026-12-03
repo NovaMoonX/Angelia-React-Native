@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, StyleProp, ViewStyle } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
 import { useTheme } from '@/hooks/useTheme';
@@ -42,7 +42,7 @@ export function getRunningVersion(): RunningVersion {
 }
 
 /** The running app version, muted and centred at the bottom of Account. Long-press copies the details. */
-export function AppVersionFooter() {
+export function AppVersionFooter({ style }: { style?: StyleProp<ViewStyle> } = {}) {
   const { theme } = useTheme();
   const { addToast } = useToast();
   const { label, detail } = getRunningVersion();
@@ -59,7 +59,7 @@ export function AppVersionFooter() {
   return (
     <Pressable
       onLongPress={handleCopy}
-      style={styles.container}
+      style={[styles.container, style]}
       accessibilityRole="text"
       accessibilityLabel={label}
       accessibilityHint="Long press to copy the version details"

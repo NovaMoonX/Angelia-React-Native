@@ -397,7 +397,8 @@ export function AccountTab() {
         <Text style={[styles.whatsNewRowText, { color: theme.mutedForeground }]}>What's new</Text>
         <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
       </Pressable>
-      <AppVersionFooter />
+      {/* Tucked under the What's new row so the two read as one footer. */}
+      <AppVersionFooter style={{ marginTop: -10, paddingTop: 0 }} />
 
       <WhatsNewHistoryModal visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
 
