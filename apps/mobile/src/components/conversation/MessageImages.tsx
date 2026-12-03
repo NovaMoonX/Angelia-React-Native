@@ -37,6 +37,9 @@ interface MessageImagesProps {
   onOpenActions?: () => void;
   /** Called from the full-screen viewer's remove button ("Unsend photo"). */
   onRemoveImage?: (image: MessageImage) => void;
+  /** The message's only content is one photo: unsending it means deleting the message. */
+  onDeleteMessage?: () => void;
+  isOnlyContent?: boolean;
   /** Shows the remove button in the viewer. */
   canRemoveImages?: boolean;
   style?: ViewStyle;
@@ -52,7 +55,15 @@ function singleSize(image: MessageImage, bodyWidth: number) {
 }
 
 /** The photos and GIFs on a message, below its text. Tap opens the full-screen viewer. */
-export function MessageImages({ images, onOpenActions, onRemoveImage, canRemoveImages, style }: MessageImagesProps) {
+export function MessageImages({
+  images,
+  onOpenActions,
+  onRemoveImage,
+  onDeleteMessage,
+  isOnlyContent = false,
+  canRemoveImages,
+  style,
+}: MessageImagesProps) {
   const { theme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [bodyWidth, setBodyWidth] = useState(Math.max(windowWidth - BODY_WIDTH_ESTIMATE_INSET, 0));
@@ -185,7 +196,18 @@ export function MessageImages({ images, onOpenActions, onRemoveImage, canRemoveI
         initialIndex={viewerIndex ?? 0}
         visible={viewerIndex != null}
         onClose={() => setViewerIndex(null)}
-        onRemove={onRemoveImage ? (index) => onRemoveImage(images[index]) : undefined}
+        onRemove={onRemoveImage ? (index) => {
+          if (isOnlyContent && onDeleteMessage) {
+            // Close first: the delete runs behind the viewer otherwise.
+            setViewerIndex(null);
+            onDeleteMessage();
+            return;
+          }
+          onRemoveImage(images[index]);
+        } : undefined}
+        confirmRemove={(index) => (isOnlyContent && onDeleteMessage
+          ? { title: 'Delete this message?', message: "This is the message's only photo, so unsending it deletes the message.", confirmText: 'Delete' }
+          : { title: 'Unsend this photo?', message: images[index] && isGifMimeType(images[index].mimeType) ? "This GIF is removed for everyone." : "It's removed for everyone.", confirmText: 'Unsend' })}
         canRemove={canRemoveImages ? () => true : undefined}
         removeLabel="Unsend photo"
       />
