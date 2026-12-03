@@ -1,0 +1,141 @@
+name: Mobile PR builds
+
+# Starts iOS and Android EAS builds when a pull request that touches the mobile app is opened,
+# reopened or marked ready for review (not while it's a draft, and not on every push), and submits
+# them to TestFlight and Google Play internal testing when they finish.
+# To build again after more pushes, or to build a draft, the repository owner adds the `eas-build`
+# label by hand. It works on drafts too, and this workflow removes it once the builds have started,
+# so adding it again builds again. See apps/mobile/docs/release-process.md.
+# The `ota` label is a different thing: it says the PR should ship as an over-the-air update when merged
+# (mobile-release.yml reads it at merge time). Nothing here starts on it; when a PR already has it as the builds
+# start, the comment says whether native code is unchanged so the update can go out.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, labeled]
+    paths:
+      - 'apps/mobile/**'
+      - '!apps/mobile/**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: mobile-pr-builds-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  eas-build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'eas-build') ||
+      (github.event.action != 'labeled' && github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Expo token is configured
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add an EXPO_TOKEN repository secret (expo.dev → Account settings → Access tokens). See apps/mobile/docs/release-process.md."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # EAS reads app.config.js and its config plugins, which need the installed packages.
+      - run: npm ci
+
+      - name: Point iOS submissions at the App Store Connect app
+        if: vars.ASC_APP_ID != ''
+        working-directory: apps/mobile
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: |
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+
+      - name: Start the builds (they submit to the stores when done)
+        id: builds
+        working-directory: apps/mobile
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HAS_ASC_APP_ID: ${{ vars.ASC_APP_ID != '' }}
+        run: |
+          message="PR #${PR_NUMBER:-manual}: ${PR_TITLE:-$GITHUB_REF_NAME}"
+          # Android always auto-submits to Play internal testing; iOS auto-submits to TestFlight
+          # once the ASC_APP_ID variable is set (until then it only builds).
+          ios_submit=""; [ "$HAS_ASC_APP_ID" = "true" ] && ios_submit="--auto-submit"
+          eas build --platform android --profile pr --non-interactive --no-wait --json --auto-submit --message "$message" > android.json
+          eas build --platform ios --profile pr --non-interactive --no-wait --json $ios_submit --message "$message" > ios.json
+          {
+            echo "android_id=$(node -p "require('./android.json')[0].id")"
+            echo "ios_id=$(node -p "require('./ios.json')[0].id")"
+            echo "ios_submit=$HAS_ASC_APP_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      # Only when the PR carries the `ota` label: can it ship as an over-the-air update? Same comparison the release
+      # workflow makes (the native fingerprint of this checkout against the finished production builds). Advice only:
+      # a failure here never fails the PR build.
+      - name: Check whether the ota label can ship
+        id: ota
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ota') }}
+        continue-on-error: true
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          note="$RUNNER_TEMP/ota-note.txt"
+          version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+          git fetch --tags --force --quiet
+          if ! git rev-parse -q --verify "refs/tags/mobile-v$version" >/dev/null; then
+            echo "This PR has the \`ota\` label, but its version ($version) is new, so merging it is a release: store builds and the version gate, not an over-the-air update." > "$note"
+            exit 0
+          fi
+          rc=0
+          bash scripts/releaseOta.sh --check > native.txt 2>&1 || rc=$?
+          cat native.txt
+          case "$rc" in
+            0) echo "This PR has the \`ota\` label and its native code matches a store build: on merge it ships as an over-the-air update (it also carries any JavaScript merged since the last update)." > "$note" ;;
+            10) echo "This PR has the \`ota\` label, but native code (or the version) changed since the last store build, so it can't ship over the air: the release run would fail. Bump the version to release it instead." > "$note" ;;
+            *) echo "This PR has the \`ota\` label, but the native fingerprint couldn't be compared just now; the release run checks it again on merge." > "$note" ;;
+          esac
+
+      - name: Comment the build links on the PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ANDROID_ID: ${{ steps.builds.outputs.android_id }}
+          IOS_ID: ${{ steps.builds.outputs.ios_id }}
+          IOS_SUBMIT: ${{ steps.builds.outputs.ios_submit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
+          ios_line="iOS: $base/$IOS_ID → TestFlight when it finishes"
+          [ "$IOS_SUBMIT" = "true" ] || ios_line="iOS: $base/$IOS_ID (build only — set the ASC_APP_ID repository variable to submit to TestFlight)"
+          ota_line="On merge this PR pools for the next release (no build, no update). To ship it as an over-the-air update instead, the repo owner adds the \`ota\` label before merging."
+          if [ -s "$RUNNER_TEMP/ota-note.txt" ]; then ota_line="$(cat "$RUNNER_TEMP/ota-note.txt")"; fi
+          # shellcheck disable=SC2016  # the backticks are Markdown, not command substitution
+          body=$(printf '📦 **EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nBuilds start on their own when the PR is opened or marked ready, not on every push. To build the latest push (or a draft), the repo owner adds the `eas-build` label by hand; the label removes itself once the builds start, so adding it again builds again.\n\n%s\n' "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line" "$ota_line")
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+      # Take the label off whatever happened above, so adding it again fires this workflow again.
+      - name: Remove the eas-build label
+        if: always() && github.event.action == 'labeled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label eas-build || echo "::warning::Couldn't remove the eas-build label; remove it by hand before adding it again."

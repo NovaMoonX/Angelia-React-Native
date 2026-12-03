@@ -1,0 +1,14 @@
+# Pulls down Notification Center and swipes the newest notification open (system UI, so by position).
+appId: com.angelia.app
+---
+- swipe:
+    start: "25%,0%"
+    end: "25%,70%"
+    duration: 600
+- waitForAnimationToEnd
+- swipe:
+    start: "15%,80%"
+    end: "90%,80%"
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 8000

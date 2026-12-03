@@ -1,0 +1,51 @@
+# Clears system prompts and first-run tips so nothing covers a screenshot.
+appId: com.angelia.app
+---
+- waitForAnimationToEnd
+- repeat:
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            visible: "Continue"
+          commands:
+            - tapOn: "Continue"
+      - runFlow:
+          when:
+            visible: "Toggle element inspector"
+          commands:
+            - tapOn: "Close"
+      - runFlow:
+          when:
+            visible: "Not Now"
+          commands:
+            - tapOn: "Not Now"
+      - runFlow:
+          when:
+            visible: "Allow"
+          commands:
+            - tapOn: "Allow"
+      - runFlow:
+          when:
+            visible: "Skip"
+          commands:
+            - tapOn: "Skip"
+      # The tour sheet is one merged accessibility element, so tap Skip by position.
+      - runFlow:
+          when:
+            visible: ".*A tiny tour.*"
+          commands:
+            - tapOn:
+                point: "26%,92%"
+      - runFlow:
+          when:
+            visible: "Got it, thanks!"
+          commands:
+            - tapOn: "Got it, thanks!"
+      - runFlow:
+          when:
+            visible: ".*What's new.*"
+          commands:
+            - tapOn:
+                point: "50%,92%"
+      - waitForAnimationToEnd

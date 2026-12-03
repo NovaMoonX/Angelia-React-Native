@@ -57,8 +57,28 @@ ios/
 
 # scripts (contain secrets / local tooling)
 scripts/
+# ...except the emulator seed, which only ever writes to local emulators (see apps/mobile/SEEDING.md).
+# Re-include the folder, ignore its contents again, then allow just the seed files.
+!apps/mobile/scripts/
+apps/mobile/scripts/*
+!apps/mobile/scripts/seed.ts
+!apps/mobile/scripts/seeds/
+!apps/mobile/scripts/publishAppVersion.ts
+!apps/mobile/scripts/waitForTestFlight.ts
+# Release setup, checks and rollback: they read keys at run time and never contain any.
+!apps/mobile/scripts/releaseSetup.sh
+!apps/mobile/scripts/releaseOta.sh
+!apps/mobile/scripts/checkReleaseAccess.ts
+!apps/mobile/scripts/rollbackAppVersion.ts
+
+# Firebase emulator logs and local QA output (screenshots, Maestro runs)
+*-debug.log
+apps/mobile/.qa/
 
 # Google services files
 google-services.json
 GoogleService-Info.plist
 .aider*
+
+# Claude Code agent worktrees
+.claude/worktrees/

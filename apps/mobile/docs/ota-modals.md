@@ -1,5 +1,7 @@
 # OTA / Server-Side Feed Modals
 
+> "OTA" in this file means these Firestore-driven modals. Over-the-air **code** updates (EAS Update) are a different thing: see [release-process.md §4](./release-process.md#4-over-the-air-updates).
+
 These are the three modals that can be triggered remotely via Firestore without a new app release. They are all controlled by the `useFeedModals` hook (`src/hooks/useFeedModals.ts`) and rendered in `src/app/(protected)/feed.tsx`.
 
 ---
@@ -54,9 +56,11 @@ When more than one modal would trigger simultaneously, the hook shows only the h
 - On iOS the "Open TestFlight" button deep-links to the TestFlight app (`itms-beta://`) then falls back to the TestFlight web URL.
 - On Android the "Open Play Store" button opens `androidStoreUrl` (or the fallback constant).
 
-**To prompt users to update:**
-1. Set `iosVersion` or `androidVersion` to the new required version string.
+**To prompt users to update:** this is automatic. When a merge to `main` releases a new version, `.github/workflows/mobile-release.yml` waits until the TestFlight build has finished processing, then runs `npm run release:publish-version` to set both fields (see `docs/release-process.md`). By hand:
+1. Set `iosVersion` or `androidVersion` to the new required version string (or run `APP_VERSION=<version> npm run release:publish-version`).
 2. Leave `androidStoreUrl` populated with the current Play Store listing URL.
+
+**To stop prompting people onto a broken release:** lower the fields back to the last good version with `npm run release:rollback-version -- --from <broken> --to <last good> --dry-run` (then without `--dry-run`). See [rollback.md](./rollback.md#4-the-version-gate-appconfigmobile).
 
 ---
 

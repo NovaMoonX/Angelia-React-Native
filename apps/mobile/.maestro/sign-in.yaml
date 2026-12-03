@@ -1,0 +1,21 @@
+# Signs a seeded fixture account in from the welcome screen and clears first-run overlays.
+# env: EMAIL (password is the shared fixture password)
+appId: com.angelia.app
+---
+- runFlow:
+    when:
+      visible: "Sign In with Email"
+    commands:
+      - tapOn: "Sign In with Email"
+- tapOn: "you@example.com"
+- inputText: ${EMAIL}
+- tapOn: "••••••••"
+- inputText: "angelia-fixture"
+- tapOn: "Welcome Back"
+- tapOn:
+    text: "Sign In"
+    index: 0
+- extendedWaitUntil:
+    notVisible: "Welcome Back"
+    timeout: 20000
+- runFlow: dismiss-overlays.yaml

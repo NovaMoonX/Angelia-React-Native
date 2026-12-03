@@ -1,0 +1,13 @@
+{
+  "Simulator Target Bundle": "com.angelia.app",
+  "aps": { "alert": { "title": "💡 Worth Knowing from Sam Okafor", "body": "Long run done. 18 miles and one very confused goose." }, "sound": "default" },
+  "type": "new_post",
+  "postId": "fixture-post-sam-run",
+  "channelId": "fixture-sam-daily",
+  "channelName": "Daily",
+  "isDaily": "true",
+  "tier": "worth-knowing",
+  "hasAttachments": "false",
+  "authorFirstName": "Sam",
+  "authorLastName": "Okafor"
+}
