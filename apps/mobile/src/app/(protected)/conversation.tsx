@@ -605,8 +605,8 @@ export default function ConversationScreen() {
           >
             {/* Hidden while photos are picked: the strip and input already take the space. */}
             {showMessageActionsHint && threadedMessages.length > 0 && !replyingTo && !editingMessage && pendingImages.length === 0 && (
+              {/* No leading ⋯ icon: the text already says "tap ⋯". */}
               <View style={[styles.replyHint, { backgroundColor: theme.muted, borderColor: theme.border }]}>
-                <Feather name="more-horizontal" size={13} color={theme.mutedForeground} />
                 <Text style={[styles.replyHintText, { color: theme.mutedForeground }]}>
                   Hold a message or tap ⋯ to reply, react, edit, or delete
                 </Text>
