@@ -215,7 +215,7 @@ function GalleryContent({
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         // Paging waits while the image is zoomed so a drag pans the image instead.
-        scrollEnabled={showNav && !zoomed}
+        scrollEnabled={showNav && !zoomed && confirmingIndex === null}
         initialScrollIndex={index}
         initialNumToRender={3}
         windowSize={3}
@@ -259,7 +259,7 @@ function GalleryContent({
         </View>
       ) : null}
 
-      {showNav && !zoomed && index > 0 ? (
+      {showNav && !zoomed && confirmingIndex === null && index > 0 ? (
         <Pressable
           style={[styles.roundButton, styles.arrow, { left: sideInset(insets.left) }]}
           onPress={() => step(-1)}
@@ -269,7 +269,7 @@ function GalleryContent({
           <Feather name="chevron-left" size={26} color="#FFF" />
         </Pressable>
       ) : null}
-      {showNav && !zoomed && index < total - 1 ? (
+      {showNav && !zoomed && confirmingIndex === null && index < total - 1 ? (
         <Pressable
           style={[styles.roundButton, styles.arrow, { right: sideInset(insets.right) }]}
           onPress={() => step(1)}
