@@ -177,10 +177,13 @@ export const POST_DETAIL_UNREAD_LEAVE_WARNING_DISABLED_KEY = (userId: string) =>
 };
 
 /**
- * AsyncStorage key that records which beta update version the user has already dismissed.
- * When BETA_UPDATE_VERSION in BetaUpdateModal is bumped, the modal will show again automatically.
+ * The last per-device "What's new" modal that shipped (1.0.9) was remembered under this
+ * AsyncStorage key (`BETA_UPDATE_MODAL_SEEN_KEY(LEGACY_BETA_UPDATE_VERSION)`). It is now read
+ * only to migrate: a device that dismissed it counts as having seen 1.0.9 (see
+ * `resolveLastSeenWhatsNewVersion`).
+ * "What's new" itself is tracked per account, per app version: `usersSecret.lastSeenWhatsNewVersion`.
  */
-export const BETA_UPDATE_VERSION = '2026-06-10-beta-v1.0.10';
+export const LEGACY_BETA_UPDATE_VERSION = '2026-06-09-beta-v1.0.9';
 
 /**
  * Version for the one-time private-circles notice shown on the My Circles tab.
@@ -201,7 +204,7 @@ export const BETA_UPDATE_MODAL_SEEN_KEY = (version: string) => `@angelia/beta_up
  */
 export const NOTIFICATION_SETTINGS_NOTICE_VERSION = '2026-05-16-reactions-and-messages-notifications';
 
-/** Accent color for notification-settings release notice card and bell badge dot. */
+/** Accent color for the feed bell's release-notice dot (the notice card itself uses theme colours). */
 export const NOTIFICATION_SETTINGS_NOTICE_ACCENT = '#0EA5E9';
 
 /**

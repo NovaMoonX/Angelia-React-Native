@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Avatar } from '@/components/ui/Avatar';
@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/Label';
 import { Separator } from '@/components/ui/Separator';
 import { Textarea } from '@/components/ui/Textarea';
 import { NowStatusModal } from '@/components/NowStatusModal';
+import { WhatsNewHistoryModal } from '@/components/account/WhatsNewHistoryModal';
 import { AppVersionFooter } from '@/components/account/AppVersionFooter';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -22,7 +23,7 @@ import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { exitDemoMode } from '@/store/actions/demoActions';
 import { saveProfile, saveStatus, clearStatus, uploadAndSaveAvatar, saveEmojiSkinTone } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
-import { AVATAR_PRESETS, BETA_FEEDBACK_FORM_URL } from '@/models/constants';
+import { APP_VERSION, AVATAR_PRESETS, BETA_FEEDBACK_FORM_URL } from '@/models/constants';
 import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
 import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
 import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
@@ -48,6 +49,7 @@ export function AccountTab() {
   const [editAvatarUri, setEditAvatarUri] = useState<string | null>(currentUser?.avatarUrl ?? null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
 
   const feedbackFormUrl = mobileAppConfig?.feedbackForm.url ?? BETA_FEEDBACK_FORM_URL;
 
@@ -356,6 +358,8 @@ export function AccountTab() {
         <Button
           variant="outline"
           textStyle={{ flex: 1 }}
+          style={styles.bottomButton}
+          accessibilityLabel="How Angelia works"
           onPress={handleOpenQuickGuide}
         >
           <View style={styles.helpButtonContent}>
@@ -367,17 +371,36 @@ export function AccountTab() {
           <Button
             variant="outline"
             textStyle={{ flex: 1 }}
+            style={styles.bottomButton}
+            accessibilityLabel="Share beta feedback"
             onPress={handleOpenBetaFeedbackForm}
           >
-            📝 Share Beta Feedback
+            <View style={styles.helpButtonContent}>
+              <MaterialCommunityIcons name="message-text-outline" size={16} color={theme.primary} />
+              <Text style={[styles.helpButtonText, { color: theme.primary }]}>Share Beta Feedback</Text>
+            </View>
           </Button>
         )}
-        <Button variant="destructive" textStyle={{ flex: 1 }} onPress={handleSignOut}>
+        <Button variant="destructive" textStyle={{ flex: 1 }} style={styles.bottomButton} onPress={handleSignOut}>
           Sign Out
         </Button>
       </View>
 
-      <AppVersionFooter />
+      {/* A light row rather than a fourth full button: opened rarely. The version sits just below
+          (AppVersionFooter), handy for beta feedback. */}
+      <Pressable
+        onPress={() => setWhatsNewOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="What's new"
+        style={({ pressed }) => [styles.whatsNewRow, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={[styles.whatsNewRowText, { color: theme.mutedForeground }]}>What's new</Text>
+        <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
+      </Pressable>
+      {/* Tucked under the What's new row so the two read as one footer. */}
+      <AppVersionFooter style={{ marginTop: -10, paddingTop: 0 }} />
+
+      <WhatsNewHistoryModal visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
 
       <NowStatusModal
         visible={statusModalOpen}
@@ -391,6 +414,21 @@ export function AccountTab() {
 }
 
 const styles = StyleSheet.create({
+  // 44pt tap height for the stacked Account buttons (they rendered 39pt).
+  bottomButton: {
+    minHeight: 44,
+  },
+  whatsNewRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  whatsNewRowText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
   skinToneCard: {
     marginTop: 16,
     padding: 16,

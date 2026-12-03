@@ -58,6 +58,12 @@ jobs:
       # EAS reads app.config.js and its config plugins, which need the installed packages.
       - run: npm ci
 
+      # Catch a version bump without its What's new entry here, before it reaches main (where the
+      # release would stop on it).
+      - name: Check What's new has an entry for the app version
+        working-directory: apps/mobile
+        run: npm run release:check-whats-new
+
       - name: Point iOS submissions at the App Store Connect app
         if: vars.ASC_APP_ID != ''
         working-directory: apps/mobile

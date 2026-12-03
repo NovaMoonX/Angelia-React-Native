@@ -29,10 +29,12 @@ When more than one modal would trigger simultaneously, the hook shows only the h
 | Priority | Modal ID     | Condition |
 |----------|-------------|-----------|
 | 1        | `onboarding`  | New user has not completed the onboarding guide |
-| 2        | `betaUpdate`  | `BETA_UPDATE_VERSION` constant bumped and user hasn't seen it |
+| 2        | `whatsNew`    | The account hasn't seen a `showModal` release in `WHATS_NEW` (`src/constants/whatsNew.ts`) up to the installed app version (per account, in `usersSecret.lastSeenWhatsNewVersion`; see [release-process.md](./release-process.md#telling-people-what-changed)) |
 | 3        | `appVersion`  | Device version is behind `iosVersion` / `androidVersion` in Firestore |
 | 4        | `appMessage`  | `broadcastMessage.active === true` and user hasn't dismissed this `id` |
 | 5        | `feedbackForm`| `feedbackForm.active === true` and user hasn't dismissed this `url` |
+
+`whatsNew` is the one modal here that is **not** Firestore-driven: its content ships in the app (`WHATS_NEW`), and what an account has seen is stored on the account. It needs no `appConfig` document.
 
 ---
 

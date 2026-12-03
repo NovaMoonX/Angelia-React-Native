@@ -17,6 +17,8 @@ name: Mobile release
 # Every run first fails fast if app.config.js `version` and APP_VERSION (src/models/constants.ts) disagree, and
 # deploys Firestore rules/indexes, Storage rules and Cloud Functions that changed (in all three cases: the backend
 # is shared by every installed version, so it ships on merge and must stay backward-compatible).
+# A NEW version also needs its What's new entry (WHATS_NEW in src/constants/whatsNew.ts); the check runs before
+# anything deploys.
 # One-time setup and what stays manual: apps/mobile/docs/release-process.md (`npm run release:setup`).
 # Dry run (run it by hand with dry_run): the same checks plus a test of every secret, the deploy plan and the
 # decision, without deploying, building, submitting, publishing or tagging anything.
@@ -229,6 +231,14 @@ jobs:
       - working-directory: .
         run: npm ci
 
+      # Before anything is deployed or built: a new version must say what changed (WHATS_NEW in
+      # src/constants/whatsNew.ts). A dry run always runs it, so it can be tried without releasing.
+      - name: Check What's new has an entry for this version (new version, or dry run)
+        if: steps.version.outputs.new_version == 'true' || inputs.dry_run
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: npm run release:check-whats-new
+
       - name: Write the Firebase service account
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
@@ -437,8 +447,6 @@ jobs:
             echo "::warning::App Store Connect API secrets aren't set, so waiting a fixed 45 minutes for TestFlight processing instead of checking."
             sleep 2700
           fi
-
-      # Room for the What's new check (it must pass before the gate prompts anyone to update).
 
       - name: Publish the version gate (new version only)
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}

@@ -638,7 +638,7 @@ remote_tag() { # prints yes, no or error
   case $rc in 0) echo yes ;; 2) echo no ;; *) echo error ;; esac
 }
 preflight_done() {
-  local failed=0 config_version constant_version tag
+  local failed=0 config_version constant_version tag whats_new_out
   config_version="$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" "$MOBILE/app.config.js" | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
   constant_version="$(grep -oE "APP_VERSION = '[0-9]+\.[0-9]+\.[0-9]+'" "$MOBILE/src/models/constants.ts" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
   if [[ -n "$config_version" && "$config_version" == "$constant_version" ]]; then
@@ -646,6 +646,14 @@ preflight_done() {
   else
     problem "app.config.js version ($config_version) and APP_VERSION in src/models/constants.ts ($constant_version) differ; the release stops at its first step" "make them match"
     failed=1
+  fi
+  if (( HAVE_TSX )); then
+    if whats_new_out="$(cd "$MOBILE" && APP_VERSION="$config_version" "$ROOT/node_modules/.bin/tsx" scripts/checkWhatsNew.ts 2>&1)"; then
+      ok "${whats_new_out#✓ }"
+    else
+      problem "${whats_new_out#✗ }" "add the release to WHATS_NEW in apps/mobile/src/constants/whatsNew.ts"
+      failed=1
+    fi
   fi
   if (( HAVE_GH )); then
     tag="mobile-v$config_version"

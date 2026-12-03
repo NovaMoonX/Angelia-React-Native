@@ -16,6 +16,7 @@ const DEMO_USER: User = {
   },
   customChannelCount: 2,
   emojiSkinTone: null,
+  lastSeenWhatsNewVersion: null,
   status: {
     emoji: '🚀',
     text: 'Building something cool',
@@ -40,6 +41,7 @@ const DEMO_USER_2: User = {
   },
   customChannelCount: 1,
   emojiSkinTone: null,
+  lastSeenWhatsNewVersion: null,
   status: {
     emoji: '🍳',
     text: 'Cooking dinner',
@@ -64,6 +66,7 @@ const DEMO_USER_3: User = {
   },
   customChannelCount: 0,
   emojiSkinTone: null,
+  lastSeenWhatsNewVersion: null,
   status: null,
 };
 

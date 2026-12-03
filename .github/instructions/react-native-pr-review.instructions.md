@@ -34,9 +34,7 @@ When a PR includes user-facing changes that are intended for release, verify rel
 
 Treat as **Blocker** when applicable but missing:
 - `apps/mobile/BETA_UPDATE_NOTES.txt` updated with warm, user-facing branch highlights.
-- `apps/mobile/src/components/BetaUpdateModal.tsx` updated for the release cycle:
-	- `BETA_UPDATE_VERSION` bumped
-	- `BETA_UPDATE_CHANGES` refreshed (max 5, user-visible impact)
+- `apps/mobile/src/constants/whatsNew.ts` has a `WHATS_NEW` release for the new version (max 5 entries, user-visible impact, no bug-fix entries beyond one "Fixes and polish" line; `showModal: false` when the modal shouldn't fire).
 - `apps/mobile/app.config.js` `expo.version` bumped for production release PRs.
 - `apps/mobile/src/models/constants.ts` `APP_VERSION` matches `app.config.js` version.
 - If shipping new notification controls, `NOTIFICATION_SETTINGS_NOTICE_VERSION` is bumped in `apps/mobile/src/models/constants.ts`.

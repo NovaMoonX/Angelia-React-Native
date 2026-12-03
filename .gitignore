@@ -69,6 +69,7 @@ apps/mobile/scripts/*
 !apps/mobile/scripts/releaseSetup.sh
 !apps/mobile/scripts/releaseOta.sh
 !apps/mobile/scripts/checkReleaseAccess.ts
+!apps/mobile/scripts/checkWhatsNew.ts
 !apps/mobile/scripts/rollbackAppVersion.ts
 
 # Firebase emulator logs and local QA output (screenshots, Maestro runs)

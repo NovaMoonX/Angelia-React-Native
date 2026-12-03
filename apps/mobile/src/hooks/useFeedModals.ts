@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { useAppSelector } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { saveLastSeenWhatsNewVersion } from '@/store/actions/userActions';
+import { WHATS_NEW } from '@/constants/whatsNew';
+import { getUnseenWhatsNew, resolveLastSeenWhatsNewVersion } from '@/lib/whatsNew/whatsNew.utils';
+import { compareVersions } from '@/lib/version/version.utils';
 import type { MobileAppConfig, OtaTargetDeviceType } from '@/services/firebase/firestore';
+import type { WhatsNewEntry } from '@/models/types';
 import {
   APP_VERSION,
   BETA_UPDATE_MODAL_SEEN_KEY,
-  BETA_UPDATE_VERSION,
+  LEGACY_BETA_UPDATE_VERSION,
   ONBOARDING_FEED_GUIDE_STATE_KEY,
   APP_MESSAGE_DISMISSED_KEY,
   FEEDBACK_FORM_DISMISSED_URL_KEY,
@@ -16,16 +21,18 @@ import {
 /**
  * Feed modal priority (highest → lowest):
  *   1. onboarding   — must complete first-run guide before anything else
- *   2. betaUpdate   — see what's new (only after onboarding)
+ *   2. whatsNew     — what's new since the last version the account saw (only after onboarding)
  *   3. appVersion   — required app update prompt from Firestore
  *   4. appMessage   — broadcast message from Firestore (info/warning/success/urgent)
  *   5. feedbackForm — feedback request (only when user is on latest version)
  */
-export type FeedModalId = 'onboarding' | 'betaUpdate' | 'appVersion' | 'appMessage' | 'feedbackForm';
+export type FeedModalId = 'onboarding' | 'whatsNew' | 'appVersion' | 'appMessage' | 'feedbackForm';
 
 export interface FeedModalsState {
   /** Which modal (if any) should currently be visible. */
   activeModal: FeedModalId | null;
+  /** Entries for the `whatsNew` modal: every unseen release combined, newest first. */
+  whatsNewEntries: WhatsNewEntry[];
   /** The latest mobile config from Firestore, for use in modal components. */
   mobileConfig: MobileAppConfig | null;
   /** Current device app version string (e.g. "1.2.3"). */
@@ -33,30 +40,10 @@ export interface FeedModalsState {
   /** Required version for this platform from Firestore. Null when not yet loaded or unset. */
   targetVersion: string | null;
   closeOnboarding: () => Promise<void>;
-  closeBetaUpdate: () => Promise<void>;
+  closeWhatsNew: () => Promise<void>;
   closeAppVersion: () => Promise<void>;
   closeAppMessage: () => Promise<void>;
   closeFeedbackForm: () => Promise<void>;
-}
-
-function parseVersionToken(token: string): number {
-  const digits = token.replace(/[^0-9]/g, '');
-  if (!digits) return 0;
-  const parsed = Number(digits);
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
-
-function compareVersions(current: string, target: string): number {
-  const a = current.split('.');
-  const b = target.split('.');
-  const total = Math.max(a.length, b.length);
-  for (let i = 0; i < total; i += 1) {
-    const left = parseVersionToken(a[i] ?? '0');
-    const right = parseVersionToken(b[i] ?? '0');
-    if (left < right) return -1;
-    if (left > right) return 1;
-  }
-  return 0;
 }
 
 const CURRENT_PLATFORM: 'ios' | 'android' = Platform.OS === 'ios' ? 'ios' : 'android';
@@ -86,9 +73,13 @@ export function useFeedModals(): FeedModalsState {
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const isDemo = useAppSelector((state) => state.demo.isActive);
   const mobileConfig = useAppSelector((state) => state.appConfig.mobileAppConfig);
+  const dispatch = useAppDispatch();
 
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
-  const [betaUpdateSeen, setBetaUpdateSeen] = useState(false);
+  // The old per-device "seen" flag for the 1.0.10 modal; read only to migrate (see resolveLastSeenWhatsNewVersion).
+  const [legacyBetaUpdateSeen, setLegacyBetaUpdateSeen] = useState(false);
+  // Set on dismiss so a failed save (rolled back) doesn't pop the modal again this session.
+  const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
   const [dismissedAppVersion, setDismissedAppVersion] = useState<string | null>(null);
   const [appMessageDismissedId, setAppMessageDismissedId] = useState<string | null>(null);
   const [feedbackFormDismissedUrl, setFeedbackFormDismissedUrl] = useState<string | null>(null);
@@ -100,7 +91,8 @@ export function useFeedModals(): FeedModalsState {
 
     if (!currentUser || isDemo) {
       setOnboardingDismissed(false);
-      setBetaUpdateSeen(false);
+      setLegacyBetaUpdateSeen(false);
+      setWhatsNewDismissed(false);
       setDismissedAppVersion(null);
       setAppMessageDismissedId(null);
       setFeedbackFormDismissedUrl(null);
@@ -110,7 +102,7 @@ export function useFeedModals(): FeedModalsState {
 
     AsyncStorage.multiGet([
       ONBOARDING_FEED_GUIDE_STATE_KEY(currentUser.id),
-      BETA_UPDATE_MODAL_SEEN_KEY(BETA_UPDATE_VERSION),
+      BETA_UPDATE_MODAL_SEEN_KEY(LEGACY_BETA_UPDATE_VERSION),
       APP_UPDATE_PROMPT_DISMISSED_VERSION_KEY(CURRENT_PLATFORM),
       APP_MESSAGE_DISMISSED_KEY,
       FEEDBACK_FORM_DISMISSED_URL_KEY,
@@ -118,7 +110,7 @@ export function useFeedModals(): FeedModalsState {
       .then((results) => {
         if (cancelled) return;
         setOnboardingDismissed(results[0][1] === 'dismissed');
-        setBetaUpdateSeen(results[1][1] === 'seen');
+        setLegacyBetaUpdateSeen(results[1][1] === 'seen');
         setDismissedAppVersion(results[2][1] ?? null);
         setAppMessageDismissedId(results[3][1] ?? null);
         setFeedbackFormDismissedUrl(results[4][1] ?? null);
@@ -134,6 +126,22 @@ export function useFeedModals(): FeedModalsState {
 
   const deviceVersion = APP_VERSION;
 
+  const lastSeenWhatsNewVersion = currentUser?.lastSeenWhatsNewVersion ?? null;
+  const unseenWhatsNew = useMemo(() => {
+    return getUnseenWhatsNew({
+      releases: WHATS_NEW,
+      lastSeenVersion: resolveLastSeenWhatsNewVersion(lastSeenWhatsNewVersion, legacyBetaUpdateSeen),
+      appVersion: deviceVersion,
+      now: Date.now(),
+    });
+  }, [lastSeenWhatsNewVersion, legacyBetaUpdateSeen, deviceVersion]);
+
+  // Keep the last entries around so the modal doesn't empty out while it slides closed.
+  const shownEntriesRef = useRef<WhatsNewEntry[]>([]);
+  if (unseenWhatsNew.entries.length > 0) {
+    shownEntriesRef.current = unseenWhatsNew.entries;
+  }
+
   const targetVersion = useMemo(() => {
     if (!mobileConfig) return null;
     return CURRENT_PLATFORM === 'ios' ? mobileConfig.iosVersion : mobileConfig.androidVersion;
@@ -147,9 +155,9 @@ export function useFeedModals(): FeedModalsState {
       return 'onboarding';
     }
 
-    // 2. Beta update — see what's new.
-    if (!betaUpdateSeen) {
-      return 'betaUpdate';
+    // 2. What's new — unseen releases since the version this account last saw.
+    if (!whatsNewDismissed && unseenWhatsNew.entries.length > 0) {
+      return 'whatsNew';
     }
 
     // 3. App version — required update prompt.
@@ -189,7 +197,8 @@ export function useFeedModals(): FeedModalsState {
     isDemo,
     localStorageLoaded,
     onboardingDismissed,
-    betaUpdateSeen,
+    whatsNewDismissed,
+    unseenWhatsNew,
     targetVersion,
     dismissedAppVersion,
     deviceVersion,
@@ -208,14 +217,11 @@ export function useFeedModals(): FeedModalsState {
     }
   }, [currentUser]);
 
-  const closeBetaUpdate = useCallback(async () => {
-    setBetaUpdateSeen(true);
-    try {
-      await AsyncStorage.setItem(BETA_UPDATE_MODAL_SEEN_KEY(BETA_UPDATE_VERSION), 'seen');
-    } catch {
-      // Best-effort.
-    }
-  }, []);
+  const closeWhatsNew = useCallback(async () => {
+    setWhatsNewDismissed(true);
+    // Saves the installed version on the account (optimistic; rolls back if the write fails).
+    await dispatch(saveLastSeenWhatsNewVersion(unseenWhatsNew.markSeenVersion));
+  }, [dispatch, unseenWhatsNew.markSeenVersion]);
 
   const closeAppVersion = useCallback(async () => {
     if (!targetVersion) return;
@@ -251,11 +257,12 @@ export function useFeedModals(): FeedModalsState {
 
   return {
     activeModal,
+    whatsNewEntries: shownEntriesRef.current,
     mobileConfig,
     deviceVersion,
     targetVersion,
     closeOnboarding,
-    closeBetaUpdate,
+    closeWhatsNew,
     closeAppVersion,
     closeAppMessage,
     closeFeedbackForm,

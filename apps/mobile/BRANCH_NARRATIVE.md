@@ -431,3 +431,19 @@ Up to 5 photos or GIFs can go with any conversation message or private-note repl
 - Feature doc: [docs/2026/12/02/MESSAGE_IMAGES.md](../../docs/2026/12/02/MESSAGE_IMAGES.md) (data model, rules, file map).
 - Testing: [TESTING.md → Feature 12](TESTING.md#feature-12-photos-and-gifs-in-messages).
 
+---
+
+## Feature: What's New, Once Per Version
+
+### The Problem
+
+The update modal showed whenever a constant changed, which with releases on every merge would mean one modal per PR, and someone who skipped a version never saw its notes.
+
+### The Solution
+
+Each app version ships up to 5 entries; the modal shows once per version, combines anything skipped (newest 3 releases within 90 days), remembers what you've seen on your account, never shows for new accounts, and keeps a history in Account. A release can't ship a new version without its entry.
+
+### Technical Detail
+
+- Feature doc: [docs/2026/12/02/WHATS_NEW_PER_VERSION.md](../../docs/2026/12/02/WHATS_NEW_PER_VERSION.md).
+

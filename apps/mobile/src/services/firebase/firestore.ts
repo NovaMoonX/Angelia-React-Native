@@ -19,6 +19,7 @@ import {
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone } from '@/models/types';
 import {
+  APP_VERSION,
   DAILY_CHANNEL_SUFFIX,
   DEFAULT_WIND_DOWN_PROMPT,
   DEFAULT_POST_ACTIVITY_NOTIFICATION_SETTINGS,
@@ -57,6 +58,7 @@ const DEFAULT_USER_SECRET: UserSecret = {
   },
   customChannelCount: 0,
   emojiSkinTone: null,
+  lastSeenWhatsNewVersion: null,
 };
 
 /** Merges the three user sub-documents into a single User object. */
@@ -73,6 +75,8 @@ function mergeUserDocs(
     ...(secret ?? DEFAULT_USER_SECRET),
     // Accounts created before skin tones existed have no field: default to yellow.
     emojiSkinTone: secret?.emojiSkinTone ?? null,
+    // Accounts created before "What's new" followed the account have no field.
+    lastSeenWhatsNewVersion: secret?.lastSeenWhatsNewVersion ?? null,
   };
 }
 
@@ -137,6 +141,8 @@ export async function createUserProfile(userData: NewUser): Promise<void> {
     },
     customChannelCount: 0,
     emojiSkinTone: null,
+    // A brand-new account has nothing to catch up on: start it at the version it signed up on.
+    lastSeenWhatsNewVersion: APP_VERSION,
   };
   await Promise.all([
     setDoc(doc(getDb(), 'usersPublic', userData.id), publicData),
@@ -152,6 +158,11 @@ export async function savePublicProfile(uid: string, data: Pick<UserPublic, 'id'
 /** Saves the user's preferred emoji skin tone (`null` = default yellow) on their owner-only secret doc. */
 export async function updateEmojiSkinTone(uid: string, emojiSkinTone: EmojiSkinTone | null): Promise<void> {
   await updateDoc(doc(getDb(), 'usersSecret', uid), { emojiSkinTone });
+}
+
+/** Records the highest app version whose "What's new" the user has seen, on their owner-only secret doc. */
+export async function updateLastSeenWhatsNewVersion(uid: string, version: string): Promise<void> {
+  await updateDoc(doc(getDb(), 'usersSecret', uid), { lastSeenWhatsNewVersion: version });
 }
 
 export async function updateUserProfile(uid: string, data: UpdateUserProfileData): Promise<void> {

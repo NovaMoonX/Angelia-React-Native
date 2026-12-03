@@ -1,4 +1,5 @@
 import { FIXTURE_PASSWORD, FIXTURE_USERS, HOUR, type SeedContext, type SeedResult } from './types';
+import { APP_VERSION } from '../../src/models/constants';
 
 const DAILY_CHANNEL_SUFFIX = '-daily';
 
@@ -65,6 +66,9 @@ export async function seedCore(context: SeedContext): Promise<SeedResult> {
       customChannelCount: 0,
       // Jamie uses a skin tone so her reactions show one; Alex starts on the default.
       emojiSkinTone: fixture.uid === FIXTURE_USERS.jamie.uid ? 'medium-dark' : null,
+      // Up to date, so the What's new modal doesn't cover QA screenshots. To check the modal, set
+      // this to an older version (or delete it) in the Emulator UI.
+      lastSeenWhatsNewVersion: APP_VERSION,
     });
     batch.set(context.firestore.collection('channels').doc(dailyChannelId(fixture.uid)), {
       id: dailyChannelId(fixture.uid),

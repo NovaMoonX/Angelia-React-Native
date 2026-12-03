@@ -517,6 +517,19 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 13: What's New Per Version
+
+**Devices:** iPhone + Android. Seed, sign in as Alex.
+
+- [ ] Set `usersSecret/fixture-alex.lastSeenWhatsNewVersion` to `1.0.9` in the Emulator UI → cold launch → the What's new modal shows the 1.0.10 entries (each emoji centred on its title's line)
+- [ ] "Got it, thanks!" → the field becomes `1.0.10`; relaunch → no modal; a second device signed in as Alex → no modal
+- [ ] A new account (sign up) → no modal
+- [ ] Account → What's new → every release with its version and date
+- [ ] Notifications → "New notification controls" notice: plain card, readable text, sliders icon in a solid circle
+- [ ] `APP_VERSION=1.0.11 npm run release:check-whats-new` fails with "no release for 1.0.11"
+
+---
+
 ## Known Limitations / Notes
 
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.

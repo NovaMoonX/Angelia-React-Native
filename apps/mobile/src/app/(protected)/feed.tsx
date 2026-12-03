@@ -29,7 +29,7 @@ import { SkeletonPostCard } from '@/components/SkeletonPostCard';
 import { isStatusActive } from '@/components/NowStatusBadge';
 import { NowStatusModal } from '@/components/NowStatusModal';
 import { OnboardingWelcomeModal } from '@/components/OnboardingWelcomeModal';
-import { BetaUpdateModal } from '@/components/BetaUpdateModal';
+import { WhatsNewModal } from '@/components/WhatsNewModal';
 import { AppVersionUpdateModal } from '@/components/AppVersionUpdateModal';
 import { AppMessageModal } from '@/components/AppMessageModal';
 import { FeedbackFormModal } from '@/components/FeedbackFormModal';
@@ -146,7 +146,7 @@ export default function FeedScreen() {
 	const isAutoCompletingTasks = useAutoCompleteTasks();
 
 	// Centralized feed modal priority system.
-	const { activeModal, mobileConfig, deviceVersion, targetVersion, closeOnboarding, closeBetaUpdate, closeAppVersion, closeAppMessage, closeFeedbackForm } = useFeedModals();
+	const { activeModal, whatsNewEntries, mobileConfig, deviceVersion, targetVersion, closeOnboarding, closeWhatsNew, closeAppVersion, closeAppMessage, closeFeedbackForm } = useFeedModals();
 	const { showFeedReactionHint, dismissFeedReactionHint, markFeedReactionHintUsed } = useFeedReactionHint(currentUser?.id);
 
 	const [channelFilter, setChannelFilter] = useState<ChannelFilterState>({ mode: 'all', specificIds: [] });
@@ -1277,9 +1277,10 @@ export default function FeedScreen() {
 				visible={activeModal === 'onboarding'}
 				onClose={closeOnboarding}
 			/>
-			<BetaUpdateModal
-				visible={activeModal === 'betaUpdate'}
-				onClose={closeBetaUpdate}
+			<WhatsNewModal
+				visible={activeModal === 'whatsNew'}
+				entries={whatsNewEntries}
+				onClose={closeWhatsNew}
 			/>
 			<AppVersionUpdateModal
 				visible={activeModal === 'appVersion'}
