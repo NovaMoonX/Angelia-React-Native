@@ -25,6 +25,35 @@ service cloud.firestore {
         );
     }
 
+    // ── Public circle invite previews — readable without auth ─────────────────
+    // Sanitized metadata for join-link landing screens before sign-in.
+    match /publicChannelInvites/{inviteCode} {
+      // Anyone, signed in or not, can open ONE invite by its code — the code in the link is the
+      // secret. Listing is never allowed, so invite codes can't be enumerated.
+      allow get: if true;
+      allow list: if false;
+
+      // Only a circle's Host can publish its preview, and only under the circle's current invite
+      // code (the client updates the channel first, then the preview). Stops anyone from
+      // overwriting another circle's link or pointing a made-up code at someone else's circle.
+      function isHostPublishingOwnCode() {
+        let data = request.resource.data;
+        let channel = get(/databases/$(database)/documents/channels/$(data.channelId)).data;
+        return isSignedIn()
+          && data.ownerId == request.auth.uid
+          && data.inviteCode == inviteCode
+          && channel.ownerId == request.auth.uid
+          && channel.isDaily != true
+          && channel.inviteCode.upper() == inviteCode;
+      }
+
+      allow create: if isHostPublishingOwnCode();
+      allow update: if isHostPublishingOwnCode()
+        && resource.data.ownerId == request.auth.uid;
+      allow delete: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
     // ── User public profiles — readable by anyone, including unauthenticated ──
     // Public profiles contain only display name and avatar, which must be
     // visible on the public connect-request screen before the visitor signs in.

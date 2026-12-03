@@ -1,5 +1,6 @@
 import { createSeedContext, resetEmulatorData } from './seeds/client';
 import { seedActivity } from './seeds/activity';
+import { seedCircles } from './seeds/circles';
 import { seedCore } from './seeds/core';
 import { seedFeed } from './seeds/feed';
 import { combineSeedResults, FIXTURE_PASSWORD, FIXTURE_USERS, type SeedScope } from './seeds/types';
@@ -12,10 +13,10 @@ import { combineSeedResults, FIXTURE_PASSWORD, FIXTURE_USERS, type SeedScope } f
 function readScope(args: string[]): SeedScope {
   const index = args.indexOf('--scope');
   const scope = index >= 0 ? args[index + 1] : 'all';
-  if (scope === 'all' || scope === 'core' || scope === 'activity' || scope === 'feed') {
+  if (scope === 'all' || scope === 'core' || scope === 'activity' || scope === 'feed' || scope === 'circles') {
     return scope;
   }
-  throw new Error('Use --scope all, core, activity or feed.');
+  throw new Error('Use --scope all, core, activity, feed or circles.');
 }
 
 async function main(): Promise<void> {
@@ -33,6 +34,9 @@ async function main(): Promise<void> {
   }
   if (scope === 'all' || scope === 'feed') {
     results.push(await seedFeed(context));
+  }
+  if (scope === 'all' || scope === 'circles') {
+    results.push(await seedCircles(context));
   }
 
   const total = combineSeedResults(...results);
