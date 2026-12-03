@@ -11,6 +11,8 @@ import type { WhatsNewRelease } from '../models/types';
 //   they can now do. Something that existed and now works properly is a fix, not an entry.
 // - At most 5 entries per release; draw them from BETA_UPDATE_NOTES.txt. Describe what's new
 //   about it, not how to use the basics (skip "tap to see it full screen").
+// - Only what reaches people with this version: anything already shipped over the air (the
+//   "Shipped over the air" list in BETA_UPDATE_NOTES.txt) is not new to them, so it's left out.
 // - Fixes go in one last entry, emoji 🔧 (or 🐛), titled "Fixes". Polish only gets its own
 //   entry (✨) when it's big enough to stand on its own.
 // - `showModal` decides whether the "What's new" modal fires for the release. The history

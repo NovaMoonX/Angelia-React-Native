@@ -9,7 +9,7 @@ Branch: `feature/whats-new-per-version` (stacked on #93). Testing: [apps/mobile/
 | A PR with user-visible changes | Adds bullets to `BETA_UPDATE_NOTES.txt` (no modal) |
 | A version bump | Boils the notes down into that version's `WHATS_NEW` release (≤5 entries written as a product release: new things people can do, then one `🔧 Fixes` entry); the modal shows once |
 | A new gesture or flow | A contextual tip where it's used (like "Hold a message or tap ⋯…"), not (only) a modal entry |
-| An over-the-air update | Nothing: it ships quietly under the same version |
+| An over-the-air update | Ships quietly under the same version; its PR lists its bullets under "Shipped over the air" in the notes, and the next version's What's new leaves them out |
 | After public launch | Only x.Y.0 releases set `showModal`; patches are history-only |
 
 ## Behaviour

@@ -127,7 +127,7 @@ Releases go out automatically on every merge, so what people are told is tied to
 | Where | Who writes it | What it holds |
 | --- | --- | --- |
 | [`BETA_UPDATE_NOTES.txt`](../BETA_UPDATE_NOTES.txt) | Every PR | Bullets for what changed for people, warm and short. A scratchpad: the raw material |
-| `WHATS_NEW` in [`src/constants/whatsNew.ts`](../src/constants/whatsNew.ts) | The PR that bumps the version | One release per version: `{ version, date, showModal, entries }`, at most **5 entries**, boiled down from the notes. Written as a product release: entries are new things people can do; fixes (incl. things that now work properly) share one last `🔧 Fixes` entry; polish gets its own `✨` entry only when it stands on its own |
+| `WHATS_NEW` in [`src/constants/whatsNew.ts`](../src/constants/whatsNew.ts) | The PR that bumps the version | One release per version: `{ version, date, showModal, entries }`, at most **5 entries**, boiled down from the notes. Only what reaches people with this version (changes already shipped over the air are left out). Written as a product release: entries are new things people can do; fixes (incl. things that now work properly) share one last `🔧 Fixes` entry; polish gets its own `✨` entry only when it stands on its own |
 | A contextual tip in the app | The PR that changes *how* something is done | A small hint at the point of use (see below) |
 
 **How the modal behaves**
