@@ -6,6 +6,9 @@ name: Mobile PR builds
 # To build again after more pushes, or to build a draft, the repository owner adds the `eas-build`
 # label by hand. It works on drafts too, and this workflow removes it once the builds have started,
 # so adding it again builds again. See apps/mobile/docs/release-process.md.
+# The `ota` label is a different thing: it says the PR should ship as an over-the-air update when merged
+# (mobile-release.yml reads it at merge time). Nothing here starts on it; when a PR already has it as the builds
+# start, the comment says whether native code is unchanged so the update can go out.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, labeled]
@@ -83,6 +86,33 @@ jobs:
             echo "ios_submit=$HAS_ASC_APP_ID"
           } >> "$GITHUB_OUTPUT"
 
+      # Only when the PR carries the `ota` label: can it ship as an over-the-air update? Same comparison the release
+      # workflow makes (the native fingerprint of this checkout against the finished production builds). Advice only:
+      # a failure here never fails the PR build.
+      - name: Check whether the ota label can ship
+        id: ota
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ota') }}
+        continue-on-error: true
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          note="$RUNNER_TEMP/ota-note.txt"
+          version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+          git fetch --tags --force --quiet
+          if ! git rev-parse -q --verify "refs/tags/mobile-v$version" >/dev/null; then
+            echo "This PR has the \`ota\` label, but its version ($version) is new, so merging it is a release: store builds and the version gate, not an over-the-air update." > "$note"
+            exit 0
+          fi
+          rc=0
+          bash scripts/releaseOta.sh --check > native.txt 2>&1 || rc=$?
+          cat native.txt
+          case "$rc" in
+            0) echo "This PR has the \`ota\` label and its native code matches a store build: on merge it ships as an over-the-air update (it also carries any JavaScript merged since the last update)." > "$note" ;;
+            10) echo "This PR has the \`ota\` label, but native code (or the version) changed since the last store build, so it can't ship over the air: the release run would fail. Bump the version to release it instead." > "$note" ;;
+            *) echo "This PR has the \`ota\` label, but the native fingerprint couldn't be compared just now; the release run checks it again on merge." > "$note" ;;
+          esac
+
       - name: Comment the build links on the PR
         if: github.event_name == 'pull_request'
         env:
@@ -96,7 +126,10 @@ jobs:
           base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
           ios_line="iOS: $base/$IOS_ID → TestFlight when it finishes"
           [ "$IOS_SUBMIT" = "true" ] || ios_line="iOS: $base/$IOS_ID (build only — set the ASC_APP_ID repository variable to submit to TestFlight)"
-          body=$(printf '📦 **EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nBuilds start on their own when the PR is opened or marked ready, not on every push. To build the latest push (or a draft), the repo owner adds the `eas-build` label by hand; the label removes itself once the builds start, so adding it again builds again.\n' "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line")
+          ota_line="On merge this PR pools for the next release (no build, no update). To ship it as an over-the-air update instead, the repo owner adds the \`ota\` label before merging."
+          if [ -s "$RUNNER_TEMP/ota-note.txt" ]; then ota_line="$(cat "$RUNNER_TEMP/ota-note.txt")"; fi
+          # shellcheck disable=SC2016  # the backticks are Markdown, not command substitution
+          body=$(printf '📦 **EAS builds started for %s**\n\n- Android: %s/%s → Google Play internal testing when it finishes\n- %s\n\nBuilds start on their own when the PR is opened or marked ready, not on every push. To build the latest push (or a draft), the repo owner adds the `eas-build` label by hand; the label removes itself once the builds start, so adding it again builds again.\n\n%s\n' "${HEAD_SHA:0:7}" "$base" "$ANDROID_ID" "$ios_line" "$ota_line")
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
 
       # Take the label off whatever happened above, so adding it again fires this workflow again.
