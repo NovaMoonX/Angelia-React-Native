@@ -37,6 +37,7 @@ Use the iPhone when:
 | # | Feature | Section |
 |---|---|---|
 | 1 | Photos and GIFs in conversation and private-note messages; bursts grouped; GIF posts stay animated | [Feature 12](#feature-12-photos-and-gifs-in-messages) |
+| 2 | Post attachments (photos, GIFs, videos, audio) open in the swipeable viewer | [Feature 14](#feature-14-post-attachments-in-the-viewer) |
 
 **From `feature/emoji-reactions-skin-tones`:**
 
@@ -527,6 +528,21 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Account → What's new → every release with its version and date
 - [ ] Notifications → "New notification controls" notice: plain card, readable text, sliders icon in a solid circle
 - [ ] `APP_VERSION=1.0.11 npm run release:check-whats-new` fails with "no release for 1.0.11"
+
+---
+
+## Feature 14: Post Attachments in the Viewer
+
+**Branch:** feature/post-media-gallery (stacked on feature/whats-new-per-version). **Devices:** iPhone + Android. Shares the viewer from Feature 12.
+
+- [ ] A post with 3+ mixed attachments (photo, GIF, video, audio clip) → in the feed, tap any one → the full-screen viewer opens on **that** one; swipe left/right → the rest, in post order, with a position count
+- [ ] Video pages show their thumbnail until visible, then play with controls; swiping away stops playback; the audio page shows the clip's title and plays; a GIF animates; photos pinch-zoom
+- [ ] Captions show at the bottom of their own page
+- [ ] A post with one attachment → opens full screen as before, no swiping
+- [ ] Same on post detail (carousel and single attachment)
+- [ ] New post → tap a draft attachment → the viewer opens on it and swipes through the whole draft, in the order shown in the strip; reordering then reopening follows the new order; editing a post, existing (already uploaded) attachments open too
+- [ ] Long-press on a post's attachment still opens the card menu / reactions as before; swiping the feed carousel does not open the viewer
+- [ ] Message photos still open in the viewer with Unsend on your own messages (no regression)
 
 ---
 

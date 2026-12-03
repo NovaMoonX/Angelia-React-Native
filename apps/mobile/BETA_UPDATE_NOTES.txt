@@ -29,6 +29,7 @@ Current branch highlights (1.0.10):
 - Share photos and GIFs in conversations and private notes — up to 5 at once. Tap one to swipe through them full screen, and unsend any one you change your mind about.
 - GIFs you post now stay animated instead of freezing on the first frame.
 - Messages you send back to back now read as one: your name and photo show once at the top.
+- Tap a post's photo, video or clip to swipe through all its attachments full screen.
 - Account now has a "What's new" row that lists what changed in every update, and the update pop-up shows once per version (combining any you skipped) instead of once per phone.
 
 Shipped over the air (left out of the next What's new):

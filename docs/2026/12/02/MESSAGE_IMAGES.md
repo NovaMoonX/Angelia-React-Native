@@ -47,6 +47,7 @@ Firestore: on create `images` is a list of at most 5, each a Firebase Storage UR
 | `src/components/conversation/MessageImages.tsx` | Layout, full screen, upload spinner |
 | `src/lib/conversation/messageGrouping.ts` | The burst rule |
 | `src/lib/media/gif.ts` | GIF type and URL helpers |
+| `src/components/media/MediaGalleryViewer.tsx` | The shared full-screen, swipeable viewer (photos, GIFs, video, audio). Messages use it with Unsend; post cards, post detail and the composer preview use it through `toGalleryItems` (`src/lib/media/galleryItems.ts`) so a post's attachments swipe the same way |
 
 Image-only notification previews read "📷 Photo" / "📷 N photos" (`buildMessagePreview`).
 

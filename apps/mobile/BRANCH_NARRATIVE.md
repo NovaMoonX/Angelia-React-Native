@@ -180,7 +180,7 @@ Edit mode now hides Reset entirely, so the top bar stays focused on Cancel and S
 	Reworks the screen into a multi-record queue with 3-minute auto-stop, clip list management, playback preview, title/caption inputs, and explicit iOS audio-mode switching before and after capture.
 - File: [src/components/AudioAttachmentPlayer.tsx](src/components/AudioAttachmentPlayer.tsx)
 	Adds optional title rendering so named audio clips display consistently in feed/detail/full-view contexts.
-- File: [src/components/MediaViewerModal.tsx](src/components/MediaViewerModal.tsx)
+- File: src/components/MediaViewerModal.tsx (since replaced by [src/components/media/MediaGalleryViewer.tsx](src/components/media/MediaGalleryViewer.tsx))
 	Supports forwarding audio titles to the full-view audio player.
 - File: [src/components/PostCreateMediaUploader.tsx](src/components/PostCreateMediaUploader.tsx)
 	Extends draft media typing for audio title/duration metadata.
@@ -262,7 +262,7 @@ Edit mode now hides Reset entirely, so the top bar stays focused on Cancel and S
 | `src/models/types.ts` | Adds `Post.lastEditedAt` field |
 | `src/app/(protected)/audio-record.tsx` | Multi-clip audio recording flow with per-clip metadata editing |
 | `src/components/AudioAttachmentPlayer.tsx` | Audio title display support |
-| `src/components/MediaViewerModal.tsx` | Audio title plumbing for full-view playback |
+| `src/components/MediaViewerModal.tsx` (now `media/MediaGalleryViewer.tsx`) | Audio title plumbing for full-view playback |
 | `firestore.rules` | Prevents non-author update paths from mutating editable post content fields |
 | `src/hooks/useAuthorPostActivity.ts` | Correct unread separation across reaction/message/private-note activity |
 | `src/models/constants.ts` | Shared AsyncStorage keys and notification/draft versions |
