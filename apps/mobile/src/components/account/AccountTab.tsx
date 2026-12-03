@@ -20,10 +20,12 @@ import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { exitDemoMode } from '@/store/actions/demoActions';
-import { saveProfile, saveStatus, clearStatus, uploadAndSaveAvatar } from '@/store/actions/userActions';
+import { saveProfile, saveStatus, clearStatus, uploadAndSaveAvatar, saveEmojiSkinTone } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
 import { AVATAR_PRESETS, BETA_FEEDBACK_FORM_URL } from '@/models/constants';
-import type { AvatarPreset, UserStatus } from '@/models/types';
+import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
+import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
+import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { formatExactExpiry } from '@/lib/timeUtils';
 
 export function AccountTab() {
@@ -183,6 +185,14 @@ export function AccountTab() {
     }
   };
 
+  const handleChooseSkinTone = async (tone: EmojiSkinTone | null) => {
+    try {
+      await dispatch(saveEmojiSkinTone(tone)).unwrap();
+    } catch {
+      addToast({ type: 'error', title: "Couldn't save your skin tone. Try again?" });
+    }
+  };
+
   const handleOpenQuickGuide = () => {
     router.push({ pathname: '/about', params: { from: 'account' } });
   };
@@ -311,6 +321,36 @@ export function AccountTab() {
         )}
       </Card>
 
+      <Card style={styles.skinToneCard}>
+        <Text style={[styles.skinToneTitle, { color: theme.foreground }]}>Emoji skin tone</Text>
+        <Text style={[styles.skinToneHint, { color: theme.mutedForeground }]}>
+          Used for your reactions and in every emoji picker. Long-press an emoji while reacting to pick a different tone just that once.
+        </Text>
+        <View style={styles.skinToneOptions}>
+          {SKIN_TONE_OPTIONS.map((option) => {
+            const selected = (currentUser.emojiSkinTone ?? null) === option.tone;
+            return (
+              <Pressable
+                key={option.label}
+                onPress={() => { void handleChooseSkinTone(option.tone); }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${option.label} skin tone`}
+                style={[
+                  styles.skinToneOption,
+                  {
+                    borderColor: selected ? theme.primary : theme.border,
+                    backgroundColor: selected ? `${theme.primary}18` : 'transparent',
+                  },
+                ]}
+              >
+                <Text style={styles.skinToneEmoji}>{applySkinTone(SKIN_TONE_SAMPLE_EMOJI, option.tone)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Card>
+
       <Separator style={{ marginVertical: 16 }} />
       <View style={styles.bottomSection}>
         <Button
@@ -351,6 +391,37 @@ export function AccountTab() {
 }
 
 const styles = StyleSheet.create({
+  skinToneCard: {
+    marginTop: 16,
+    padding: 16,
+    gap: 8,
+  },
+  skinToneTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  skinToneHint: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  skinToneOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  skinToneOption: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skinToneEmoji: {
+    fontSize: 24,
+    transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET }],
+  },
   profileCard: {
     padding: 20,
     alignItems: 'center',

@@ -1,9 +1,11 @@
-import React, { useState, useCallback, useMemo, memo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, memo, useRef } from 'react';
 import {
   FlatList,
+  Keyboard,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,13 +14,29 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { useTheme } from '@/hooks/useTheme';
 import { EMOJI_CATEGORIES, type EmojiCategory } from '@/constants/emojiData';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { selectEmojiSkinTone } from '@/store/slices/usersSlice';
+import { saveEmojiSkinTone } from '@/store/actions/userActions';
+import {
+  SKIN_TONE_OPTIONS,
+  SKIN_TONE_SAMPLE_EMOJI,
+  applySkinTone,
+  emojiMatchKey,
+  getSkinTone,
+  supportsSkinTone,
+} from '@/lib/emoji/skinTone';
+import type { EmojiSkinTone } from '@/models/types';
 
 const NUM_COLUMNS = 8;
 const EMOJI_CELL_SIZE = 44;
+/** Left and right inset of the sheet's content (search box, tabs, grid ink). */
+const SHEET_INSET = 16;
 const HEADER_HEIGHT = 36;
-const SINGLE_EMOJI_REGEX = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$/u;
+// One emoji, optionally skin-toned (U+1F3FB–1F3FF) or a ZWJ sequence of them.
+const SINGLE_EMOJI_REGEX = /^(?:\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$/u;
 
 function isValidSingleEmoji(value: string): boolean {
   return SINGLE_EMOJI_REGEX.test(value.trim());
@@ -34,17 +52,25 @@ interface EmojiPickerProps {
 /* ── Individual emoji cell (pure) ───────────────────────────── */
 const EmojiCell = memo(function EmojiCell({
   emoji,
+  skinTone,
+  cellWidth,
   onPress,
+  onLongPress,
 }: {
   emoji: string;
+  skinTone: EmojiSkinTone | null;
+  cellWidth: number;
   onPress: (emoji: string) => void;
+  onLongPress: (emoji: string) => void;
 }) {
+  const toned = applySkinTone(emoji, skinTone);
   return (
     <Pressable
-      onPress={() => onPress(emoji)}
-      style={styles.emojiCell}
+      onPress={() => onPress(toned)}
+      onLongPress={supportsSkinTone(emoji) ? () => onLongPress(emoji) : undefined}
+      style={[styles.emojiCell, { width: cellWidth }]}
     >
-      <Text style={styles.emojiCellText}>{emoji}</Text>
+      <Text style={styles.emojiCellText}>{toned}</Text>
     </Pressable>
   );
 });
@@ -66,6 +92,8 @@ function buildSections(
 ): SectionItem[] {
   const items: SectionItem[] = [];
   const lowerSearch = search.toLowerCase();
+  // Pasting a skin-toned emoji (👍🏾) finds the emoji (👍) whatever tone the user prefers.
+  const searchKey = emojiMatchKey(lowerSearch.trim());
 
   for (const cat of categories) {
     const titleMatch = search
@@ -75,7 +103,7 @@ function buildSections(
     const emojis = search
       ? titleMatch
         ? cat.emojis
-        : cat.emojis.filter((e) => e.toLowerCase().includes(lowerSearch))
+        : cat.emojis.filter((e) => { return emojiMatchKey(e).includes(searchKey); })
       : cat.emojis;
 
     if (emojis.length === 0) continue;
@@ -96,15 +124,21 @@ function buildSections(
 /* ── Row renderer (pure) ────────────────────────────────────── */
 const EmojiRow = memo(function EmojiRow({
   emojis,
+  skinTone,
+  cellWidth,
   onPress,
+  onLongPress,
 }: {
   emojis: string[];
+  skinTone: EmojiSkinTone | null;
+  cellWidth: number;
   onPress: (emoji: string) => void;
+  onLongPress: (emoji: string) => void;
 }) {
   return (
     <View style={styles.row}>
       {emojis.map((e) => (
-        <EmojiCell key={e} emoji={e} onPress={onPress} />
+        <EmojiCell key={e} emoji={e} skinTone={skinTone} cellWidth={cellWidth} onPress={onPress} onLongPress={onLongPress} />
       ))}
     </View>
   );
@@ -114,8 +148,29 @@ const EmojiRow = memo(function EmojiRow({
 export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }: EmojiPickerProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  // Spread the 8 columns across the sheet so the first and last emoji sit SHEET_INSET from the
+  // edges, like the search box above (fixed 44pt cells left the spare width all on the right).
+  const gridLayout = useMemo(() => {
+    const glyphInk = 26;
+    // Solve sidePadding + (cellWidth - glyphInk) / 2 = SHEET_INSET with
+    // cellWidth = (windowWidth - 2 * sidePadding) / NUM_COLUMNS.
+    const sidePadding = Math.max(
+      0,
+      ((SHEET_INSET + glyphInk / 2 - windowWidth / (2 * NUM_COLUMNS)) * NUM_COLUMNS) / (NUM_COLUMNS - 1),
+    );
+    return {
+      sidePadding,
+      cellWidth: (windowWidth - 2 * sidePadding) / NUM_COLUMNS,
+      headerInset: Math.max(0, SHEET_INSET - sidePadding),
+    };
+  }, [windowWidth]);
+  const dispatch = useAppDispatch();
+  const skinTone = useAppSelector(selectEmojiSkinTone);
   const [search, setSearch] = useState('');
+  const [toneMenuOpen, setToneMenuOpen] = useState(false);
+  /** Base emoji whose skin tone variants are showing (long-press on a cell). */
+  const [variantBase, setVariantBase] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState(
     EMOJI_CATEGORIES[0].key,
   );
@@ -145,12 +200,65 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
     if (manualEmojiInput.length === 0) return false;
     return isValidSingleEmoji(manualEmojiInput);
   }, [manualEmojiInput]);
+  // Words ("hand", "food") are a category search, not a pasted emoji: don't flag them as invalid.
+  const showManualEntry =
+    manualEmojiInput.length > 0 && (isManualEmojiValid || !/[a-z0-9\s]/i.test(manualEmojiInput));
+  // A pasted emoji that takes a skin tone can be used as pasted or in the user's own tone.
+  const manualToneChoice = useMemo(() => {
+    if (!isManualEmojiValid || !supportsSkinTone(manualEmojiInput)) {
+      return null;
+    }
+    const pastedTone = getSkinTone(manualEmojiInput);
+    const yours = applySkinTone(manualEmojiInput, skinTone);
+    return {
+      asPasted: manualEmojiInput,
+      yours,
+      pastedTone,
+      differs: yours !== manualEmojiInput,
+    };
+  }, [isManualEmojiValid, manualEmojiInput, skinTone]);
+
+  const handleChooseDefaultTone = useCallback((tone: EmojiSkinTone | null) => {
+    void dispatch(saveEmojiSkinTone(tone));
+    setToneMenuOpen(false);
+  }, [dispatch]);
+
+  const handleLongPressEmoji = useCallback((emoji: string) => {
+    setVariantBase(emoji);
+  }, []);
+  // The sheet sits above the keyboard while searching, so results aren't hidden under it.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSubscription = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, [visible]);
+
   const sheetHeight = useMemo(() => {
     const isCompact = variant === 'compact';
     const ratio = isCompact ? 0.55 : 0.75;
     const minHeight = isCompact ? 340 : 360;
-    return Math.max(minHeight, Math.floor(windowHeight * ratio));
-  }, [variant, windowHeight]);
+    const restingHeight = Math.max(minHeight, Math.floor(windowHeight * ratio));
+    if (keyboardHeight === 0) {
+      return restingHeight;
+    }
+    // Leave the status bar and a strip of backdrop (to tap and dismiss) above the sheet.
+    const roomAboveKeyboard = windowHeight - keyboardHeight - insets.top - 40;
+    return Math.min(restingHeight, roomAboveKeyboard);
+  }, [insets.top, keyboardHeight, variant, windowHeight]);
 
   const handleSelect = useCallback(
     (emoji: string) => {
@@ -203,21 +311,31 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
       if (item.type === 'header') {
         return (
           <Text
-            style={[styles.sectionHeader, { color: theme.mutedForeground }]}
+            style={[styles.sectionHeader, { color: theme.mutedForeground, paddingHorizontal: gridLayout.headerInset }]}
           >
             {item.title}
           </Text>
         );
       }
-      return <EmojiRow emojis={item.emojis} onPress={handleSelect} />;
+      return (
+        <EmojiRow
+          emojis={item.emojis}
+          skinTone={skinTone}
+          cellWidth={gridLayout.cellWidth}
+          onPress={handleSelect}
+          onLongPress={handleLongPressEmoji}
+        />
+      );
     },
-    [handleSelect, theme.mutedForeground],
+    [gridLayout.cellWidth, handleLongPressEmoji, handleSelect, skinTone, theme.mutedForeground],
   );
 
   const keyExtractor = useCallback((item: SectionItem) => item.key, []);
 
   const handleClose = useCallback(() => {
     setSearch('');
+    setToneMenuOpen(false);
+    setVariantBase(null);
     onClose();
   }, [onClose]);
 
@@ -259,7 +377,8 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
               styles.sheet,
               {
                 backgroundColor: theme.card,
-                paddingBottom: insets.bottom + 8,
+                paddingBottom: keyboardHeight > 0 ? 8 : insets.bottom + 8,
+                marginBottom: keyboardHeight,
                 height: sheetHeight,
               },
             ]}
@@ -271,6 +390,14 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
               <Text style={[styles.sheetTitle, { color: theme.foreground }]}>
                 Pick an emoji
               </Text>
+              <Pressable
+                onPress={() => { setToneMenuOpen((open) => { return !open; }); }}
+                hitSlop={8}
+                accessibilityLabel="Change skin tone"
+                style={[styles.toneButton, { borderColor: toneMenuOpen ? theme.primary : theme.border }]}
+              >
+                <Text style={styles.toneButtonEmoji}>{applySkinTone(SKIN_TONE_SAMPLE_EMOJI, skinTone)}</Text>
+              </Pressable>
               <Pressable onPress={handleClose} hitSlop={8}>
                 <Text
                   style={[
@@ -282,6 +409,31 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                 </Text>
               </Pressable>
             </View>
+
+            {toneMenuOpen ? (
+              <View style={[styles.toneRow, { borderBottomColor: theme.border }]}>
+                <Text style={[styles.toneRowLabel, { color: theme.mutedForeground }]}>Your skin tone</Text>
+                <View style={styles.toneOptions}>
+                  {SKIN_TONE_OPTIONS.map((option) => (
+                    <Pressable
+                      key={option.label}
+                      onPress={() => { handleChooseDefaultTone(option.tone); }}
+                      accessibilityLabel={`${option.label} skin tone`}
+                      style={[
+                        styles.toneOption,
+                        {
+                          // Unselected options keep a faint ring (as in Account) so dark tones read on dark sheets.
+                          borderColor: option.tone === skinTone ? theme.primary : theme.border,
+                          backgroundColor: option.tone === skinTone ? `${theme.primary}18` : 'transparent',
+                        },
+                      ]}
+                    >
+                      <Text style={styles.toneOptionEmoji}>{applySkinTone(SKIN_TONE_SAMPLE_EMOJI, option.tone)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
             {/* Search */}
             <View style={styles.searchContainer}>
@@ -320,7 +472,8 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                   </Pressable>
                 )}
               </View>
-              {manualEmojiInput.length > 0 && (
+              {/* When the pasted emoji's tone differs from the user's, the two choices below replace this row. */}
+              {showManualEntry && !manualToneChoice?.differs && (
                 <View
                   style={[
                     styles.customEntryButton,
@@ -349,6 +502,35 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                   ) : null}
                 </View>
               )}
+              {manualToneChoice?.differs ? (
+                <View style={styles.toneChoiceRow}>
+                  <Pressable
+                    onPress={() => handleSelect(manualToneChoice.asPasted)}
+                    style={[styles.toneChoiceButton, { borderColor: theme.border, backgroundColor: theme.background }]}
+                  >
+                    <Text style={styles.toneChoiceEmoji}>{manualToneChoice.asPasted}</Text>
+                    <Text style={[styles.toneChoiceText, { color: theme.foreground }]}>As pasted</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => handleSelect(manualToneChoice.yours)}
+                    style={[styles.toneChoiceButton, { borderColor: theme.border, backgroundColor: theme.background }]}
+                  >
+                    <Text style={styles.toneChoiceEmoji}>{manualToneChoice.yours}</Text>
+                    <Text style={[styles.toneChoiceText, { color: theme.foreground }]}>Your tone</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              {manualToneChoice && manualToneChoice.pastedTone !== skinTone ? (
+                <Pressable
+                  onPress={() => { handleChooseDefaultTone(manualToneChoice.pastedTone); }}
+                  hitSlop={6}
+                  style={styles.makeDefaultLink}
+                >
+                  <Text style={[styles.makeDefaultText, { color: theme.primary }]}>
+                    Make {applySkinTone(SKIN_TONE_SAMPLE_EMOJI, manualToneChoice.pastedTone)} my default skin tone
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {/* Category tabs */}
@@ -369,6 +551,33 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                 </Pressable>
               ))}
             </View>
+
+            {variantBase ? (
+              <View style={[styles.variantStrip, { borderColor: theme.border, backgroundColor: theme.background }]}>
+                <Text style={[styles.variantLabel, { color: theme.mutedForeground }]}>Pick a tone for {variantBase}</Text>
+                <View style={styles.toneOptions}>
+                  {SKIN_TONE_OPTIONS.map((option) => {
+                    const variant = applySkinTone(variantBase, option.tone);
+                    return (
+                      <Pressable
+                        key={option.label}
+                        onPress={() => {
+                          setVariantBase(null);
+                          handleSelect(variant);
+                        }}
+                        accessibilityLabel={`${option.label} skin tone`}
+                        style={styles.toneOption}
+                      >
+                        <Text style={styles.variantEmoji}>{variant}</Text>
+                      </Pressable>
+                    );
+                  })}
+                  <Pressable onPress={() => { setVariantBase(null); }} hitSlop={8} style={styles.variantClose}>
+                    <Text style={[styles.closeButton, { color: theme.mutedForeground }]}>✕</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
 
             {/* Emoji grid */}
             <FlatList
@@ -397,7 +606,7 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
                 }, 100);
               }}
               style={styles.list}
-              contentContainerStyle={styles.listContent}
+              contentContainerStyle={[styles.listContent, { paddingHorizontal: gridLayout.sidePadding }]}
               keyboardShouldPersistTaps="handled"
               onScroll={handleScroll}
               scrollEventThrottle={16}
@@ -498,6 +707,98 @@ const styles = StyleSheet.create({
   customEntryActionText: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  toneButton: {
+    marginLeft: 'auto',
+    marginRight: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toneButtonEmoji: {
+    fontSize: 18,
+    transform: [{ translateX: 18 * SKIN_TONE_SAMPLE_OFFSET }],
+  },
+  toneRow: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  toneRowLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  toneOptions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  toneOption: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toneOptionEmoji: {
+    fontSize: 24,
+    transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET }],
+  },
+  toneChoiceRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  toneChoiceButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  toneChoiceEmoji: {
+    fontSize: 22,
+  },
+  toneChoiceText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  makeDefaultLink: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+  },
+  makeDefaultText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  variantStrip: {
+    marginHorizontal: 12,
+    marginBottom: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+  },
+  variantEmoji: {
+    fontSize: 24,
+  },
+  variantLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  variantClose: {
+    marginLeft: 'auto',
+    paddingHorizontal: 4,
   },
   categoryTab: {
     flex: 1,

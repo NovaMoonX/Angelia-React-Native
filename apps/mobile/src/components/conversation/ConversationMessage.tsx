@@ -64,7 +64,7 @@ export function ConversationMessage({
     return (
       <View style={styles.systemRow}>
         {canOpenAuthorProfile ? (
-          <Pressable onPress={onAvatarPress}>{avatarNode}</Pressable>
+          <Pressable onPress={onAvatarPress} onLongPress={onOpenActions}>{avatarNode}</Pressable>
         ) : (
           avatarNode
         )}
@@ -144,7 +144,7 @@ export function ConversationMessage({
       })}
 
       {canOpenAuthorProfile ? (
-        <Pressable onPress={onAvatarPress}>{avatarNode}</Pressable>
+        <Pressable onPress={onAvatarPress} onLongPress={onOpenActions}>{avatarNode}</Pressable>
       ) : (
         avatarNode
       )}
@@ -178,6 +178,7 @@ export function ConversationMessage({
             currentUserId={currentUserId}
             onToggleReaction={onToggleReaction!}
             onOpenReactionPicker={onOpenReactionPicker!}
+            onLongPress={onOpenActions}
           />
         ) : null}
       </View>

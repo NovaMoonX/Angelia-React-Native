@@ -1,7 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
-import { formatList } from '@/lib/formatList';
 
 interface ReactionDisplayProps {
   emoji: string;
@@ -9,6 +8,16 @@ interface ReactionDisplayProps {
   names: string[];
   currentUserReacted: boolean;
   onClick: () => void;
+  onLongPress?: () => void;
+  /** Emoji and count only, for rows with many different reactions. */
+  compact?: boolean;
+}
+
+/** Keeps a chip short however many people reacted: "Jamie C.", "You and Sam O.", "You, Jamie C. +10". */
+export function formatReactorLabel(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names[0]}, ${names[1]} +${names.length - 2}`;
 }
 
 export function ReactionDisplay({
@@ -17,12 +26,16 @@ export function ReactionDisplay({
   names,
   currentUserReacted,
   onClick,
+  onLongPress,
+  compact = false,
 }: ReactionDisplayProps) {
   const { theme } = useTheme();
 
   return (
     <Pressable
       onPress={onClick}
+      onLongPress={onLongPress}
+      accessibilityLabel={`${emoji} ${count}: ${names.join(', ')}`}
       style={[
         styles.container,
         {
@@ -43,7 +56,7 @@ export function ReactionDisplay({
           },
         ]}
       >
-        {formatList(names)}
+        {compact ? String(count) : formatReactorLabel(names)}
       </Text>
     </Pressable>
   );
@@ -59,10 +72,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
   },
+  // Explicit line heights: without one, iOS sizes the line for the text font and clips the taller
+  // emoji glyph at large Dynamic Type sizes.
   emoji: {
     fontSize: 16,
+    lineHeight: 22,
   },
   label: {
     fontSize: 12,
+    lineHeight: 16,
   },
 });

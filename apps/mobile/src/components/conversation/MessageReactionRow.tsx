@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { AddReactionIcon } from '@/components/AddReactionIcon';
 import { ReactionDisplay } from '@/components/ReactionDisplay';
 import { useAppSelector } from '@/store/hooks';
-import { selectAllUsersMapById } from '@/store/slices/usersSlice';
+import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { getMessageReactionDisplayGroups } from '@/lib/message/messageReaction.utils';
 
@@ -13,17 +13,26 @@ interface MessageReactionRowProps {
   currentUserId: string | null;
   onToggleReaction: (emoji: string) => void;
   onOpenReactionPicker: () => void;
+  /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
+  onLongPress?: () => void;
 }
+
+/** With this many different emoji, chips show emoji + count only so the row stays compact. */
+const COMPACT_CHIP_THRESHOLD = 6;
 
 export function MessageReactionRow({
   reactions,
   currentUserId,
   onToggleReaction,
   onOpenReactionPicker,
+  onLongPress,
 }: MessageReactionRowProps) {
   const { theme } = useTheme();
   const usersMap = useAppSelector(selectAllUsersMapById);
-  const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId);
+  const skinTone = useAppSelector(selectEmojiSkinTone);
+  // Skin tones of one emoji share a pill (👍 + 👍🏾), like Slack.
+  const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId, skinTone);
+  const compact = groups.length >= COMPACT_CHIP_THRESHOLD;
 
   if (groups.length === 0) {
     return (
@@ -32,6 +41,9 @@ export function MessageReactionRow({
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           onOpenReactionPicker();
         }}
+        onLongPress={onLongPress}
+        accessibilityRole="button"
+        accessibilityLabel="Add reaction"
         style={[styles.addOnlyButton, { borderColor: theme.border }]}
         hitSlop={8}
       >
@@ -44,15 +56,17 @@ export function MessageReactionRow({
     <View style={styles.row}>
       {groups.map((group) => (
         <ReactionDisplay
-          key={group.emoji}
+          key={group.key}
           emoji={group.emoji}
           count={group.count}
           names={group.names}
           currentUserReacted={group.currentUserReacted}
+          compact={compact}
           onClick={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onToggleReaction(group.emoji);
+            onToggleReaction(group.toggleEmoji);
           }}
+          onLongPress={onLongPress}
         />
       ))}
       <Pressable
@@ -60,6 +74,10 @@ export function MessageReactionRow({
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           onOpenReactionPicker();
         }}
+        onLongPress={onLongPress}
+        accessibilityRole="button"
+        accessibilityLabel="Add reaction"
+        hitSlop={8}
         style={[styles.addButton, { borderColor: theme.border }]}
       >
         <AddReactionIcon size={16} color={theme.mutedForeground} />

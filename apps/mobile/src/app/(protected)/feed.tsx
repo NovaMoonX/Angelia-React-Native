@@ -65,6 +65,7 @@ import {
 	NOTIFICATION_SETTINGS_NOTICE_VERSION,
 	POST_TIERS,
 } from '@/models/constants';
+import { selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import type { Post, PostTier, Reaction, UserStatus } from '@/models/types';
 
 const INITIAL_PAGE = 10;
@@ -88,6 +89,7 @@ export default function FeedScreen() {
 	const postsLoaded = useAppSelector((state) => state.posts.loaded);
 	const channels = useAppSelector(selectAllChannels);
 	const currentUser = useAppSelector((state) => state.users.currentUser);
+	const emojiSkinTone = useAppSelector(selectEmojiSkinTone);
 	const isDemo = useAppSelector((state) => state.demo.isActive);
 	const hasPendingActivity = useAppSelector(selectHasAnyPendingActivity);
 	const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
@@ -732,6 +734,7 @@ export default function FeedScreen() {
 				reactions: item.reactions,
 				currentUserId: currentUser?.id ?? null,
 				max: 10,
+				skinTone: emojiSkinTone,
 			});
 
 			return (
@@ -766,6 +769,7 @@ export default function FeedScreen() {
 			openFeedReactionPill,
 			openFeedReactionPicker,
 			router,
+			emojiSkinTone,
 		],
 	);
 

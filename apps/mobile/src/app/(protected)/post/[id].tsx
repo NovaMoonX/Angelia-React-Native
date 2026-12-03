@@ -20,7 +20,7 @@ import { AudioAttachmentPlayer } from '@/components/AudioAttachmentPlayer';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { selectPostById, selectPostAuthor, selectPostChannel } from '@/store/slices/postsSlice';
 import { selectMessages, setMessages } from '@/store/slices/conversationSlice';
-import { selectAllUsersMapById } from '@/store/slices/usersSlice';
+import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import { selectChannelsRevision } from '@/store/slices/channelsSlice';
 import { ensurePostLeaveSuggestionsLoaded, selectPostLeaveSuggestionsEntry } from '@/store/slices/postLeaveSuggestionsSlice';
 import { usePostComments } from '@/hooks/usePostComments';
@@ -31,7 +31,8 @@ import { useSentPrivateNotes } from '@/hooks/useSentPrivateNotes';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { useActionModal } from '@/hooks/useActionModal';
-import { compareReactionGroupPriority, getSuggestedReactionEmojis } from '@/lib/reaction/reaction.utils';
+import { compareReactionGroupPriority, getSuggestedReactionEmojis, groupReactionsBySkinTone } from '@/lib/reaction/reaction.utils';
+import { applySkinTone, emojiMatchKey } from '@/lib/emoji/skinTone';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { getColorPair } from '@/lib/channel/channel.utils';
 import { getPostAuthorName, getPostExpiryInfo } from '@/lib/post/post.utils';
@@ -51,6 +52,15 @@ import { CircleJoinSuggestionsModal } from '@/components/CircleJoinSuggestionsMo
 import { sendJoinRequest } from '@/store/actions/inviteActions';
 import type { Reaction, MediaItem, Channel } from '@/models/types';
 
+interface ReactionPill {
+	key: string;
+	emoji: string;
+	count: number;
+	currentUserReacted: boolean;
+	currentUserVariants: string[];
+	names: string[];
+}
+
 export default function PostDetailScreen() {
 	const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
 	const dispatch = useAppDispatch();
@@ -68,6 +78,7 @@ export default function PostDetailScreen() {
 	const channelRevision = useAppSelector(selectChannelsRevision);
 	const conversationMessages = useAppSelector((state) => selectMessages(state, id || ''));
 	const usersMap = useAppSelector(selectAllUsersMapById);
+	const emojiSkinTone = useAppSelector(selectEmojiSkinTone);
 	const outgoingJoinRequests = useAppSelector((state) => state.invites.outgoing);
 	const { comments: postComments } = usePostComments({ postId: id });
 	const currentUserId = currentUser?.id ?? '';
@@ -241,57 +252,32 @@ export default function PostDetailScreen() {
 		setActiveCarouselIndex(index);
 	};
 
-	// Group reactions by emoji, sorted by count, oldest reaction, then emoji strength.
+	// Group reactions by emoji (skin tones combined, like Slack), sorted by count, oldest reaction,
+	// then emoji strength.
 	const reactionGroups = useMemo(() => {
-		if (!post || !currentUser) return [] as { emoji: string; count: number; currentUserReacted: boolean; names: string[] }[];
-		const groups: Record<string, { count: number; oldestTimestamp: number; currentUserReacted: boolean; names: string[] }> = {};
-		post.reactions.forEach((r) => {
-			const timestamp = typeof r.timestamp === 'number' ? r.timestamp : 0;
-			if (!groups[r.emoji]) {
-				groups[r.emoji] = {
-					count: 0,
-					oldestTimestamp: timestamp,
-					currentUserReacted: false,
-					names: [],
-				};
-			}
-			groups[r.emoji].count += 1;
-			if (timestamp < groups[r.emoji].oldestTimestamp) {
-				groups[r.emoji].oldestTimestamp = timestamp;
-			}
-			if (r.userId === currentUser.id) {
-				groups[r.emoji].currentUserReacted = true;
-				groups[r.emoji].names.unshift('You');
-			} else {
-				const reactingUser = usersMap[r.userId];
-				groups[r.emoji].names.push(getUserDisplayName(reactingUser, currentUser.id, r.userId, 'first-last-initial'));
-			}
-		});
-		return Object.entries(groups)
-			.map(([emoji, data]) => {
-				return {
-					emoji,
-					count: data.count,
-					oldestTimestamp: data.oldestTimestamp,
-					currentUserReacted: data.currentUserReacted,
-					names: data.names,
-				};
-			})
+		if (!post || !currentUser) return [] as ReactionPill[];
+		return groupReactionsBySkinTone(post.reactions, currentUser.id, emojiSkinTone)
 			.sort((a, b) => {
-				return compareReactionGroupPriority(
-					{ emoji: a.emoji, count: a.count, oldestTimestamp: a.oldestTimestamp },
-					{ emoji: b.emoji, count: b.count, oldestTimestamp: b.oldestTimestamp },
-				);
+				return compareReactionGroupPriority(a, b);
 			})
-			.map((group) => {
+			.map((group): ReactionPill => {
+				const currentUserReacted = group.currentUserVariants.length > 0;
+				const names = group.userIds
+					.filter((userId) => userId !== currentUser.id)
+					.map((userId) => getUserDisplayName(usersMap[userId], currentUser.id, userId, 'first-last-initial'));
+				if (currentUserReacted) {
+					names.unshift('You');
+				}
 				return {
+					key: group.key,
 					emoji: group.emoji,
 					count: group.count,
-					currentUserReacted: group.currentUserReacted,
-					names: group.names,
+					currentUserReacted,
+					currentUserVariants: group.currentUserVariants,
+					names,
 				};
 			});
-	}, [post, currentUser, usersMap]);
+	}, [post, currentUser, usersMap, emojiSkinTone]);
 
 	const suggestedReactionEmojis = useMemo(() => {
 		if (!post || !currentUser) {
@@ -301,8 +287,9 @@ export default function PostDetailScreen() {
 			reactions: post.reactions,
 			currentUserId: currentUser.id,
 			max: 12,
+			skinTone: emojiSkinTone,
 		});
-	}, [post, currentUser]);
+	}, [post, currentUser, emojiSkinTone]);
 
 	const circleSuggestions = useMemo(() => {
 		const seenIdSet = new Set(seenCircleSuggestionIds);
@@ -533,6 +520,16 @@ export default function PostDetailScreen() {
 		// Prevent adding the same reaction twice
 		const alreadyReactedWithEmoji = post.reactions.some((r) => r.userId === currentUser.id && r.emoji === emoji);
 		if (alreadyReactedWithEmoji) return;
+		// Skin tones of one emoji are one reaction: picking 👍🏿 replaces your 👍🏾.
+		const key = emojiMatchKey(emoji);
+		const otherTones = Array.from(new Set(
+			post.reactions
+				.filter((r) => r.userId === currentUser.id && emojiMatchKey(r.emoji) === key)
+				.map((r) => r.emoji),
+		));
+		for (const variant of otherTones) {
+			await handleRemoveSingleEmojiReaction(variant);
+		}
 		const newReaction: Reaction = { emoji, userId: currentUser.id, timestamp: Date.now() };
 
 		try {
@@ -542,13 +539,16 @@ export default function PostDetailScreen() {
 		}
 	};
 
-	const handleReactionGroupPress = async (group: { emoji: string; currentUserReacted: boolean }) => {
+	const handleReactionGroupPress = async (group: ReactionPill) => {
 		void Haptics.selectionAsync().catch(() => {});
 		if (group.currentUserReacted) {
-			await handleRemoveSingleEmojiReaction(group.emoji);
+			for (const variant of group.currentUserVariants) {
+				await handleRemoveSingleEmojiReaction(variant);
+			}
 			return;
 		}
-		await handleReaction(group.emoji);
+		// Joining someone's 👍🏿 adds 👍 in your own tone.
+		await handleReaction(applySkinTone(group.emoji, emojiSkinTone));
 	};
 
 	const handleRemoveSingleEmojiReaction = async (emoji: string) => {
@@ -686,7 +686,7 @@ export default function PostDetailScreen() {
 						<View style={styles.reactionGroups}>
 							{reactionGroups.map((group) => (
 								<ReactionDisplay
-									key={group.emoji}
+									key={group.key}
 									emoji={group.emoji}
 									count={group.count}
 									names={group.names}

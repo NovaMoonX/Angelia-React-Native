@@ -63,6 +63,8 @@ export async function seedCore(context: SeedContext): Promise<SeedResult> {
         onboardingComplete: true,
       },
       customChannelCount: 0,
+      // Jamie uses a skin tone so her reactions show one; Alex starts on the default.
+      emojiSkinTone: fixture.uid === FIXTURE_USERS.jamie.uid ? 'medium-dark' : null,
     });
     batch.set(context.firestore.collection('channels').doc(dailyChannelId(fixture.uid)), {
       id: dailyChannelId(fixture.uid),
