@@ -345,7 +345,10 @@ export default function PrivateNoteThreadScreen() {
                 }}
                 onOpenReactionPicker={() => messageActions.openReactionPicker(item.message)}
                 onRemoveImage={(image) => {
-                  void messageActions.removeImage(item.message, image);
+                  void messageActions.removeImage(item.message, image, { confirmed: true });
+                }}
+                onDeleteMessage={() => {
+                  void messageActions.handleDelete(item.message, undefined, { confirmed: true });
                 }}
               />
             )}

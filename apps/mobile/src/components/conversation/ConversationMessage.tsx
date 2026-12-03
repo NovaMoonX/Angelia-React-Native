@@ -32,6 +32,8 @@ interface ConversationMessageProps {
   onOpenReactionPicker?: () => void;
   /** Unsend one photo (author only; the viewer shows the button when set). */
   onRemoveImage?: (image: MessageImage) => void;
+  /** Delete the whole message (already confirmed by the viewer). */
+  onDeleteMessage?: () => void;
 }
 
 export function ConversationMessage({
@@ -50,6 +52,7 @@ export function ConversationMessage({
   onToggleReaction,
   onOpenReactionPicker,
   onRemoveImage,
+  onDeleteMessage,
 }: ConversationMessageProps) {
   const author = useAppSelector((state) =>
     state.users.users.find((u) => u.id === message.authorId),
@@ -208,6 +211,8 @@ export function ConversationMessage({
             style={hasText ? styles.images : styles.imagesAlone}
             canRemoveImages={Boolean(onRemoveImage) && message.authorId === currentUserId}
             onRemoveImage={onRemoveImage}
+            onDeleteMessage={onDeleteMessage}
+            isOnlyContent={!hasText && (message.images?.length ?? 0) === 1}
           />
         ) : null}
 

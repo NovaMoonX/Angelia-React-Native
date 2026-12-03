@@ -47,6 +47,11 @@ interface MediaGalleryViewerProps {
   canRemove?: (index: number) => boolean;
   /** Label of the remove button, e.g. "Unsend photo". */
   removeLabel?: string;
+  /**
+   * Confirm before `onRemove`, shown inside the viewer: the app's confirm dialog is a modal of its
+   * own and iOS won't present it over this one.
+   */
+  confirmRemove?: (index: number) => { title: string; message: string; confirmText: string };
 }
 
 const BUTTON_SIZE = 44;
@@ -137,12 +142,14 @@ function GalleryContent({
   onRemove,
   canRemove,
   removeLabel,
+  confirmRemove,
 }: Omit<MediaGalleryViewerProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const total = items.length;
   const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), Math.max(total - 1, 0)));
   const [zoomed, setZoomed] = useState(false);
+  const [confirmingIndex, setConfirmingIndex] = useState<number | null>(null);
   const listRef = useRef<FlatList<GalleryItem>>(null);
   const indexRef = useRef(index);
 
@@ -283,7 +290,13 @@ function GalleryContent({
           {showRemove ? (
             <Pressable
               style={styles.removeButton}
-              onPress={() => onRemove?.(index)}
+              onPress={() => {
+                if (confirmRemove) {
+                  setConfirmingIndex(index);
+                  return;
+                }
+                onRemove?.(index);
+              }}
               accessibilityRole="button"
               accessibilityLabel={removeLabel ?? 'Remove'}
             >
@@ -291,6 +304,34 @@ function GalleryContent({
               <Text style={styles.removeText}>{removeLabel ?? 'Remove'}</Text>
             </Pressable>
           ) : null}
+        </View>
+      ) : null}
+      {confirmingIndex !== null && confirmRemove ? (
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmCard} accessibilityViewIsModal>
+            <Text style={styles.confirmTitle}>{confirmRemove(confirmingIndex).title}</Text>
+            <Text style={styles.confirmMessage}>{confirmRemove(confirmingIndex).message}</Text>
+            <View style={styles.confirmActions}>
+              <Pressable
+                style={styles.confirmButton}
+                onPress={() => setConfirmingIndex(null)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.confirmButton, styles.confirmDestructive]}
+                onPress={() => {
+                  const target = confirmingIndex;
+                  setConfirmingIndex(null);
+                  onRemove?.(target);
+                }}
+                accessibilityRole="button"
+              >
+                <Text style={styles.confirmDestructiveText}>{confirmRemove(confirmingIndex).confirmText}</Text>
+              </Pressable>
+            </View>
+          </View>
         </View>
       ) : null}
     </GestureHandlerRootView>
@@ -319,6 +360,58 @@ export function MediaGalleryViewer({ visible, ...rest }: MediaGalleryViewerProps
 }
 
 const styles = StyleSheet.create({
+  confirmBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 16,
+    backgroundColor: '#1F2937',
+    padding: 20,
+    gap: 8,
+  },
+  confirmTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '700',
+  },
+  confirmMessage: {
+    color: '#D1D5DB',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 8,
+  },
+  confirmButton: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmDestructive: {
+    backgroundColor: '#DC2626',
+  },
+  confirmCancelText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  confirmDestructiveText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
   overlay: {
     flex: 1,
     backgroundColor: '#000',

@@ -110,13 +110,17 @@ export function useMessageActions({
     setEmojiPickerMessage(null);
   }, [actionMessage, emojiPickerMessage, toggleReaction]);
 
-  const handleDelete = useCallback(async (message: Message, copy?: { title: string; message: string }) => {
+  const handleDelete = useCallback(async (
+    message: Message,
+    copy?: { title: string; message: string },
+    options?: { confirmed?: boolean },
+  ) => {
     if (!currentUserId || message.authorId !== currentUserId || !isPersistedMessage(message)) {
       return;
     }
 
     const hasImages = (message.images?.length ?? 0) > 0;
-    const ok = await confirm({
+    const ok = options?.confirmed || await confirm({
       title: copy?.title ?? 'Delete this message?',
       message: copy?.message
         ?? (hasImages ? 'Its photos will be deleted too. This cannot be undone.' : 'This cannot be undone.'),
@@ -165,12 +169,18 @@ export function useMessageActions({
   }, [context, dispatch]);
 
   /** Unsend one photo/GIF of your own message; offers to delete the message when it's the only content. */
-  const removeImage = useCallback(async (message: Message, image: MessageImage) => {
+  // `confirmed`: the caller already asked (the full-screen viewer confirms inside itself, since the
+  // app's confirm dialog can't show over it on iOS).
+  const removeImage = useCallback(async (
+    message: Message,
+    image: MessageImage,
+    options?: { confirmed?: boolean },
+  ) => {
     if (!currentUserId || message.authorId !== currentUserId || !isPersistedMessage(message)) {
       return;
     }
 
-    const ok = await confirm({
+    const ok = options?.confirmed || await confirm({
       title: 'Unsend this photo?',
       message: "It's removed for everyone.",
       confirmText: 'Unsend',
