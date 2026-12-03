@@ -15,6 +15,7 @@ import { Separator } from '@/components/ui/Separator';
 import { Textarea } from '@/components/ui/Textarea';
 import { NowStatusModal } from '@/components/NowStatusModal';
 import { WhatsNewHistoryModal } from '@/components/account/WhatsNewHistoryModal';
+import { AppVersionFooter } from '@/components/account/AppVersionFooter';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
@@ -385,19 +386,18 @@ export function AccountTab() {
         </Button>
       </View>
 
-      {/* A light row rather than a fourth full button: opened rarely, and it shows the app
-          version (handy for beta feedback). */}
+      {/* A light row rather than a fourth full button: opened rarely. The version sits just below
+          (AppVersionFooter), handy for beta feedback. */}
       <Pressable
         onPress={() => setWhatsNewOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`What's new, version ${APP_VERSION}`}
+        accessibilityLabel="What's new"
         style={({ pressed }) => [styles.whatsNewRow, { opacity: pressed ? 0.6 : 1 }]}
       >
-        <Text style={[styles.whatsNewRowText, { color: theme.mutedForeground }]}>
-          What's new · Version {APP_VERSION}
-        </Text>
+        <Text style={[styles.whatsNewRowText, { color: theme.mutedForeground }]}>What's new</Text>
         <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
       </Pressable>
+      <AppVersionFooter />
 
       <WhatsNewHistoryModal visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
 

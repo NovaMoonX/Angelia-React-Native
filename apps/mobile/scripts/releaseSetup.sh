@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # One-time setup for the mobile release pipeline (.github/workflows/mobile-release.yml and mobile-pr-builds.yml).
 # Every step checks first and skips what is already done, and no secret is ever printed, so it is safe to re-run.
-#   npm run release:setup          does every step a CLI can, and walks you through the few that need a browser
+#   npm run release:setup          signs in to gcloud, firebase, gh and eas itself when they are signed out or expired,
+#                                  then does every step a CLI can, and walks you through the few that need a browser
 #   npm run release:check          read-only: reports what is missing and whether a release would get past its checks
+#                                  (it reports a signed-out CLI, and never signs in)
 # Set EXPO_TOKEN=<token> in front of either to also check the EAS credentials from here.
 set -Eeuo pipefail
 cd "$(dirname "$0")/../../.."
@@ -40,7 +42,7 @@ CHECK=0
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK=1 ;;
-    -h|--help) sed -n '2,6p' "$0" | sed 's/^# *//'; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# *//'; exit 0 ;;
     *) echo "✗ Unknown option $arg. Use --check, or nothing to run the setup." >&2; exit 1 ;;
   esac
 done
@@ -141,6 +143,16 @@ EXPO_TOKEN_VALUE="${EXPO_TOKEN:-}"
 # The CLI checks below use your own sign-ins; a token in the environment is only used where this script asks for it.
 unset EXPO_TOKEN
 
+# Signs a CLI in. In a terminal this runs the interactive login itself (a browser opens, or it asks for a token), so the
+# one script is all you run. Returns 1 without a terminal (CI, a pipe) or when the login fails; the caller then prints the
+# command to run by hand.
+sign_in() { # what's-wrong login-command...
+  local why="$1"; shift
+  [[ -t 0 ]] || { echo "✗ $why, and this isn't a terminal, so it can't sign in for you." >&2; return 1; }
+  echo "$why. Signing in now: $*"
+  "$@" || { echo "✗ The sign-in didn't finish." >&2; return 1; }
+}
+
 missing_tool() { # name install-hint
   if (( CHECK )); then problem "$1 isn't installed" "$2"; return 0; fi
   echo "✗ $1 isn't installed. $2" >&2
@@ -164,21 +176,22 @@ check_tools() {
     npm ci --silent
     HAVE_TSX=1
   fi
-  if (( ! CHECK )); then
-    [[ -t 0 ]] || { echo "✗ Run this in a terminal, so you can paste keys and answer questions." >&2; exit 1; }
-  fi
   (( HAVE_GH )) && check_gh
   (( HAVE_GCLOUD )) && check_gcloud
   (( HAVE_FIREBASE )) && check_firebase
   (( HAVE_EAS )) && check_eas
+  # Everything signed in. The rest of the setup pastes keys and asks questions, so it needs a terminal.
+  if (( ! CHECK )); then
+    [[ -t 0 ]] || { echo "✗ Run this in a terminal, so you can paste keys and answer questions." >&2; exit 1; }
+  fi
   return 0
 }
 
 check_gh() {
   if ! gh auth status --hostname github.com >/dev/null 2>&1; then
     if (( CHECK )); then problem "gh isn't signed in" "gh auth login"; HAVE_GH=0; return 0; fi
-    ask "gh isn't signed in. Run 'gh auth login' now?" y || { echo "✗ Sign in first: gh auth login" >&2; exit 1; }
-    gh auth login
+    sign_in "gh isn't signed in" gh auth login || { echo "  → Run: gh auth login" >&2; exit 1; }
+    gh auth status --hostname github.com >/dev/null 2>&1 || { echo "✗ gh still isn't signed in. Run: gh auth login" >&2; exit 1; }
   fi
   local login permission
   login="$(gh api user --jq .login 2>/dev/null || true)"
@@ -198,9 +211,9 @@ check_gcloud() {
   if [[ -z "$account" ]] || ! gcloud auth print-access-token >/dev/null 2>&1; then
     local why="isn't signed in"; [[ -n "$account" ]] && why="sign-in for $account has expired"
     if (( CHECK )); then problem "gcloud $why" "gcloud auth login"; HAVE_GCLOUD=0; return 0; fi
-    ask "gcloud $why. Run 'gcloud auth login' now?" y || { echo "✗ Run: gcloud auth login" >&2; exit 1; }
-    gcloud auth login
+    sign_in "gcloud $why" gcloud auth login || { echo "  → Run: gcloud auth login" >&2; exit 1; }
     account="$(gcloud auth list --filter=status:ACTIVE --format='value(account)' | head -n1)"
+    gcloud auth print-access-token >/dev/null 2>&1 || { echo "✗ gcloud still isn't signed in. Run: gcloud auth login" >&2; exit 1; }
   fi
   if ! gcloud projects describe "$PROJECT" --format='value(projectId)' >/dev/null 2>&1; then
     local fix="gcloud auth login (with the Google account that owns $PROJECT), or gcloud config set account <that account>"
@@ -223,8 +236,8 @@ firebase_reaches_project() {
 check_firebase() {
   if ! firebase_reaches_project; then
     if (( CHECK )); then problem "The firebase CLI can't reach $PROJECT (signed out, expired, wrong account, or offline)" "firebase login --reauth"; HAVE_FIREBASE=0; return 0; fi
-    echo "The firebase CLI can't reach $PROJECT (signed out, expired, wrong account, or offline). A fresh sign-in fixes it if you're online."
-    firebase login --reauth
+    sign_in "The firebase CLI can't reach $PROJECT (signed out, expired, wrong account, or offline; a fresh sign-in fixes it if you're online)" firebase login --reauth \
+      || { echo "  → Run: firebase login --reauth" >&2; exit 1; }
     firebase_reaches_project || { echo "✗ The firebase CLI still can't see $PROJECT. Run: firebase login --reauth (with the account that owns it)" >&2; exit 1; }
   fi
   ok "firebase: can reach $PROJECT"
@@ -236,9 +249,9 @@ check_eas() {
   who="$(eas_in_mobile whoami 2>/dev/null | grep -vE '^\s*$|eas-cli|upgrade|npm install|outdated|★' | head -n1 || true)"
   if [[ -z "$who" || "$who" == *"Not logged in"* ]]; then
     if (( CHECK )); then problem "eas isn't signed in" "cd apps/mobile && eas login"; HAVE_EAS=0; return 0; fi
-    ask "eas isn't signed in. Run 'eas login' now?" y || { echo "✗ Run: cd apps/mobile && eas login" >&2; exit 1; }
-    eas_in_mobile login
+    sign_in "eas isn't signed in" eas_in_mobile login || { echo "  → Run: cd apps/mobile && eas login" >&2; exit 1; }
     who="$(eas_in_mobile whoami 2>/dev/null | grep -vE '^\s*$|eas-cli|upgrade|npm install|outdated|★' | head -n1 || true)"
+    if [[ -z "$who" || "$who" == *"Not logged in"* ]]; then echo "✗ eas still isn't signed in. Run: cd apps/mobile && eas login" >&2; exit 1; fi
   fi
   ok "eas: signed in as $who"
 }
@@ -645,8 +658,8 @@ preflight_done() {
   if (( HAVE_GH )); then
     tag="mobile-v$config_version"
     case "$(remote_tag "$tag")" in
-      yes) info "$tag is already tagged: the next merge ships builds but doesn't publish the version gate (bump the version for that)." ;;
-      no) info "$tag isn't tagged yet: the next release publishes the version gate for $config_version." ;;
+      yes) info "$tag is already tagged: a merge now pools for the next release, or ships over the air if its PR is labeled ota (bump the version to release)." ;;
+      no) info "$tag isn't tagged yet: the next merge to main is a release: store builds, then the version gate for $config_version." ;;
       *) info "Couldn't reach origin to look up tags (offline, or git can't authenticate)." ;;
     esac
     case "$(remote_tag mobile-backend-deployed)" in
@@ -753,9 +766,9 @@ ota_done() {
     esac
     config_version="$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" "$MOBILE/app.config.js" | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
     if (( native_rc == 0 )); then
-      info "A merge of this checkout to main publishes an update to the production channel, unless mobile-v$config_version isn't tagged yet (a new version always builds)."
+      info "An update could ship from this checkout: a PR labeled ota would ship as the next update of $config_version. Without the label it pools for the next release (and a new version, with no mobile-v$config_version tag yet, always builds)."
     elif (( native_rc == 10 )); then
-      info "A merge of this checkout to main builds and submits new binaries."
+      info "Native code (or the version) changed since the last store build: an ota PR from this checkout would fail the release until the version is bumped. A version bump builds and submits new binaries."
     fi
   fi
   return $failed
