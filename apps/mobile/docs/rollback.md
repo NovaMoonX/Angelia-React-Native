@@ -10,7 +10,7 @@ What "rolling back" means for each thing a merge to `main` ships, how to do it f
 | Android binary | A new release on the **internal testing** track when the version or native code changed (production is promoted by hand) | No. Android never downgrades an installed app | Ship a higher `versionCode`; halt rollouts on non-internal tracks |
 | Version gate | `appConfig/mobile` → `iosVersion` / `androidVersion` (new version only) | Yes | `npm run release:rollback-version` |
 | Backend | Firestore rules, indexes, Storage rules and Functions changed since the `mobile-backend-deployed` tag | Yes, by deploying the old files | Deploy the previous files by hand |
-| OTA (EAS Update) | A merge with the same version and native code publishes a JavaScript update to the `production` channel instead of a build | Yes | `eas update:republish` / `eas update:roll-back-to-embedded` (section 6) |
+| OTA (EAS Update) | A merge of a PR labeled `ota` (same version, native code unchanged) publishes a numbered JavaScript update to the `production` channel instead of waiting for a release | Yes | `eas update:republish` / `eas update:roll-back-to-embedded` (section 6) |
 | Web (`apps/web`) | Nothing from a mobile release; its own workflow deploys it | Yes | Firebase Hosting → Rollback |
 
 ---
@@ -93,9 +93,11 @@ cd - && git worktree remove /tmp/angelia-rollback
 
 ## 6. OTA updates (EAS Update)
 
-A merge to `main` with the same version and native code publishes an update to the `production` channel (`mobile-release.yml`; how it chooses is in [release-process.md §4](./release-process.md#4-over-the-air-updates)). The channel `production` serves the EAS branch `production`; an update is served only to builds with the same runtime version (a hash of the native code and app version, `runtimeVersion: { policy: 'fingerprint' }` in `app.config.js`). Update messages read `<PR title> (<sha7>)`.
+A merge to `main` of a PR labeled `ota` (same version, native code unchanged) publishes an update to the `production` channel (`mobile-release.yml`; how it chooses is in [release-process.md §4](./release-process.md#4-over-the-air-updates)). The channel `production` serves the EAS branch `production`; an update is served only to builds with the same runtime version (a hash of the native code and app version, `runtimeVersion: { policy: 'fingerprint' }` in `app.config.js`). Updates are numbered within their version: the message reads `<version> update <N>: <PR title> (#<PR>, <sha7>)`, the merge commit is tagged `mobile-v<version>-ota.<N>`, and Account shows `Version <version> · Update <N>` on a device that has it.
 
 Devices download an update on a launch and run it from the next cold start, so a rollback reaches them the same way: not instantly, and not for an app that stays open.
+
+**0. Which update is it?** Ask the user for the line at the bottom of Account (long-press copies the details), or find the update that matches the report: `git show mobile-v<version>-ota.<N>` is the commit. The rollback below goes back to update N-1 (or to the store build, if N is 1). Pooled changes that are only on `main` (no update yet) never reached anyone, so revert them with a normal PR.
 
 **1. Find the bad update and the last good one:**
 
@@ -104,7 +106,7 @@ cd apps/mobile
 eas update:list --branch production --limit 10
 ```
 
-Each row is an update group with its message, runtime version, platform and date. A group holds one update per platform (iOS and Android have different runtime versions). Note the group id of the last good one.
+Each row is an update group with its message, runtime version, platform and date. A group holds one update per platform (iOS and Android have different runtime versions). Note the group id of update N-1 (its message starts `<version> update <N-1>`). A republished update keeps its own number in the app, so Account then shows the older number.
 
 **2a. Republish the last good update (the usual fix).** It is served again as the newest update on the branch:
 
@@ -125,7 +127,7 @@ eas update:roll-back-to-embedded --channel production --platform android --runti
 
 **Stop updates altogether** while you work out what to do: `eas channel:pause production` stops the channel serving updates (undo with `eas channel:resume production`). It doesn't take back an update a device already installed; use 2a or 2b for that. Also disable the release workflow (section 1, step 2), or its next merge publishes again.
 
-**Going forward:** merge the fix. If it's JavaScript-only it ships as an update by itself; to publish by hand: `npm run release:ota -- --message "<fix>"`. A revert PR that doesn't change the version or native code takes the same path, with no store build.
+**Going forward:** merge the fix with the `ota` label if it should reach users before the next release (JavaScript-only; same version): it ships as the next update number. To publish by hand: `npm run release:ota -- --message "<fix>"` or `gh workflow run mobile-release.yml -f publish_ota=true`. A revert PR labeled `ota` that doesn't change the version or native code takes the same path, with no store build. Without the label it pools for the next release.
 
 ## 7. Web
 
@@ -150,7 +152,7 @@ If a production web build of the Expo app is ever added to Hosting, it rolls bac
    git switch -c revert/pr-<number>
    git revert -m 1 <merge-sha>      # a merge commit; for a squash-merged PR: git revert <sha>
    ```
-2. **Make it a new version, if a binary was broken.** If the bad change shipped as an update (same version, no native change), skip this: the revert ships as an update too (section 6). Otherwise bump `app.config.js` `version` and `APP_VERSION` together, and do the rest of the release prep ([release-process.md §1](./release-process.md#1-pre-release-prep)). A new version gives the stores a distinguishable build. Its version gate also prompts everyone on the broken version to update to the fixed one. Re-releasing the same version number would ship builds but never move the gate.
+2. **Make it a new version, if a binary was broken.** If the bad change shipped as an update (same version, no native change), skip this: label the revert PR `ota` and it ships as an update too (section 6). Otherwise bump `app.config.js` `version` and `APP_VERSION` together, and do the rest of the release prep ([release-process.md §1](./release-process.md#1-pre-release-prep)). A new version gives the stores a distinguishable build. Its version gate also prompts everyone on the broken version to update to the fixed one. Re-releasing the same version number would ship builds but never move the gate.
 3. **Re-enable the workflows** if you disabled them, then **merge**. `mobile-release.yml` deploys the reverted backend files, builds, submits to TestFlight and Play internal, publishes the gate for the new version and tags it. No manual gate step is needed: the new version is higher than everything before it.
 4. **Restore distribution deliberately.** Leave halted Play rollouts halted. The new release replaces them. Promote the new build to the App Store or Play production by hand, as usual.
 5. **Re-land the original change:** `git switch -c reland/pr-<number> && git revert <revert-sha>`, fix the bug on top, and open a PR. It ships as yet another version, with the normal PR builds for testing first.

@@ -3,9 +3,12 @@
 #   npm run release:ota -- --message "Fix the feed crash"   publish to every production build with the same native code (asks first)
 #   npm run release:ota -- --dry-run                         the same checks and the plan; publishes nothing
 #   npm run release:ota -- --check                           read-only: is the native code the same as a production build's?
-#                                                            (the release workflow uses this to choose a build or an update)
+#                                                            (the release workflow uses this to decide whether an `ota` PR can ship)
+#   npm run release:ota -- --next                            read-only: prints the number the next update of this version would get
+# An update is numbered within its version (1.0.10 update 1, 2, 3...): the JavaScript bundle is built with
+# EXPO_PUBLIC_OTA_LABEL=<number> so Account shows it, and the commit is tagged mobile-v<version>-ota.<number>.
 # Options: --message/-m <text>  --dry-run  --yes/-y (skip the question)  --rollout <1-100> (percent of devices)
-# Exit codes of --check: 0 same native code (an update reaches the builds), 10 native code changed (needs a build), 2 couldn't tell.
+# Exit codes of --check: 0 same native code (an update reaches the builds), 10 native code changed (needs a version bump and a store build), 2 couldn't tell.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 MOBILE="$(pwd)"
@@ -16,7 +19,7 @@ CHANNEL=production
 ENVIRONMENT=production
 BUILDS_URL="https://expo.dev/accounts/novamoon/projects/angelia/builds"
 
-MESSAGE=""; DRY_RUN=0; YES=0; CHECK=0; ROLLOUT=""
+MESSAGE=""; DRY_RUN=0; YES=0; CHECK=0; NEXT=0; ROLLOUT=""
 while (( $# )); do
   case "$1" in
     --message|-m) MESSAGE="${2:?--message needs a text}"; shift ;;
@@ -24,8 +27,9 @@ while (( $# )); do
     --dry-run) DRY_RUN=1 ;;
     --yes|-y) YES=1 ;;
     --check) CHECK=1 ;;
-    -h|--help) sed -n '2,8p' "$0" | sed 's/^# *//'; exit 0 ;;
-    *) echo "✗ Unknown option $1. Use --message, --dry-run, --yes, --rollout or --check (--help lists them)." >&2; exit 2 ;;
+    --next) NEXT=1 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# *//'; exit 0 ;;
+    *) echo "✗ Unknown option $1. Use --message, --dry-run, --yes, --rollout, --check or --next (--help lists them)." >&2; exit 2 ;;
   esac
   shift
 done
@@ -79,11 +83,27 @@ check_native() {
   (( NATIVE_CHANGED == 0 )) || return 10
 }
 
+app_version() { grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true; }
+# The next update number of a version: one more than the highest mobile-v<version>-ota.<N> tag (the tags are the record).
+next_ota_number() { # version
+  local highest
+  highest="$(git -C "$ROOT" tag --list "mobile-v$1-ota.*" | sed -E 's/.*-ota\.//' | grep -E '^[0-9]+$' | sort -n | tail -n1 || true)"
+  echo $(( ${highest:-0} + 1 ))
+}
+
+if (( NEXT )); then
+  git -C "$ROOT" fetch --tags --force --quiet 2>/dev/null || echo "::warning::Couldn't fetch tags, so the number may be out of date." >&2
+  version="$(app_version)"
+  [[ -n "$version" ]] || die "Couldn't read the version from app.config.js." "" 2
+  next_ota_number "$version"
+  exit 0
+fi
+
 if (( CHECK )); then
   rc=0; check_native || rc=$?
   case $rc in
-    0) echo "Native code and app version are the same as a production build's on every platform: a merge ships as an update." ;;
-    10) echo "Native code or the app version changed since the production builds: a merge needs a new build, and an update would reach no one." ;;
+    0) echo "Native code and app version are the same as a production build's on every platform: an update reaches it." ;;
+    10) echo "Native code or the app version changed since the last store build: an update would reach no one. This needs a version bump (and a store build)." ;;
   esac
   exit "$rc"
 fi
@@ -108,11 +128,19 @@ if [[ "$sha" != "$main_sha" ]]; then
 fi
 echo "✓ clean, and HEAD $sha7 is origin/main"
 
-config_version="$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
+config_version="$(app_version)"
 constant_version="$(grep -oE "APP_VERSION = '[0-9]+\.[0-9]+\.[0-9]+'" src/models/constants.ts | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
 [[ -n "$config_version" && "$config_version" == "$constant_version" ]] \
   || die "app.config.js version ($config_version) and APP_VERSION in src/models/constants.ts ($constant_version) differ." "make them match"
 echo "✓ app.config.js and APP_VERSION agree on $config_version"
+
+git -C "$ROOT" fetch origin --tags --force --quiet || die "Couldn't fetch tags from origin (they number the updates)."
+git -C "$ROOT" rev-parse -q --verify "refs/tags/mobile-v$config_version" >/dev/null \
+  || die "Version $config_version hasn't been released (no mobile-v$config_version tag), so no store build carries it and an update would reach no one." \
+         "Merge the PR that bumped it: that builds, submits and tags the version. Then publish updates." 10
+number="$(next_ota_number "$config_version")"
+tag="mobile-v$config_version-ota.$number"
+echo "✓ $config_version is released; this is update $number ($tag)"
 
 signed_in="$(eas_cli whoami 2>/dev/null | grep -vE '^\s*$|eas-cli|upgrade|npm install|outdated|★' | head -n1 || true)"
 [[ -n "$signed_in" && "$signed_in" != *"Not logged in"* ]] || die "eas isn't signed in." "eas login (or set EXPO_TOKEN)"
@@ -126,17 +154,18 @@ rc=0; check_native || rc=$?
 if (( rc == 2 )); then exit 2; fi
 if (( rc == 10 )); then
   die "No production build has this native code and app version, so an update would reach no one." \
-    "A merge to main builds it (mobile-release.yml). Not sure it changed? Update eas-cli and run npm ci, then: eas fingerprint:compare --build-id <latest build id> --environment production" 10
+    "Bump the version (app.config.js and APP_VERSION) in a PR: merging it builds and releases it (mobile-release.yml). Not sure native code changed? Update eas-cli and run npm ci, then: eas fingerprint:compare --build-id <latest build id> --environment production" 10
 fi
 
 [[ -n "$MESSAGE" ]] || MESSAGE="$(git -C "$ROOT" log -1 --format=%s)"
-MESSAGE="$MESSAGE ($sha7)"
+MESSAGE="$config_version update $number: $MESSAGE ($sha7)"
 cmd=("${EAS[@]}" update --channel "$CHANNEL" --environment "$ENVIRONMENT" --message "$MESSAGE" --non-interactive)
 [[ -n "$ROLLOUT" ]] && cmd+=(--rollout-percentage "$ROLLOUT")
 
 echo
 echo "── Plan"
-echo "  Publish   $sha7 ($branch), app version $config_version"
+echo "  Publish   $sha7 ($branch), app version $config_version, update $number"
+echo "  Tag       $tag on $sha7, pushed after the publish"
 echo "  To        the $CHANNEL channel, for iOS and Android${ROLLOUT:+, to $ROLLOUT% of devices}"
 echo "  Message   $MESSAGE"
 echo "  Reaches   only the production builds listed above; devices download it on a launch and run it from the next launch"
@@ -152,7 +181,13 @@ if (( ! YES )); then
   read -r answer || true
   [[ "$answer" =~ ^[Yy] ]] || { echo "Cancelled."; exit 1; }
 fi
-"${cmd[@]}"
+# The bundle is built with these, so Account can show "Version $config_version · Update $number" (AppVersionFooter).
+EXPO_PUBLIC_OTA_LABEL="$number" EXPO_PUBLIC_OTA_SHA="$sha7" "${cmd[@]}"
 echo
-echo "Published. Check it: eas update:list --branch $CHANNEL --limit 1"
+if git -C "$ROOT" tag "$tag" "$sha" && git -C "$ROOT" push origin "$tag"; then
+  echo "Tagged $tag."
+else
+  echo "⚠ Published, but couldn't tag. Tag it now so the next update gets the next number: git tag $tag $sha7 && git push origin $tag" >&2
+fi
+echo "Published as $config_version update $number. Check it: eas update:list --branch $CHANNEL --limit 1"
 echo "Undo it: see docs/rollback.md → OTA updates (eas update:republish / eas update:roll-back-to-embedded)."

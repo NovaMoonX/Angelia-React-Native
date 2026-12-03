@@ -29,3 +29,7 @@ Current branch highlights (1.0.10):
 - Share photos and GIFs in conversations and private notes — up to 5 at once, shown right in the thread. Tap one to see it full screen, and unsend any one of them.
 - GIFs you post now stay animated instead of freezing on the first frame.
 - Messages you send back to back now read as one: your name and photo show once at the top.
+
+Shipped over the air (left out of the next What's new):
+Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10 update 2: ...". The version-bump PR writes What's new from "Current branch highlights" only.
+- (none yet)
