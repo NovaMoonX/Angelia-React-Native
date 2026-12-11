@@ -5,7 +5,7 @@ import {
   sharedFilesToMediaFiles,
   withJpegContent,
   type SharedFile,
-  type SharedPostSession,
+  type PreparedSharedSession,
 } from '@/lib/share/sharedFiles';
 
 /**
@@ -13,7 +13,7 @@ import {
  * does: a thumbnail for each video, and photos (not GIFs, which would lose their animation) resized
  * and compressed. Both fall back to the original file if they fail.
  */
-export async function prepareSharedSession(files: SharedFile[]): Promise<SharedPostSession> {
+export async function prepareSharedSession(files: SharedFile[]): Promise<PreparedSharedSession> {
   const { media, overLimitCount, tooLargeCount, unsupportedCount } = sharedFilesToMediaFiles(files);
 
   const prepared = await Promise.all(

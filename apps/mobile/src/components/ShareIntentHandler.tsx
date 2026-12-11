@@ -3,7 +3,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
 import { store } from '@/store';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { shareOpened, shareReceived } from '@/store/slices/shareIntentSlice';
+import { shareOpened, shareReceived, signedInUserChanged } from '@/store/slices/shareIntentSlice';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { MAX_FILE_SIZE_MB } from '@/models/constants';
@@ -43,6 +43,18 @@ export function ShareIntentHandler() {
   const resetShareIntentRef = useRef(resetShareIntent);
   resetShareIntentRef.current = resetShareIntent;
   const openingIdRef = useRef<string | null>(null);
+  // Who is signed in right now (null while signed out or still restoring): stamped on each share.
+  const signedInUidRef = useRef<string | null>(null);
+  signedInUidRef.current = firebaseUser?.uid ?? null;
+
+  // A share belongs to the account that was signed in when it arrived. When someone signs out or
+  // another account signs in, the other account's shares are dropped so they can't open for the next
+  // person. Shares captured while signed out are kept: they wait for whoever signs in.
+  const signedInUid = firebaseUser?.uid ?? null;
+  useEffect(() => {
+    if (loading) return;
+    dispatch(signedInUserChanged(signedInUid));
+  }, [loading, signedInUid, dispatch]);
 
   // Capture
   useEffect(() => {
@@ -55,7 +67,11 @@ export function ShareIntentHandler() {
     void prepareSharedSession(files)
       .then((session) => {
         if (session.media.length > 0) {
-          dispatch(shareReceived(session));
+          const replacesHeldShare = store.getState().shareIntent.pendingId != null;
+          dispatch(shareReceived({ ...session, ownerUid: signedInUidRef.current }));
+          if (replacesHeldShare) {
+            addToast({ type: 'info', title: 'Replaced the photos and videos you shared earlier with the newest ones' });
+          }
           return;
         }
         if (session.tooLargeCount > 0) {
@@ -86,12 +102,19 @@ export function ShareIntentHandler() {
 
     void pushRouteWhenNavigatorReady(
       () => {
-        dispatch(shareOpened(pendingId));
         // push, not replace: a post already open stays underneath and comes back when this one is left.
         router.push({ pathname: '/(protected)/post/new', params: { shareId: pendingId } });
       },
       async () => store.getState().shareIntent.pendingId !== pendingId,
-    );
+    ).then((pushed) => {
+      if (pushed) {
+        // Only now stop holding the share: if the push threw, the retry still finds it pending.
+        dispatch(shareOpened(pendingId));
+      } else if (openingIdRef.current === pendingId) {
+        // Gave up or was replaced: let the next change of screen try again.
+        openingIdRef.current = null;
+      }
+    });
   }, [pendingId, isSignedIn, isSettled, dispatch, router]);
 
   return null;

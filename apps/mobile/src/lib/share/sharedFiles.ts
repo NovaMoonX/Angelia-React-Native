@@ -20,6 +20,11 @@ export interface SharedFile {
 /** A shared post being set up: the files that arrived, plus what was left out and why. */
 export interface SharedPostSession {
   id: string;
+  /**
+   * The account that was signed in when the files arrived, or null when nobody was (the share is
+   * held for whoever signs in). A session whose owner is a different account is dropped.
+   */
+  ownerUid: string | null;
   media: MediaFile[];
   /** Photos and videos beyond the composer's file limit (the first ones are kept). */
   overLimitCount: number;
@@ -28,6 +33,9 @@ export interface SharedPostSession {
   /** Anything that is not a photo, GIF or video. */
   unsupportedCount: number;
 }
+
+/** What `prepareSharedSession` returns: the session before the handler stamps its owner on it. */
+export type PreparedSharedSession = Omit<SharedPostSession, 'ownerUid'>;
 
 export interface SharedFilesResult {
   media: MediaFile[];
