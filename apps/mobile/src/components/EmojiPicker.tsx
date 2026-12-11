@@ -154,12 +154,15 @@ const EmojiRow = memo(function EmojiRow({
 export function EmojiPicker({ visible, onSelect, onClose, variant = 'default', onSelectGif, initialTab = 'emoji' }: EmojiPickerProps) {
   const { theme } = useTheme();
   const [tab, setTab] = useState<'emoji' | 'gif'>(onSelectGif ? initialTab : 'emoji');
-  // Each time the picker opens it starts on the tab it was asked for.
-  useEffect(() => {
+  // Each time the picker opens it starts on the tab it was asked for. Set while rendering (not in an
+  // effect) so the first frame is already on that tab: no flash of the emoji grid before the GIF tab.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
       setTab(onSelectGif ? initialTab : 'emoji');
     }
-  }, [initialTab, onSelectGif, visible]);
+  }
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   // Spread the 8 columns across the sheet so the first and last emoji sit SHEET_INSET from the
@@ -454,8 +457,9 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default', o
 
             {onSelectGif && tab === 'gif' ? <GifPickerPanel onSelect={onSelectGif} /> : null}
 
-            {/* The emoji tab stays mounted (hidden) while the GIF tab shows, so its scroll position is kept. */}
-            <View style={tab === 'emoji' ? styles.tabContent : styles.tabContentHidden}>
+            {/* The emoji grid is only rendered while the emoji tab is showing. */}
+            {tab === 'emoji' ? (
+            <View style={styles.tabContent}>
             {toneMenuOpen ? (
               <View style={[styles.toneRow, { borderBottomColor: theme.border }]}>
                 <Text style={[styles.toneRowLabel, { color: theme.mutedForeground }]}>Your skin tone</Text>
@@ -658,6 +662,7 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default', o
               scrollEventThrottle={16}
             />
             </View>
+            ) : null}
           </View>
       </View>
     </Modal>
@@ -714,9 +719,6 @@ const styles = StyleSheet.create({
   },
   tabContent: {
     flex: 1,
-  },
-  tabContentHidden: {
-    display: 'none',
   },
   closeButton: {
     fontSize: 20,
