@@ -1,0 +1,99 @@
+# Share to Angelia
+
+Branch: `feature/share-intent`. Testing: [apps/mobile/TESTING.md → Feature 15](../../../../apps/mobile/TESTING.md#feature-15-share-photos-and-videos-to-angelia).
+
+## Overview
+
+| Area | What it does |
+|---|---|
+| Share sheet | Angelia is an option when sharing photos, GIFs and videos from Photos / Gallery / Files and other apps. Not text or links |
+| Opening | Choosing it opens a new post with those files attached; the person picks a Circle, adds words and posts as usual |
+| Limits | The composer's own: 5 files, 10 MB each. The first 5 are attached and the usual "Maximum 5 files" notice shows; files over 10 MB are skipped with the usual "skipped" notice |
+| Posts already in progress | Never touched. See "Draft rules" |
+| Signed out | The shared files are held until sign-in completes, then the new post opens |
+| App state | Works from a cold start and from the background |
+| Older versions | Older app versions simply don't appear in the share sheet; nothing in the data changes |
+
+## Draft rules
+
+The composer (`src/app/(protected)/post/new.tsx`) keeps one auto-saved draft per person (`POST_CREATE_DRAFT_KEY`). A shared post is a **separate composer session** and never reads, writes or clears that draft:
+
+| Situation | What happens |
+|---|---|
+| A composer is open (they were mid-post) | The shared post opens as a **new composer pushed on top** (`router.push`, not replace). The earlier composer stays mounted underneath with its text, media and status exactly as they were. Leaving or posting the shared one returns to it |
+| No composer open, but a saved draft exists | The shared post opens on its own. The saved draft stays in storage for the next "new post" |
+| Cancel on the shared post | Asks "Discard this draft?" when there is content (same as today), then goes back to what was open before. Only the shared session is discarded |
+| Back swipe / Android back on the shared post | Asks "Discard this post?" first, because a shared post is not auto-saved (the composer's own draft is, so it needs no prompt) |
+| Post on the shared post | Uploads as usual and goes back to what was open before. The saved draft is **not** cleared |
+| Reset on the shared post | Clears the shared post only |
+
+How it is kept apart: `post/new?shareId=<id>` switches the composer to share mode. In share mode `draftStorageKey` is `null`, which turns off hydration, auto-save and clearing in one place, and the files come from a session in Redux (`state.shareIntent.sessions[shareId]`) instead of the saved draft. `shareId` is carried through the camera, gallery and audio-recorder hops (they replace the composer and come back with the post's text, media and choices in the route params), and the upload screen gets `fromShare=1` so it leaves the saved draft alone and goes back instead of replacing everything with the feed.
+
+## Flow
+
+1. **iOS:** the share extension (target `AngeliaShare`) copies the files into the App Group container and opens `angelia://dataUrl=angeliaShareKey`. `src/app/+native-intent.tsx` sends that link to `src/app/share-intent.tsx`, a blank placeholder route that dismisses itself (back to what was open, or `/` on a cold start) so the link never lands on "not found".
+   **Android:** the main activity has `SEND` and `SEND_MULTIPLE` intent filters for `image/*` and `video/*`; the library reads the intent when the app comes to the foreground.
+2. `ShareIntentProvider` (outermost in `src/app/_layout.tsx`) receives the files. `ShareIntentHandler` (`src/components/ShareIntentHandler.tsx`) captures them: `prepareSharedSession` converts them (`sharedFilesToMediaFiles`), makes a thumbnail for each video and compresses each still photo (GIFs are left alone so they stay animated), and stores a session in `shareIntentSlice`. The library's own copy is cleared at once, so a backgrounded app (Google sign-in does that) can't lose them.
+3. The handler **waits** until someone is signed in with a finished profile and the app is out of the start screen, sign-in screens and the upload screen (so nothing replaces the new post afterwards), then pushes `post/new?shareId=<id>`.
+4. The shared session ends when the post is posted or discarded (`shareSessionEnded`).
+
+`shareIntentSlice` is **not** cleared by `resetAllState`: the auth listener reports "signed out" once on every cold start before the saved sign-in is restored, and that reset would drop a share that arrived at the same moment. A share held while signed out lives in memory only; if the app is killed before sign-in it is lost.
+
+## Client file map
+
+| File | Role |
+|---|---|
+| `app.config.js` | `expo-share-intent` plugin (activation rules, intent filters, extension name, bundle id, App Group) and the EAS `appExtensions` entry |
+| `src/lib/share/sharedFiles.ts` | Pure: share sheet files → composer `MediaFile`s (mime type, GIF detection, names, size and file limits); tests in `src/lib/share/__tests__/` |
+| `src/lib/share/prepareSharedSession.ts` | Adds video thumbnails and photo compression |
+| `src/store/slices/shareIntentSlice.ts` | Held share and shared post sessions |
+| `src/components/ShareIntentHandler.tsx` | Capture, hold, open |
+| `src/app/+native-intent.tsx`, `src/app/share-intent.tsx` | iOS extension link handling |
+| `src/app/(protected)/post/new.tsx` | Share mode (draft rules above) |
+| `src/app/(protected)/post/uploading.tsx` | `fromShare`: keep the saved draft, go back |
+| `camera.tsx`, `gallery.tsx`, `audio-record.tsx` | Carry `shareId` through |
+
+## Platform setup
+
+`expo-share-intent@~6.1.1` (the line for Expo SDK 55). It adds native code, so it ships only in a store build (the next version), never as an over-the-air update. `fingerprint.config.js` needs no change: the plugin and package are part of the native fingerprint, so no earlier build receives an update that depends on it.
+
+**iOS** (config plugin, `app.config.js`):
+- Share extension target `AngeliaShare` (plugin option `iosShareExtensionName: 'Angelia Share'`; it must not be `Angelia`, which is the app target), bundle id `com.angelia.app.share-extension`.
+- App Group `group.com.angelia.app` on the app and the extension (the plugin's `group.<bundle id>` default, written out).
+- Activation rules: images and movies, up to 100 at once (a rule's `MaxCount` hides the extension when more are selected; the composer takes the first 5 and says so).
+- `disableExperimental: true` plus a hand-written `extra.eas.build.experimental.ios.appExtensions` entry. The plugin would otherwise add the entry itself, and an entry already at index 0 makes it add a second and refuse to build. Exactly one entry may exist.
+- The name in the share sheet is the extension's display name: **"Angelia Share"**.
+
+**Android:** `SEND` and `SEND_MULTIPLE` filters for `image/*` and `video/*` on the main activity (which is already `singleTask`).
+
+## Deploy and the first build (owner steps)
+
+Nothing to deploy to Firebase. The first build after this merges needs the extension's identity created in Apple's portal. EAS does it, but it can ask questions:
+
+1. Make sure you can sign in to the Apple Developer account from the terminal. If a prompt appears, EAS needs it for the new identifiers.
+2. Run the first iOS build (production or a preview) **interactively** once: `eas build --platform ios --profile production` (without `--non-interactive`), or `eas credentials --platform ios` first. EAS then:
+   - registers the App ID `com.angelia.app.share-extension`,
+   - creates the App Group `group.com.angelia.app` and adds it to **both** App IDs (capability syncing),
+   - creates a provisioning profile for the extension next to the app's.
+   Answer yes to each. After this the CI builds run unattended.
+3. If the app's own provisioning profile is rejected as missing the App Group, run `eas credentials --platform ios` → the production profile → "Update/regenerate the provisioning profile".
+4. Watch the first TestFlight build for the extension: App Store Connect processing shows both the app and the "Angelia Share" extension.
+5. Android needs nothing.
+
+The same steps are in `apps/mobile/RELEASE_TASKS.md`.
+
+## Older versions
+
+Older app versions have no share extension or intent filter, so they simply don't appear in the share sheet. A shared post is an ordinary post: nothing new is written to Firestore or Storage, and no rule changes. Older and newer versions read each other's posts exactly as before.
+
+## Known limits
+
+- A share that arrives while someone is signed out is held in memory; it is lost if the app is killed before sign-in.
+- Text and links are not accepted. They are not offered by the iOS share sheet; on Android only photos and videos match the filters.
+- Android hardware back from the camera, gallery or audio recorder (reached from a shared post) leaves without the "discard" prompt, as it does for any post; the shared files are lost. The on-screen Cancel keeps working.
+- If the earlier composer's 3-second "Post" countdown is running at the moment of the share, the countdown finishes behind the shared post and the upload screen replaces whatever is on top. A very narrow window.
+- Dev clients built before this branch ignore the share sheet (the native module isn't there); the app still runs.
+
+## Manual tests
+
+See `apps/mobile/TESTING.md` → Feature 15.
