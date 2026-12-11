@@ -4,11 +4,11 @@ import type { UserInboxItem } from '@/models/types';
 import {
   extractPresentedPushData,
   getPushIdentifiersForSurface,
-  getPushInboxSurface,
   getReadPushIdentifiers,
   matchesDataFilter,
   parseAndroidTagData,
   pushMatchesInboxItem,
+  toEpochMillis,
   type PresentedPush,
 } from '../presentedNotifications';
 
@@ -23,8 +23,15 @@ const item = (fields: Record<string, unknown>): UserInboxItem => {
   } as unknown as UserInboxItem;
 };
 
-const push = (identifier: string, data: Record<string, string> | undefined): PresentedPush => {
-  return { identifier, data };
+/** Epoch ms the pushes in these tests arrived; items read at or after it count as read. */
+const PUSHED_AT = 1_700_000_000_000;
+
+const push = (
+  identifier: string,
+  data: Record<string, string> | undefined,
+  date: number | undefined = PUSHED_AT,
+): PresentedPush => {
+  return { identifier, data, date };
 };
 
 /** What expo-notifications reports for a tag-carrying Android push the FCM SDK posted. */
@@ -137,7 +144,22 @@ describe('pushMatchesInboxItem', () => {
   });
 });
 
+describe('toEpochMillis', () => {
+  it('keeps milliseconds and converts seconds', () => {
+    assert.equal(toEpochMillis(1_700_000_000_000), 1_700_000_000_000);
+    assert.equal(toEpochMillis(1_700_000_000), 1_700_000_000_000);
+    assert.equal(toEpochMillis(1_700_000_000.5), 1_700_000_000_500);
+  });
+
+  it('is null for a missing or nonsense date', () => {
+    assert.equal(toEpochMillis(undefined), null);
+    assert.equal(toEpochMillis(0), null);
+    assert.equal(toEpochMillis(Number.NaN), null);
+  });
+});
+
 describe('getReadPushIdentifiers', () => {
+  const READ_AFTER = PUSHED_AT + 5000;
   const presented = [
     push('read', { type: 'new_post', postId: 'p1' }),
     push('unread', { type: 'new_post', postId: 'p2' }),
@@ -148,9 +170,9 @@ describe('getReadPushIdentifiers', () => {
 
   it('clears only pushes whose matching items are all read', () => {
     const recent = [
-      item({ type: 'new_post', postId: 'p1', readAt: 100 }),
+      item({ type: 'new_post', postId: 'p1', readAt: READ_AFTER }),
       item({ type: 'new_post', postId: 'p2' }),
-      item({ type: 'conversation_message', postId: 'p4', readAt: 100 }),
+      item({ type: 'conversation_message', postId: 'p4', readAt: READ_AFTER }),
       item({ type: 'conversation_message', postId: 'p4' }),
     ];
     assert.deepEqual(getReadPushIdentifiers(presented, recent), ['read']);
@@ -159,34 +181,59 @@ describe('getReadPushIdentifiers', () => {
   it('clears nothing before the inbox has loaded', () => {
     assert.deepEqual(getReadPushIdentifiers(presented, []), []);
   });
-});
 
-describe('getPushInboxSurface', () => {
-  it('maps types to the screen that lists them', () => {
-    assert.equal(getPushInboxSurface({ type: 'post_reaction', postId: 'p1' }, []), 'post_activity');
-    assert.equal(getPushInboxSurface({ type: 'connection_request', connectionRequestId: 'c' }, []), 'notifications');
-    assert.equal(getPushInboxSurface({ type: 'midday' }, []), null);
+  it('leaves a push that arrived after the item was read (item reused by a new event)', () => {
+    // The pre-background snapshot says the reaction item was read at T; a new reaction then
+    // reset it to unread server-side and its push arrived after T.
+    const stale = [item({ type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT - 60_000 })];
+    const fresh = [push('new-reaction', { type: 'post_reaction', postId: 'p1' })];
+    assert.deepEqual(getReadPushIdentifiers(fresh, stale), []);
   });
 
-  it('takes a private note reply surface from its inbox item', () => {
-    const data = { type: 'private_note_reply', postId: 'p1', noteId: 'n1' };
-    assert.equal(getPushInboxSurface(data, []), null);
-    assert.equal(
-      getPushInboxSurface(data, [item({ type: 'private_note_reply', postId: 'p1', noteId: 'n1', surface: 'post_activity' })]),
-      'post_activity',
-    );
+  it('clears a push that was read after it arrived, and the older one read since', () => {
+    const recent = [item({ type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT + 1 })];
+    const older = push('older', { type: 'post_reaction', postId: 'p1' }, PUSHED_AT - 60_000);
+    const exact = push('exact', { type: 'post_reaction', postId: 'p1' }, PUSHED_AT + 1);
+    assert.deepEqual(getReadPushIdentifiers([older, exact], recent), ['older', 'exact']);
+  });
+
+  it('reads the push date in seconds as well as milliseconds', () => {
+    const recent = [item({ type: 'new_post', postId: 'p1', readAt: PUSHED_AT + 1000 })];
+    const inSeconds = push('s', { type: 'new_post', postId: 'p1' }, PUSHED_AT / 1000);
+    const laterInSeconds = push('later', { type: 'new_post', postId: 'p1' }, PUSHED_AT / 1000 + 60);
+    assert.deepEqual(getReadPushIdentifiers([inSeconds, laterInSeconds], recent), ['s']);
+  });
+
+  it('leaves a push whose date is unknown', () => {
+    const recent = [item({ type: 'new_post', postId: 'p1', readAt: READ_AFTER })];
+    const undated: PresentedPush = { identifier: 'x', data: { type: 'new_post', postId: 'p1' } };
+    assert.deepEqual(getReadPushIdentifiers([undated], recent), []);
   });
 });
 
 describe('getPushIdentifiersForSurface', () => {
-  it('returns the pushes listed on that screen', () => {
-    const presented = [
-      push('a', { type: 'new_post', postId: 'p1' }),
-      push('b', { type: 'post_reaction', postId: 'p1' }),
-      push('c', { type: 'midday' }),
-      push('d', undefined),
-    ];
-    assert.deepEqual(getPushIdentifiersForSurface(presented, 'notifications', []), ['a']);
-    assert.deepEqual(getPushIdentifiersForSurface(presented, 'post_activity', []), ['b']);
+  const presented = [
+    push('a', { type: 'new_post', postId: 'p1' }),
+    push('b', { type: 'post_reaction', postId: 'p1' }),
+    push('c', { type: 'midday' }),
+    push('d', undefined),
+    push('e', { type: 'new_post', postId: 'p-hidden' }),
+    push('f', { type: 'private_note_reply', postId: 'p1', noteId: 'n1' }),
+  ];
+  const visible = [
+    item({ type: 'new_post', postId: 'p1', surface: 'notifications' }),
+    item({ type: 'post_reaction', postId: 'p1', surface: 'post_activity' }),
+    item({ type: 'private_note_reply', postId: 'p1', noteId: 'n1', surface: 'post_activity' }),
+  ];
+
+  it('returns the pushes whose item that screen shows', () => {
+    assert.deepEqual(getPushIdentifiersForSurface(presented, 'notifications', visible), ['a']);
+    assert.deepEqual(getPushIdentifiersForSurface(presented, 'post_activity', visible), ['b', 'f']);
+  });
+
+  it('leaves a push with no visible item (post not loaded, circle left, inbox not loaded)', () => {
+    assert.deepEqual(getPushIdentifiersForSurface(presented, 'notifications', []), []);
+    assert.deepEqual(getPushIdentifiersForSurface(presented, 'post_activity', []), []);
+    assert.ok(!getPushIdentifiersForSurface(presented, 'notifications', visible).includes('e'));
   });
 });

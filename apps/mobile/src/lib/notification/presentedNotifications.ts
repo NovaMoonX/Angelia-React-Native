@@ -9,10 +9,13 @@ import type { AppNotificationType, UserInboxItem, UserInboxSurface } from '@/mod
 export interface PresentedPush {
   identifier: string;
   data: Record<string, string> | undefined;
+  /** When the push arrived, as expo-notifications reports it; `undefined` when unknown. */
+  date?: number;
 }
 
 /** Structural subset of an expo-notifications `Notification`. */
 export interface PresentedNotificationLike {
+  date?: number;
   request: {
     identifier: string;
     content: { data?: unknown };
@@ -39,21 +42,6 @@ const PUSH_ITEM_KEYS: Record<AppNotificationType, readonly string[]> = {
   new_post: ['postId'],
   private_note: ['postId'],
   private_note_reply: ['postId', 'noteId'],
-};
-
-/** Inbox surface per type; `null` when it depends on the post (private note replies). */
-const PUSH_SURFACE: Record<AppNotificationType, UserInboxSurface | null> = {
-  join_channel_request: 'notifications',
-  join_channel_accepted: 'notifications',
-  custom_circle_invite: 'notifications',
-  connection_request: 'notifications',
-  connection_accepted: 'notifications',
-  post_reaction: 'post_activity',
-  conversation_message: 'post_activity',
-  comment_reply: 'notifications',
-  new_post: 'notifications',
-  private_note: 'post_activity',
-  private_note_reply: null,
 };
 
 const isKnownPushType = (type: string | undefined): type is AppNotificationType => {
@@ -171,10 +159,32 @@ export function pushMatchesInboxItem(
 }
 
 /**
- * Pushes whose inbox items have all been read (in this app, on another device, or by
- * handling the request): the thing they're about has been seen, so they leave the tray.
- * Needs positive evidence: a push with no matching item in `recentItems` (not loaded yet,
- * older than the inbox window, or deleted) is left alone.
+ * expo-notifications doesn't document the unit of `Notification.date`: seconds or
+ * milliseconds depending on platform and version. Anything below 1e11 can only be seconds
+ * (1e11 ms is 1973; 1e11 s is year 5138).
+ */
+export function toEpochMillis(date: number | undefined): number | null {
+  if (typeof date !== 'number' || !Number.isFinite(date) || date <= 0) {
+    return null;
+  }
+  return date < 1e11 ? date * 1000 : date;
+}
+
+/**
+ * Pushes whose inbox items were read AFTER the push arrived: the thing they're about has
+ * been seen (in this app, on another device, or by handling the request), so they leave the
+ * tray.
+ *
+ * Needs positive evidence on both counts:
+ * - a push with no matching item in `recentItems` (not loaded yet, older than the inbox
+ *   window, or deleted) is left alone;
+ * - every matching item's `readAt` must be at or after the push's date. An inbox item is
+ *   reused and reset to unread by each new event on the same thing (e.g.
+ *   `${postId}_post_reaction`), so a snapshot from before the app went to the background
+ *   can still show it read while a newer push for it is in the tray. A push with an unknown
+ *   date is left alone too.
+ * (`readAt` is the reading device's clock and the push date this device's; a few seconds of
+ * skew can only delay a clear, since the next inbox snapshot or foreground re-checks.)
  */
 export function getReadPushIdentifiers(
   presented: PresentedPush[],
@@ -182,11 +192,15 @@ export function getReadPushIdentifiers(
 ): string[] {
   return presented
     .filter((push) => {
+      const pushedAt = toEpochMillis(push.date);
+      if (pushedAt === null) {
+        return false;
+      }
       const matches = recentItems.filter((item) => {
         return pushMatchesInboxItem(push.data, item);
       });
       return matches.length > 0 && matches.every((item) => {
-        return item.readAt !== null;
+        return item.readAt !== null && item.readAt >= pushedAt;
       });
     })
     .map((push) => {
@@ -195,37 +209,24 @@ export function getReadPushIdentifiers(
 }
 
 /**
- * Which in-app screen lists this push's item: the bell (`notifications`) or Post activity
- * (`post_activity`). A private note reply is on Post activity when it's on your own post,
- * which only its inbox item knows; without one it's `null`. `null` for unknown types too.
+ * Pushes whose item the given in-app screen (the bell, `notifications`, or Post activity,
+ * `post_activity`) is showing, to clear from the tray when it's opened. `visibleItems` are
+ * the unread items the app displays (`state.userInbox.items`), not the raw inbox: a push
+ * with no item on that screen (post not loaded, circle left, item not there yet) stays.
  */
-export function getPushInboxSurface(
-  data: Record<string, string> | undefined,
-  recentItems: UserInboxItem[],
-): UserInboxSurface | null {
-  const type = data?.type;
-  if (!isKnownPushType(type)) {
-    return null;
-  }
-  const surface = PUSH_SURFACE[type];
-  if (surface) {
-    return surface;
-  }
-  const item = recentItems.find((entry) => {
-    return pushMatchesInboxItem(data, entry);
-  });
-  return item?.surface ?? null;
-}
-
-/** Pushes listed on the given in-app screen, to clear from the tray when it's opened. */
 export function getPushIdentifiersForSurface(
   presented: PresentedPush[],
   surface: UserInboxSurface,
-  recentItems: UserInboxItem[],
+  visibleItems: UserInboxItem[],
 ): string[] {
+  const surfaceItems = visibleItems.filter((item) => {
+    return item.surface === surface;
+  });
   return presented
     .filter((push) => {
-      return getPushInboxSurface(push.data, recentItems) === surface;
+      return surfaceItems.some((item) => {
+        return pushMatchesInboxItem(push.data, item);
+      });
     })
     .map((push) => {
       return push.identifier;

@@ -575,6 +575,9 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 - [ ] Cold launch with unread pushes in the tray and a slow network → nothing is cleared until the inbox has loaded, and an unread item's push stays
 - [ ] A daily reminder in the tray is untouched by opening the bell or Post activity (it still clears when you post)
+- [ ] Cold launch (force quit, reopen) with an unread count showing on the icon → the badge never drops to 0 while Angelia loads, then matches the bell plus Post activity
+- [ ] Read a reaction item (open Post activity), background the app, have another Circle member react again (the same inbox item resets to unread) → the new push arrives → bring Angelia to the foreground → that push stays in Notification Center
+- [ ] A push whose post isn't in the bell (you left that Circle, or it isn't loaded) stays in Notification Center when you open the bell
 
 ---
 

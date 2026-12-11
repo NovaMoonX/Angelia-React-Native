@@ -185,3 +185,31 @@ export const selectUnreadNotificationsInboxSections = createSelector(
     return { yourPostGroups, otherActivityItems };
   },
 );
+
+/**
+ * The app icon badge: unread inbox items the app shows, i.e. what the dots on the bell and
+ * Post activity add up to (`state.userInbox.items` is already filtered to loaded, active
+ * posts and circles).
+ */
+export const selectUnreadInboxBadgeCount = createSelector(
+  [selectUnreadUserInboxItems],
+  (items): number => {
+    return items.length;
+  },
+);
+
+/**
+ * True once `selectUnreadInboxBadgeCount` is a count worth showing on the OS badge: the
+ * inbox has had a successful snapshot, and the posts and circles that
+ * `filterVisibleUserInboxItems` checks items against have loaded. Before that the count is
+ * an under-count (items for posts not in memory yet are hidden), and showing it would wipe
+ * a correct badge on every cold start.
+ */
+export const selectInboxBadgeReady = (state: RootState): boolean => {
+  return (
+    state.userInbox.loaded &&
+    state.userInbox.recentItems !== null &&
+    state.posts.loaded &&
+    state.channels.items.length > 0
+  );
+};

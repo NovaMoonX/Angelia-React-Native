@@ -32,7 +32,7 @@ export default function PostActivityScreen() {
   const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
   const uploadProgressMap = useAppSelector(selectCurrentUserUploadProgressMap);
   const currentUser = useAppSelector((state) => state.users.currentUser);
-  const recentInboxItems = useAppSelector((state) => state.userInbox.recentItems);
+  const visibleInboxItems = useAppSelector((state) => state.userInbox.items);
   const [selectedCircleId, setSelectedCircleId] = useState<string>('all');
   const [activityScope, setActivityScope] = useState<'all' | 'unread' | 'uploading' | 'expiring'>(
     scope === 'unread' ? 'unread' : scope === 'uploading' ? 'uploading' : 'all',
@@ -44,9 +44,9 @@ export default function PostActivityScreen() {
   // no longer need to sit in the system tray too.
   useFocusEffect(
     useCallback(() => {
-      void dismissPushesForInboxSurface('post_activity', recentInboxItems ?? []);
+      void dismissPushesForInboxSurface('post_activity', visibleInboxItems);
       return undefined;
-    }, [recentInboxItems]),
+    }, [visibleInboxItems]),
   );
 
   const handleBackPress = useCallback(() => {

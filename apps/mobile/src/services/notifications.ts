@@ -411,6 +411,7 @@ export async function getPresentedPushes(): Promise<PresentedPush[]> {
     return {
       identifier: notification.request.identifier,
       data: extractPresentedPushData(notification),
+      date: notification.date,
     };
   });
 }
@@ -463,7 +464,8 @@ export async function setAppIconBadgeCount(count: number): Promise<void> {
 }
 
 /**
- * Clears the tray pushes whose inbox items have all been read (see `getReadPushIdentifiers`).
+ * Clears the tray pushes whose inbox items were all read after the push arrived (see
+ * `getReadPushIdentifiers`).
  */
 export async function dismissReadPushes(recentItems: UserInboxItem[]): Promise<void> {
   if (recentItems.length === 0) {
@@ -478,16 +480,17 @@ export async function dismissReadPushes(recentItems: UserInboxItem[]): Promise<v
 }
 
 /**
- * Clears the tray pushes listed on an in-app screen (the bell or Post activity) when that
- * screen is opened: the person is looking at the same things in the app.
+ * Clears the tray pushes whose item an in-app screen (the bell or Post activity) is showing
+ * when that screen is opened: the person is looking at the same things in the app.
+ * `visibleItems` is `state.userInbox.items`, the unread items the app displays.
  */
 export async function dismissPushesForInboxSurface(
   surface: UserInboxSurface,
-  recentItems: UserInboxItem[],
+  visibleItems: UserInboxItem[],
 ): Promise<void> {
   try {
     const presented = await getPresentedPushes();
-    await dismissPresentedNotifications(getPushIdentifiersForSurface(presented, surface, recentItems));
+    await dismissPresentedNotifications(getPushIdentifiersForSurface(presented, surface, visibleItems));
   } catch {
     // Best-effort
   }

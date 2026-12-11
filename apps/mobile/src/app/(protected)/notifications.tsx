@@ -48,7 +48,7 @@ export default function NotificationsScreen() {
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const posts = useAppSelector((state) => state.posts.items);
   const { yourPostGroups, otherActivityItems } = useAppSelector(selectUnreadNotificationsInboxSections);
-  const recentInboxItems = useAppSelector((state) => state.userInbox.recentItems);
+  const visibleInboxItems = useAppSelector((state) => state.userInbox.items);
 
   const pendingIncoming = incoming.filter((r) => r.status === 'pending');
   const pendingCircleInvites = incomingCircleInvites.filter((r) => r.status === 'pending');
@@ -72,9 +72,9 @@ export default function NotificationsScreen() {
   // What's listed here no longer needs to sit in the system tray too.
   useFocusEffect(
     useCallback(() => {
-      void dismissPushesForInboxSurface('notifications', recentInboxItems ?? []);
+      void dismissPushesForInboxSurface('notifications', visibleInboxItems);
       return undefined;
-    }, [recentInboxItems]),
+    }, [visibleInboxItems]),
   );
 
   useFocusEffect(
