@@ -359,6 +359,22 @@ jobs:
           echo "✓ eas.json and app.config.js resolve for the production profile"
           npm run release:check-access -- ci
 
+      # `eas build` reads the app config on this runner before uploading, and the config points at the
+      # Firebase app files, which aren't in git (EAS's build servers get them from its environment variables).
+      # Both are gitignored, so writing them here doesn't put them in the upload.
+      - name: Write the Firebase app config files
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
+            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
+            exit 1
+          }
+          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
+
       - name: Build iOS and Android
         id: build
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
@@ -429,8 +445,8 @@ jobs:
           fi
           echo "group=$(node -p "try{const j=require('./update.json');(Array.isArray(j)?j[0]:j).group||''}catch(e){''}")" >> "$GITHUB_OUTPUT"
 
-      # The version gate prompts everyone on an older version to update, so only publish it once
-      # TestFlight has finished processing the build (minutes to an hour after the upload).
+      # The build can only go to the external TestFlight group once TestFlight has finished processing it
+      # (minutes to an hour after the upload).
       - name: Wait for TestFlight processing (new version only)
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
@@ -448,11 +464,29 @@ jobs:
             sleep 2700
           fi
 
-      - name: Publish the version gate (new version only)
+      # Family & Friends (an external TestFlight group) only get a build once it is in their group and Apple's
+      # Beta App Review approves it. Sets "What to Test" from the version's What's new entries. A failure here
+      # warns instead of stopping the release: add the build by hand (TestFlight → the group → Builds → +).
+      - name: Give the build to the external TestFlight group (new version only)
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
+        continue-on-error: true
         env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           APP_VERSION: ${{ steps.version.outputs.version }}
-        run: npm run release:publish-version
+          BUILD_NUMBER: ${{ steps.build.outputs.ios_build_number }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
+        run: |
+          npm run release:distribute-testflight || {
+            echo "::warning::Couldn't give the build to the \"$TESTFLIGHT_EXTERNAL_GROUP\" TestFlight group; add it by hand in App Store Connect (TestFlight → the group → Builds → +)."
+            exit 1
+          }
+
+      # The update prompt (version gate) is NOT published here: Family & Friends can only install the build
+      # once Apple's Beta App Review approves it, which can take a day. mobile-version-gate.yml checks every
+      # 30 minutes and publishes it once they can.
 
       - name: Tag the release (new version only)
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}

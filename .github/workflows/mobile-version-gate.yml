@@ -1,0 +1,102 @@
+# Publishes the in-app update prompt (the version gate in Firestore appConfig/mobile) for a released version,
+# but only once the external TestFlight group ("Family & Friends") can install that build: Apple's Beta App
+# Review usually takes up to a day, longer than a release run can wait. The release run tags mobile-v<version>
+# and submits the build for review; this checks every 30 minutes, publishes the prompt once the build is
+# approved and in the group, and tags mobile-gate-v<version> so later checks stop at once.
+# Run it by hand with "force" to publish without waiting (for example if the group isn't used).
+name: Mobile update prompt
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Publish the update prompt now, without waiting for Family & Friends to be able to install the build'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-version-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Cheap exit (no install) for the usual case: nothing released is waiting for its prompt.
+      - name: Is a released version waiting for its prompt?
+        id: state
+        run: |
+          version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ! git rev-parse -q --verify "refs/tags/mobile-v$version" >/dev/null; then
+            echo "$version isn't released yet (no mobile-v$version tag): nothing to do."
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/mobile-gate-v$version" >/dev/null; then
+            echo "The update prompt for $version is already published (mobile-gate-v$version)."
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.state.outputs.pending == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        if: steps.state.outputs.pending == 'true'
+        working-directory: .
+        run: npm ci
+
+      - name: Can Family & Friends install it yet?
+        id: ready
+        if: steps.state.outputs.pending == 'true'
+        env:
+          FORCE: ${{ inputs.force }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          APP_VERSION: ${{ steps.state.outputs.version }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
+        run: |
+          if [ "$FORCE" = "true" ]; then
+            echo "Forced by hand: publishing without checking TestFlight."
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rc=0
+          npm run --silent release:distribute-testflight -- --status || rc=$?
+          case $rc in
+            0) echo "ready=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "Not yet: checking again in 30 minutes."; echo "ready=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Couldn't check TestFlight (exit $rc). The prompt stays unpublished; run this workflow with force to publish anyway."; exit 1 ;;
+          esac
+
+      - name: Publish the update prompt
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
+          APP_VERSION: ${{ steps.state.outputs.version }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-sa.json"
+          npm run release:publish-version
+          tag="mobile-gate-v$APP_VERSION"
+          git tag "$tag" "refs/tags/mobile-v$APP_VERSION"
+          git push origin "refs/tags/$tag"
+          echo "Published the update prompt for $APP_VERSION and tagged $tag." >> "$GITHUB_STEP_SUMMARY"

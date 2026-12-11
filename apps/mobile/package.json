@@ -49,6 +49,7 @@
     "seed:reset": "npm run seed -- --reset",
     "release:publish-version": "tsx scripts/publishAppVersion.ts",
     "release:wait-testflight": "tsx scripts/waitForTestFlight.ts",
+    "release:distribute-testflight": "tsx scripts/distributeTestFlight.ts",
     "release:setup": "bash scripts/releaseSetup.sh",
     "release:check": "bash scripts/releaseSetup.sh --check",
     "release:check-access": "tsx scripts/checkReleaseAccess.ts",
