@@ -556,6 +556,9 @@ eas_play_run() {
   echo "   Now give the key to EAS. In the menu that opens:"
   echo "   production → \"Google Service Account\" → \"Manage your Google Service Account Key for Play Store Submissions\""
   echo "   → \"Set up a Google Service Account Key for Play Store Submissions\" → upload a new key → path: $key_path"
+  echo "   EAS may first say \"Oops! Looks like you uploaded a google-services.json\": that's the app's Firebase config it"
+  echo "   found in the project, not a problem. At \"Path to Google Service Account file\" type the path above (the"
+  echo "   api-000….json text there is only a placeholder). Then Go back until you can Exit."
   ask "   Open 'eas credentials --platform android' now?" y || return 2
   eas_in_mobile credentials --platform android || true
   (( created_key )) && info "The temp copy of the key is deleted when this script ends; EAS keeps its own copy."
@@ -626,6 +629,36 @@ ci_sa_run() {
     run_quiet gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$CI_SA" --role="$role" --condition=None --quiet || return 1
     ok "Granted $role to $CI_SA"
   done
+}
+
+# The deploy account can't turn APIs on, and `firebase deploy` stops when one it needs is off (the first
+# CI release stopped on cloudbilling.googleapis.com). An owner turns them on once, here.
+DEPLOY_APIS=(cloudbilling.googleapis.com cloudfunctions.googleapis.com cloudbuild.googleapis.com
+  artifactregistry.googleapis.com cloudscheduler.googleapis.com run.googleapis.com eventarc.googleapis.com
+  pubsub.googleapis.com storage.googleapis.com firestore.googleapis.com firebaserules.googleapis.com
+  firebasestorage.googleapis.com firebaseextensions.googleapis.com)
+missing_deploy_apis() {
+  local enabled api
+  enabled="$(gcloud services list --enabled --project="$PROJECT" --format='value(config.name)' 2>/dev/null)" || return 2
+  for api in "${DEPLOY_APIS[@]}"; do grep -qx "$api" <<<"$enabled" || echo "$api"; done
+}
+deploy_apis_done() {
+  (( HAVE_GCLOUD )) || { info "Can't check the Google Cloud APIs without a signed-in gcloud."; return 1; }
+  local missing rc=0
+  missing="$(missing_deploy_apis)" || rc=$?
+  if (( rc )); then problem "Couldn't list the APIs enabled on $PROJECT" "gcloud services list --enabled --project=$PROJECT"; return 1; fi
+  if [[ -z "$missing" ]]; then ok "Every Google Cloud API the backend deploy uses is on"; return 0; fi
+  problem "APIs the backend deploy needs are off: $(tr '\n' ' ' <<<"$missing" | sed 's/ *$//; s/ /, /g')" "$SELF turns them on"
+  return 1
+}
+deploy_apis_run() {
+  (( HAVE_GCLOUD )) || { echo "✗ Turning on APIs needs a signed-in gcloud (as a project owner)." >&2; return 1; }
+  local missing
+  missing="$(missing_deploy_apis)" || return 1
+  [[ -z "$missing" ]] && return 0
+  # shellcheck disable=SC2086
+  run_quiet gcloud services enable $missing --project="$PROJECT" || return 1
+  ok "Turned on: $(tr '\n' ' ' <<<"$missing" | sed 's/ *$//; s/ /, /g')"
 }
 
 # ---------------------------------------------------------------- 8. Release preflight (what the workflow checks before building)
@@ -798,6 +831,7 @@ step "App Store Connect API key (GitHub secrets + ASC_APP_ID)" asc_secrets_done 
 step "App Store Connect key on EAS" eas_asc_done eas_asc_run
 step "Google Play service account on EAS" eas_play_done eas_play_run
 step "Firebase deploy service account and roles" ci_sa_done ci_sa_run
+step "Google Cloud APIs the backend deploy uses" deploy_apis_done deploy_apis_run
 CURRENT="Release preflight"
 echo
 echo "── Release preflight"

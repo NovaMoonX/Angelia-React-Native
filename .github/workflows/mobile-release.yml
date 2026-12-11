@@ -448,6 +448,26 @@ jobs:
             sleep 2700
           fi
 
+      # Family & Friends (an external TestFlight group) only get a build once it is in their group and Apple's
+      # Beta App Review approves it. Sets "What to Test" from the version's What's new entries. A failure here
+      # warns instead of stopping the release: add the build by hand (TestFlight → the group → Builds → +).
+      - name: Give the build to the external TestFlight group (new version only)
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
+        continue-on-error: true
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.build.outputs.ios_build_number }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
+        run: |
+          npm run release:distribute-testflight || {
+            echo "::warning::Couldn't give the build to the \"$TESTFLIGHT_EXTERNAL_GROUP\" TestFlight group; add it by hand in App Store Connect (TestFlight → the group → Builds → +)."
+            exit 1
+          }
+
       - name: Publish the version gate (new version only)
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
         env:
