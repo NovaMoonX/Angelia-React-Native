@@ -120,16 +120,33 @@ async function submitForReview(buildId: string): Promise<void> {
   console.log('Submitted for Beta App Review: external testers get it once Apple approves (usually within a day)');
 }
 
-/** Whether the group's testers can install the build: it's in the group and Apple approved it. */
+/**
+ * Whether the group's testers can install this version: some build of APP_VERSION is in the group and
+ * Apple approved it. Any build counts, so a later PR build of the same version can't hide the release build.
+ */
 async function status(): Promise<number> {
-  const build = await findBuild();
   const group = await findGroup();
-  const { json: groupsJson } = await asc('GET', `/builds/${build.id}/betaGroups?limit=50`);
-  const inGroup = (groupsJson as { data: Resource[] }).data.some((g) => g.id === group.id);
-  const { json: detailJson } = await asc('GET', `/builds/${build.id}/buildBetaDetail`);
-  const state = String((detailJson as { data: Resource }).data.attributes?.externalBuildState ?? 'UNKNOWN');
-  console.log(`Build ${String(build.attributes?.version)} of ${env.APP_VERSION}: external state ${state}, ${inGroup ? 'in' : 'not in'} "${GROUP_NAME}"`);
-  return inGroup && INSTALLABLE_STATES.has(state) ? 0 : NOT_YET;
+  const params = new URLSearchParams({
+    'filter[app]': env.ASC_APP_ID,
+    'filter[preReleaseVersion.version]': env.APP_VERSION,
+    'filter[betaGroups]': group.id,
+    sort: '-uploadedDate',
+    include: 'buildBetaDetail',
+    limit: '20',
+  });
+  const { json } = await asc('GET', `/builds?${params.toString()}`);
+  const body = json as { data: Resource[]; included?: Resource[] };
+  const details = new Map((body.included ?? []).filter((r) => r.type === 'buildBetaDetails').map((r) => [r.id, r]));
+  let ready = false;
+  for (const build of body.data) {
+    const detailId = (build as Resource & { relationships?: { buildBetaDetail?: { data?: { id: string } } } })
+      .relationships?.buildBetaDetail?.data?.id;
+    const state = String((detailId && details.get(detailId)?.attributes?.externalBuildState) ?? 'UNKNOWN');
+    console.log(`Build ${String(build.attributes?.version)} of ${env.APP_VERSION} in "${GROUP_NAME}": ${state}`);
+    if (INSTALLABLE_STATES.has(state)) ready = true;
+  }
+  if (body.data.length === 0) console.log(`No build of ${env.APP_VERSION} is in "${GROUP_NAME}" yet`);
+  return ready ? 0 : NOT_YET;
 }
 
 async function main(): Promise<number> {
