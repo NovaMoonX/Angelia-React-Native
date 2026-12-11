@@ -4,10 +4,13 @@ import { beforeEach, describe, it } from 'node:test';
 import {
   RESOLVE_RETRY_AFTER_MS,
   clearResolvedGifs,
+  flushQueuedGifSlugs,
   getResolvedGif,
+  queueGifSlugs,
   resolveGifSlugs,
 } from '../gifResolver';
-import type { GifResult } from '../klipy';
+import { KLIPY_ITEMS_BATCH_SIZE, type GifResult } from '../klipy';
+import { KlipyLimitedError } from '../klipyLimiter';
 
 function gif(slug: string): GifResult {
   return {
@@ -60,5 +63,81 @@ describe('resolveGifSlugs', () => {
     await resolveGifSlugs(['a'], flaky, 1000 + RESOLVE_RETRY_AFTER_MS);
     assert.equal(attempts, 2);
     assert.ok(getResolvedGif('a') && getResolvedGif('a') !== 'missing');
+  });
+});
+
+describe('resolveGifSlugs batching', () => {
+  beforeEach(() => { clearResolvedGifs(); });
+
+  it('splits into requests of at most the Items API size, in order', async () => {
+    const calls: string[][] = [];
+    const slugs = Array.from({ length: KLIPY_ITEMS_BATCH_SIZE * 2 + 1 }, (_, index) => `s${index}`);
+    await resolveGifSlugs(slugs, async (batch) => { calls.push(batch); return batch.map(gif); });
+    assert.deepEqual(calls.map((batch) => batch.length), [KLIPY_ITEMS_BATCH_SIZE, KLIPY_ITEMS_BATCH_SIZE, 1]);
+    assert.deepEqual(calls.flat(), slugs);
+  });
+
+  it('keeps the answers of batches that worked when a later one fails', async () => {
+    let call = 0;
+    await resolveGifSlugs(['a', 'b', 'c'], async (batch) => {
+      call += 1;
+      if (call === 2) {
+        throw new Error('offline');
+      }
+      return batch.map(gif);
+    }, 1000, 2);
+    assert.ok(getResolvedGif('a') && getResolvedGif('a') !== 'missing');
+    assert.equal(getResolvedGif('c'), undefined);
+  });
+
+  it('while KLIPY is limited: stops, marks nothing failed, and asks again at once when allowed', async () => {
+    let limited = true;
+    let attempts = 0;
+    const fetcher = async (batch: string[]) => {
+      attempts += 1;
+      if (limited) {
+        throw new KlipyLimitedError(Date.now() + 1000);
+      }
+      return batch.map(gif);
+    };
+    await resolveGifSlugs(['a', 'b', 'c'], fetcher, 1000, 1);
+    assert.equal(attempts, 1);
+    assert.equal(getResolvedGif('a'), undefined);
+    limited = false;
+    // Well inside the 30 second failure wait: a limited answer must not have started it.
+    await resolveGifSlugs(['a', 'b', 'c'], fetcher, 1001);
+    assert.ok(getResolvedGif('a') && getResolvedGif('a') !== 'missing');
+  });
+});
+
+describe('queueGifSlugs', () => {
+  beforeEach(() => { clearResolvedGifs(); });
+
+  it('collects slugs from several rows into one request', async () => {
+    const calls: string[][] = [];
+    const fetcher = async (batch: string[]) => { calls.push(batch); return batch.map(gif); };
+    queueGifSlugs(['a', 'b'], fetcher, 1000);
+    queueGifSlugs(['b', 'c'], fetcher, 1000);
+    queueGifSlugs(['a'], fetcher, 1000);
+    assert.equal(calls.length, 0);
+    await flushQueuedGifSlugs();
+    assert.deepEqual(calls, [['a', 'b', 'c']]);
+  });
+
+  it('sends after the delay without a manual flush', async () => {
+    const calls: string[][] = [];
+    queueGifSlugs(['a'], async (batch) => { calls.push(batch); return batch.map(gif); }, 5);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.deepEqual(calls, [['a']]);
+  });
+
+  it('never asks again for a slug resolved this session', async () => {
+    const calls: string[][] = [];
+    const fetcher = async (batch: string[]) => { calls.push(batch); return batch.map(gif); };
+    queueGifSlugs(['a'], fetcher, 1000);
+    await flushQueuedGifSlugs();
+    queueGifSlugs(['a'], fetcher, 1000);
+    await flushQueuedGifSlugs();
+    assert.equal(calls.length, 1);
   });
 });

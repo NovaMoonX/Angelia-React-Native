@@ -13,6 +13,9 @@ import {
   type KlipyListKind,
 } from './klipy';
 import { FIXTURE_GIFS, searchFixtureGifs } from './klipyFixtures';
+import { KlipyLimitedError, assertKlipyNotLimited, noteKlipyStatus } from './klipyLimiter';
+
+export { KlipyLimitedError } from './klipyLimiter';
 
 // Keep the literal `process.env.EXPO_PUBLIC_*` form: Metro inlines it at export time.
 const KLIPY_API_KEY = process.env.EXPO_PUBLIC_KLIPY_API_KEY?.trim() || null;
@@ -48,6 +51,24 @@ export class GifProviderError extends Error {
     super(message);
     this.name = 'GifProviderError';
   }
+}
+
+/**
+ * Every KLIPY request goes through here: it sends nothing while KLIPY is limited (throws
+ * `KlipyLimitedError`), and reads the answer's status for the limiter (429, repeated 403/5xx).
+ * Any other failure throws `GifProviderError`.
+ */
+async function klipyFetch(url: string, init: RequestInit): Promise<Response> {
+  assertKlipyNotLimited();
+  const response = await fetch(url, init);
+  const limitedUntil = noteKlipyStatus(response.status, response.headers);
+  if (limitedUntil !== null) {
+    throw new KlipyLimitedError(limitedUntil);
+  }
+  if (!response.ok) {
+    throw new GifProviderError(`KLIPY answered ${response.status}`);
+  }
+  return response;
 }
 
 const customerIdByUser = new Map<string, string>();
@@ -97,10 +118,7 @@ export async function fetchGifs({ provider, kind, uid, query, page = 1, signal }
   }
   const customerId = await getKlipyCustomerId(uid);
   const url = buildKlipyListUrl({ apiKey: KLIPY_API_KEY, kind, customerId, query, page, locale: deviceRegion() });
-  const response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
-  if (!response.ok) {
-    throw new GifProviderError(`KLIPY answered ${response.status}`);
-  }
+  const response = await klipyFetch(url, { signal, headers: { Accept: 'application/json' } });
   const mapped = mapKlipyResponse(await response.json());
   if (!mapped) {
     throw new GifProviderError('KLIPY sent something unexpected');
@@ -109,37 +127,28 @@ export async function fetchGifs({ provider, kind, uid, query, page = 1, signal }
 }
 
 /**
- * The current files of GIFs, by slug, from KLIPY's Items API (a reaction stores no URL). One
- * request per batch, straight from the phone. A slug KLIPY doesn't return is left out of the
- * answer: the GIF is gone and shows the neutral placeholder. Throws on a network or API error.
+ * The current files of up to `KLIPY_ITEMS_BATCH_SIZE` GIFs, by slug, from KLIPY's Items API (a
+ * reaction stores no URL): one request, straight from the phone. `gifResolver` batches slugs from
+ * the whole screen into calls of this size. A slug KLIPY doesn't return is left out of the answer:
+ * the GIF is gone and shows the neutral placeholder. Throws `KlipyLimitedError` (nothing sent)
+ * while KLIPY is limited, and `GifProviderError` or a network error otherwise.
  */
 export async function fetchGifsBySlug(slugs: string[], signal?: AbortSignal): Promise<GifResult[]> {
-  if (!KLIPY_API_KEY || slugs.length === 0) {
+  const batch = slugs.slice(0, KLIPY_ITEMS_BATCH_SIZE);
+  if (!KLIPY_API_KEY || batch.length === 0) {
     return [];
   }
-  const found: GifResult[] = [];
-  for (let start = 0; start < slugs.length; start += KLIPY_ITEMS_BATCH_SIZE) {
-    const batch = slugs.slice(start, start + KLIPY_ITEMS_BATCH_SIZE);
-    const response = await fetch(buildKlipyItemsUrl(KLIPY_API_KEY, batch), { signal, headers: { Accept: 'application/json' } });
-    if (!response.ok) {
-      throw new GifProviderError(`KLIPY answered ${response.status}`);
-    }
-    const mapped = mapKlipyResponse(await response.json());
-    if (!mapped) {
-      throw new GifProviderError('KLIPY sent something unexpected');
-    }
-    mapped.results.forEach((item) => {
-      if (!isGifPlaceholder(item) && batch.includes(item.slug)) {
-        found.push(item);
-      }
-    });
+  const response = await klipyFetch(buildKlipyItemsUrl(KLIPY_API_KEY, batch), { signal, headers: { Accept: 'application/json' } });
+  const mapped = mapKlipyResponse(await response.json());
+  if (!mapped) {
+    throw new GifProviderError('KLIPY sent something unexpected');
   }
-  return found;
+  return mapped.results.filter((item): item is GifResult => !isGifPlaceholder(item) && batch.includes(item.slug));
 }
 
 /**
  * Tells KLIPY a GIF was picked (it feeds the person's recents and KLIPY's ranking). Best effort:
- * a failure never blocks the reaction.
+ * a failure (or the limit: nothing is sent then) never blocks the reaction.
  */
 export async function reportGifShared(provider: GifProvider, uid: string, gif: GifResult, query: string): Promise<void> {
   if (provider === 'fixtures') {
@@ -151,7 +160,7 @@ export async function reportGifShared(provider: GifProvider, uid: string, gif: G
   }
   try {
     const customerId = await getKlipyCustomerId(uid);
-    await fetch(buildKlipyShareUrl(KLIPY_API_KEY, gif.slug), {
+    await klipyFetch(buildKlipyShareUrl(KLIPY_API_KEY, gif.slug), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ customer_id: customerId, q: query.trim() }),

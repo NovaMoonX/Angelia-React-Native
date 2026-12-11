@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { GifImage } from '@/components/gif/GifImage';
+import { useKlipyLimitedUntil } from '@/hooks/useResolvedGifs';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector } from '@/store/hooks';
-import { fetchGifs, getGifProvider, reportGifShared } from '@/lib/gif/klipyClient';
+import { KlipyLimitedError, fetchGifs, getGifProvider, reportGifShared } from '@/lib/gif/klipyClient';
 import { isFixtureGif } from '@/lib/gif/klipyFixtures';
 import { isGifPlaceholder, type GifListItem, type GifResult, type KlipyListKind } from '@/lib/gif/klipy';
 
@@ -20,7 +21,12 @@ import { isGifPlaceholder, type GifListItem, type GifResult, type KlipyListKind 
 const PANEL_INSET = 16;
 const COLUMNS = 3;
 const TILE_GAP = 6;
-const SEARCH_DEBOUNCE_MS = 350;
+// Every search request counts against KLIPY's hourly limit (100 on the test key, shared by all
+// users), so a search starts only after typing pauses, and only from 2 characters.
+const SEARCH_DEBOUNCE_MS = 450;
+const SEARCH_MIN_CHARS = 2;
+const LIMITED_TITLE = 'GIFs are taking a break';
+const LIMITED_BODY = 'Try again in a few minutes. Emoji reactions still work.';
 
 type BrowseMode = 'trending' | 'recent';
 
@@ -42,13 +48,16 @@ const EMPTY_LIST: ListState = { items: [], page: 0, hasNext: false, loading: tru
 /**
  * The GIF tab of the reaction picker: a "Search KLIPY" box, Trending and Recents, and a grid of
  * GIFs in the order KLIPY returns them (never reordered or filtered here). Without a KLIPY key it
- * says GIFs aren't set up; the demo and the emulators use a small built-in list.
+ * says GIFs aren't set up; the demo and the emulators use a small built-in list. While KLIPY's
+ * request limit is on (see `klipyLimiter.ts`) it sends nothing: with nothing loaded it says GIFs are
+ * taking a break, and what is already loaded stays usable. Pages load only on scrolling near the end.
  */
 export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   const { theme } = useTheme();
   const isDemo = useAppSelector((state) => state.demo.isActive);
   const uid = useAppSelector((state) => state.users.currentUser?.id) ?? null;
   const provider = getGifProvider(isDemo);
+  const limited = useKlipyLimitedUntil() !== null && provider === 'klipy';
 
   const [search, setSearch] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
@@ -58,9 +67,15 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   // Bumped on every new list so a slow answer to an old search can't replace a newer one.
   const requestRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const listRef = useRef(list);
+  listRef.current = list;
+  const wasLimitedRef = useRef(false);
 
   useEffect(() => {
-    const handle = setTimeout(() => { setActiveQuery(search.trim()); }, SEARCH_DEBOUNCE_MS);
+    const handle = setTimeout(() => {
+      const trimmed = search.trim();
+      setActiveQuery(trimmed.length >= SEARCH_MIN_CHARS ? trimmed : '');
+    }, SEARCH_DEBOUNCE_MS);
     return () => { clearTimeout(handle); };
   }, [search]);
 
@@ -94,8 +109,13 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
         loadingMore: false,
         failed: false,
       }));
-    } catch {
+    } catch (error) {
       if (requestId !== requestRef.current || controller.signal.aborted) {
+        return;
+      }
+      if (error instanceof KlipyLimitedError) {
+        // Not an error to show: the panel says GIFs are taking a break (and keeps what it has).
+        setList((prev) => ({ ...prev, loading: false, loadingMore: false }));
         return;
       }
       setList((prev) => ({ ...prev, loading: false, loadingMore: false, failed: true }));
@@ -107,12 +127,20 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
     return () => { abortRef.current?.abort(); };
   }, [load]);
 
+  // When the limit ends, try again if nothing is showing.
+  useEffect(() => {
+    if (wasLimitedRef.current && !limited && (listRef.current.items.length === 0 || listRef.current.failed)) {
+      void load(1);
+    }
+    wasLimitedRef.current = limited;
+  }, [limited, load]);
+
   const handleEndReached = useCallback(() => {
-    if (list.loading || list.loadingMore || list.failed || !list.hasNext) {
+    if (limited || list.loading || list.loadingMore || list.failed || !list.hasNext) {
       return;
     }
     void load(list.page + 1);
-  }, [list, load]);
+  }, [limited, list, load]);
 
   const handlePick = useCallback((gif: GifResult) => {
     void reportGifShared(provider, uid ?? '', gif, activeQuery);
@@ -159,6 +187,7 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
     </Pressable>
   );
 
+  const showLimited = limited && list.items.length === 0;
   const emptyText = list.failed
     ? null
     : searching
@@ -174,8 +203,9 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search KLIPY"
+            placeholder={limited ? LIMITED_TITLE : 'Search KLIPY'}
             placeholderTextColor={theme.mutedForeground}
+            editable={!limited}
             style={[styles.searchInput, { color: theme.foreground }]}
             autoCorrect={false}
             autoCapitalize="none"
@@ -223,11 +253,23 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
         </View>
       )}
 
+      {limited && !showLimited ? (
+        <Text style={[styles.limitedNote, { color: theme.mutedForeground }]}>
+          {LIMITED_TITLE}. More GIFs will load in a few minutes.
+        </Text>
+      ) : null}
+
       <View
         style={styles.gridArea}
         onLayout={(event) => { setGridWidth(event.nativeEvent.layout.width - PANEL_INSET * 2); }}
       >
-        {list.loading ? (
+        {showLimited ? (
+          <View style={styles.stateWrap}>
+            <Feather name="clock" size={28} color={theme.mutedForeground} />
+            <Text style={[styles.stateTitle, { color: theme.foreground }]}>{LIMITED_TITLE}</Text>
+            <Text style={[styles.stateBody, { color: theme.mutedForeground }]}>{LIMITED_BODY}</Text>
+          </View>
+        ) : list.loading ? (
           <View style={[styles.skeletonGrid, { paddingHorizontal: PANEL_INSET }]}>
             {tileSize > 0
               ? Array.from({ length: COLUMNS * 3 }, (_, index) => (
@@ -324,6 +366,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
+  },
+  limitedNote: {
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: PANEL_INSET,
+    paddingTop: 8,
   },
   gridArea: {
     flex: 1,

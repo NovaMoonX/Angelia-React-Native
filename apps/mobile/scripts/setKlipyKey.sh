@@ -43,7 +43,7 @@ if (( ! DRY_RUN )); then
 fi
 
 echo "KLIPY API key for the production app: KLIPY Partner Panel → API Keys (docs.klipy.com/getting-started)."
-echo "A key in Testing mode is limited to 100 requests an hour, so request Production access there first."
+echo "A key in Testing mode is limited to 100 requests an hour for all users (fine for the first release; the app says GIFs are taking a break when it's reached). Request Production access there too."
 printf 'Paste the key (hidden): ' >&2
 # -s hides a pasted or typed key on a terminal; a piped line (tests) is read the same way.
 read -rs key || true
