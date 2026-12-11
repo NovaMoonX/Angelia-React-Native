@@ -654,6 +654,16 @@ See `src/components/PrivateNoteModal.tsx` and `src/components/FeedbackSupportMod
 
 ---
 
+### Animation or state stuck on the wrong row in a `FlashList`
+
+**Symptom:** A highlight, fade or other animation set on one list row shows up later on a different row after scrolling (e.g. a tinted message that was never tapped).
+
+**Root cause:** `FlashList` recycles row component instances: scrolling a row off screen reuses the same instance, with its `useRef`/`useState`/`Animated.Value` intact, for another item.
+
+**Fix:** An `Animated.Value` (or any ref/state) held inside a `FlashList` row must reset whenever the row's identity or driving props change. Call `value.setValue(0)` in the effect branch where the animation is not active, and in its cleanup. Example: `ConversationMessage.tsx` resets its highlight value when `isHighlighted` goes false.
+
+---
+
 ### Reanimated warning: "shared value's .value inside reanimated inline style"
 
 **Symptom:** Reanimated console warning: `"It looks like you might be using shared value's .value inside reanimated inline style"` when rendering animated components. This typically occurs with styles that reference animated values.

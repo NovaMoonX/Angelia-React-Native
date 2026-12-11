@@ -51,7 +51,7 @@ Use the iPhone when:
 | # | Feature | Section |
 |---|---|---|
 | 1 | Circle join links, public invite preview, QR/code routing, server-side invite validation | [Feature 9](#feature-9-circle-join-links--public-invite-preview) |
-| 2 | Conversation depth-2 replies (root lineage + thread lines) | [Feature 10](#feature-10-conversation-depth-2-thread-replies) |
+| 2 | Linear conversation replies (time order, quoted replies, no depth limit) | [Feature 10](#feature-10-linear-conversation-replies) |
 
 Features 1–5 below are inherited regression coverage from prior branches (inbox, expiring filters, private notes, etc.).
 
@@ -248,9 +248,16 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As message author, choose **Delete** -> destructive confirmation appears, confirming removes the message
 - [ ] As non-author, verify Edit/Delete actions are not shown for someone else's message
 - [ ] Tap another participant avatar in Conversation -> profile modal opens
-- [ ] Replies to a deleted message stay: as A, send a message; as B, reply to it, then reply to B's reply as A. As A, delete the first message -> B's reply and A's reply to it are still listed (both for A and B), in time order, with the thread line intact
-- [ ] Delete only B's reply (the middle one) -> A's reply to it stays, shown as a reply under A's original message
+- [ ] Replies to a deleted message stay: as A, send a message; as B, reply to it, then reply to B's reply as A. As A, delete the first message -> B's reply and A's reply to it are still listed (both for A and B), in time order, B's quote reading "Original message was deleted"
+- [ ] Delete only B's reply (the middle one) -> A's reply to it stays, its quote reading "Original message was deleted"
 - [ ] With the parent deleted on one phone, send a reply to it from the other phone before its list refreshes -> the reply still appears for the sender and the recipient
+- [ ] Linear replies: the conversation lists every message in time order with no indentation or thread lines; a reply shows a quote (author name, or "You", plus one line of the message it answers) above its text
+- [ ] Reply to a photo-only message -> the quote reads "Photo" with a small thumbnail; reply to a photo with a caption -> the quote shows the caption and a thumbnail; reply to a reply to a reply (three or more levels) -> allowed, no "can't reply this deep" warning anywhere
+- [ ] Send two messages in a row, the second a reply, within 5 minutes -> the reply continues the burst (no repeated avatar or name) and its quote is visible
+- [ ] Tap a quote -> the list scrolls to the original and it is tinted for about two seconds (also with the keyboard open, and in light and dark mode); a quote of a deleted message does nothing when tapped
+- [ ] Reply from phone B to a message of A, then on A tap the reply push (app closed, in the background) and the reply in the Notifications inbox -> the conversation opens scrolled to that reply, which lights up; with a reply deleted before the tap -> the conversation opens at the bottom
+- [ ] Seeded post (Alex, `fixture-post-alex-snow`): the deep reply, photo replies, the burst reply and the reply to a deleted message all render as above; the seeded reply notification opens at "Count me in for the cocoa."
+- [ ] Private Note Thread is unchanged: flat list, no quotes
 - [ ] In Private Note Thread, repeat React/Edit/Delete flow on non-seed thread replies
 - [ ] Confirm seed private note message does not expose edit/delete/reaction actions
 - [ ] Tap another participant avatar in Private Note Thread -> profile modal opens
@@ -387,30 +394,31 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
-## Feature 10: Conversation Depth-2 Thread Replies
+## Feature 10: Linear Conversation Replies
 
 **Devices:** Android + iPhone required (two accounts on a post with conversation enabled).
 
 ### Setup
 
 - [ ] Account A and Account B are members of the same circle with an active post
-- [ ] At least three messages in a chain: top-level message (M1) → reply to M1 (M2) → reply to M2 (M3, depth 2)
+- [ ] At least three messages in a chain: top-level message (M1) → reply to M1 (M2) → reply to M2 (M3) → reply to M3 (M4)
 
 ### Android
 
 - [ ] Open conversation on the post
-- [ ] Post M1 (top-level) → B replies with M2 (depth 1) → B or A replies to M2 with M3 (depth 2)
-- [ ] Confirm M3 renders **under** M2 in the thread tree (not flattened to the bottom as a sibling of M1)
-- [ ] Confirm replies don't quote the message they answer (no grey quote line above the text)
-- [ ] Confirm thread connector lines stay visually connected between M1 → M2 → M3, and M1's line doesn't continue past M2's row unless M1 has another reply further down
-- [ ] Add another reply to M1 after M3 → M1's line runs past M2/M3 and ends at the new reply's avatar
-- [ ] Long-press M2 → reply → confirm depth-2 reply is allowed
-- [ ] Attempt reply on a depth-2 message (M3) → confirm app blocks or warns at max depth (no depth-3 nesting)
-- [ ] Pull to refresh or leave and re-open conversation → M3 still nests correctly
+- [ ] Post M1 → B replies to M1 with M2 → A replies to M2 with M3 → B replies to M3 with M4
+- [ ] Confirm the list is one flat column in time order: no indentation and no thread lines, and each reply sits at the bottom where it was sent (not under the message it answers)
+- [ ] Confirm each reply shows a small quote above its text: the author's name ("You" for your own message) and one line of the message it answers
+- [ ] Reply to M4 and then to that reply -> allowed at any depth, no "can't reply to a message this deep" warning
+- [ ] Reply to a photo-only message -> the quote reads "Photo" with a small thumbnail
+- [ ] Tap a quote -> the list scrolls to the original message and tints it for about two seconds; tap the same quote again once the tint has faded -> it lights up again
+- [ ] Scroll the list after a highlight, then scroll back -> no row stays tinted
+- [ ] Delete the quoted message -> the reply's quote reads "Original message was deleted" and tapping it does nothing
+- [ ] Leave and re-open the conversation -> every reply still shows its quote
 
 ### iPhone
 
-- [ ] Repeat one depth-2 reply chain and confirm nesting and lines match Android
+- [ ] Repeat one reply chain and one tap on a quote; confirm the tint and quote layout match Android
 
 ---
 

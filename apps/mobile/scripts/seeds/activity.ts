@@ -81,13 +81,14 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
   const alexPostFolder = `posts/${FIXTURE_IDS.alexPost}`;
   const jamieSnowPhoto = await uploadFixtureImage(context, `${alexPostFolder}/messages/${jamie.uid}/fixture-snow-walk.jpg`, FIXTURE_IMAGES.snowWalk);
   const alexCocoaGif = await uploadFixtureImage(context, `${alexPostFolder}/messages/${alex.uid}/fixture-cocoa-loop.gif`, FIXTURE_IMAGES.cocoaLoop);
+  const alexReplyPhoto = await uploadFixtureImage(context, `${alexPostFolder}/messages/${alex.uid}/fixture-snow-walk-reply.jpg`, FIXTURE_IMAGES.snowWalk);
   const jamieThursdayPhoto = await uploadFixtureImage(
     context,
     `${alexPostFolder}/privateNotes/${FIXTURE_IDS.jamieNote}/${jamie.uid}/fixture-thursday-plans.jpg`,
     FIXTURE_IMAGES.thursdayPlans,
   );
 
-  // ── Conversation on Alex's post (reactions on messages, one threaded reply) ──
+  // ── Conversation on Alex's post (reactions on messages; replies show as quotes in one linear list) ──
   const alexPostMessages = db.collection('posts').doc(FIXTURE_IDS.alexPost).collection('messages');
   [
     {
@@ -111,7 +112,7 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       reactions: { '🥹': [jamie.uid] },
     },
     {
-      // Depth 2: a reply to Alex's reply.
+      // A reply to Alex's reply (three levels deep): replies have no depth limit, it quotes Alex's reply.
       id: 'fixture-msg-sam-2',
       authorId: sam.uid,
       text: 'Count me in for the cocoa.',
@@ -122,8 +123,7 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       reactions: {},
     },
     {
-      // A second reply to Jamie, after the depth-2 one: Jamie's thread line has to run past
-      // Alex's branch to reach it.
+      // A second reply to Jamie, after the deeper one: it sits in time order and quotes Jamie's message.
       id: 'fixture-msg-sam-3',
       authorId: sam.uid,
       text: 'Wait, 70°?! Send some of that up here.',
@@ -166,6 +166,64 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       grandparentId: null,
       reactions: {},
       images: [alexCocoaGif],
+    },
+    {
+      // Depth 3: a reply to a reply to a reply (no depth limit).
+      id: 'fixture-msg-jamie-deep',
+      authorId: jamie.uid,
+      text: 'Sam, you are always in for the cocoa 😄',
+      timestamp: at(1.6 * HOUR),
+      parentId: 'fixture-msg-sam-2',
+      rootId: 'fixture-msg-jamie-1',
+      grandparentId: 'fixture-msg-jamie-1',
+      reactions: {},
+    },
+    {
+      // A reply that carries its own photo (Alex answers Sam's question).
+      id: 'fixture-msg-alex-photo-reply',
+      authorId: alex.uid,
+      text: 'Yes! Here is one.',
+      timestamp: at(80 * MINUTE),
+      parentId: 'fixture-msg-sam-1',
+      rootId: 'fixture-msg-sam-1',
+      grandparentId: null,
+      reactions: {},
+      images: [alexReplyPhoto],
+    },
+    {
+      // A reply to a photo message: the quote shows the caption and a thumbnail.
+      id: 'fixture-msg-sam-photo-reply',
+      authorId: sam.uid,
+      text: 'That is more like a postcard than snow.',
+      timestamp: at(66 * MINUTE),
+      parentId: 'fixture-msg-jamie-photo',
+      rootId: 'fixture-msg-jamie-photo',
+      grandparentId: null,
+      reactions: {},
+    },
+    {
+      // Sam again within the burst window, replying to the image-only GIF: the quote reads
+      // "Photo" with a thumbnail, and the reply continues Sam's burst (no avatar or name).
+      id: 'fixture-msg-sam-gif-reply',
+      authorId: sam.uid,
+      text: 'Okay, now I want cocoa.',
+      timestamp: at(64 * MINUTE),
+      parentId: 'fixture-msg-alex-gif',
+      rootId: 'fixture-msg-alex-gif',
+      grandparentId: null,
+      reactions: {},
+    },
+    {
+      // A reply to a message that was deleted ('fixture-msg-deleted' does not exist): the quote
+      // reads "Original message was deleted" and the reply stays in time order.
+      id: 'fixture-msg-jamie-orphan',
+      authorId: jamie.uid,
+      text: 'Wait, what happened to the message I was answering?',
+      timestamp: at(50 * MINUTE),
+      parentId: 'fixture-msg-deleted',
+      rootId: 'fixture-msg-deleted',
+      grandparentId: null,
+      reactions: {},
     },
   ].forEach((message) => { set(alexPostMessages.doc(message.id), message); });
 
@@ -237,6 +295,18 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       senderFirstName: sam.firstName,
       senderLastName: sam.lastName,
       messagePreview: 'Did you get pictures??',
+    },
+    {
+      // A reply to Alex's cocoa message; tapping it opens the conversation scrolled to the reply.
+      ...base('fixture-inbox-reply-sam', sam.uid, at(1.8 * HOUR)),
+      type: 'comment_reply',
+      surface: 'notifications',
+      postId: FIXTURE_IDS.alexPost,
+      parentMessageId: 'fixture-msg-alex-1',
+      messageId: 'fixture-msg-sam-2',
+      senderFirstName: sam.firstName,
+      senderLastName: sam.lastName,
+      messagePreview: 'Count me in for the cocoa.',
     },
     {
       ...base('fixture-inbox-note-sam', sam.uid, at(1 * HOUR)),

@@ -458,6 +458,11 @@ export interface CommentReplyNotification extends BaseAppNotification {
   postId: string;
   /** The ID of the parent message that was replied to. */
   parentMessageId: string;
+  /**
+   * The ID of the reply itself, so a tap opens the conversation scrolled to it. Null on
+   * notifications written before this field existed (they open the conversation at the bottom).
+   */
+  messageId: string | null;
   /** First name of the reply sender. */
   senderFirstName: string;
   /** Last name of the reply sender. */
@@ -598,6 +603,8 @@ export interface CommentReplyInboxItem extends BaseUserInboxItem {
   surface: 'notifications';
   postId: string;
   parentMessageId: string;
+  /** The reply itself (see CommentReplyNotification.messageId); null on older items. */
+  messageId: string | null;
   senderFirstName: string;
   senderLastName: string;
   messagePreview: string;
