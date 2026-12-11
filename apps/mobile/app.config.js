@@ -21,6 +21,14 @@ if (googleServiceInfoPath && fs.existsSync(googleServiceInfoPath)) {
 	console.log('✅ Successfully copied GoogleService-Info.plist');
 }
 
+// The iOS share extension (the "Angelia" entry in the share sheet) is its own app target with its own
+// bundle id and provisioning profile. The extension and the app talk through an App Group; the plugin
+// copies shared files there and the app reads them. See docs/2026/12/11/SHARE_INTENT.md.
+const IOS_BUNDLE_ID = 'com.angelia.app';
+const SHARE_EXTENSION_NAME = 'AngeliaShare';
+const SHARE_EXTENSION_BUNDLE_ID = `${IOS_BUNDLE_ID}.share-extension`;
+const SHARE_APP_GROUP = `group.${IOS_BUNDLE_ID}`;
+
 export default {
 	expo: {
 		owner: 'novamoon',
@@ -33,7 +41,7 @@ export default {
 		userInterfaceStyle: 'automatic',
 		ios: {
 			supportsTablet: true,
-			bundleIdentifier: 'com.angelia.app',
+			bundleIdentifier: IOS_BUNDLE_ID,
 			googleServicesFile: './GoogleService-Info.plist',
 			infoPlist: {
 				ITSAppUsesNonExemptEncryption: false,
@@ -105,6 +113,26 @@ export default {
 			'expo-video',
 			'expo-web-browser',
 			[
+				// Photos and videos only (no text or links). A share sheet offers Angelia for up to
+				// 100 of each at once; the composer takes the first MAX_FILES.
+				'expo-share-intent',
+				{
+					iosActivationRules: {
+						NSExtensionActivationSupportsImageWithMaxCount: 100,
+						NSExtensionActivationSupportsMovieWithMaxCount: 100,
+					},
+					// 'Angelia Share' becomes the target AngeliaShare; it must differ from the app target 'Angelia'.
+					iosShareExtensionName: 'Angelia Share',
+					iosShareExtensionBundleIdentifier: SHARE_EXTENSION_BUNDLE_ID,
+					iosAppGroupIdentifier: SHARE_APP_GROUP,
+					// The EAS appExtensions entry is written out below instead of added by the plugin: the
+					// plugin would add a second one next to it and refuse to build.
+					disableExperimental: true,
+					androidIntentFilters: ['image/*', 'video/*'],
+					androidMultiIntentFilters: ['image/*', 'video/*'],
+				},
+			],
+			[
 				'react-native-vision-camera',
 				{
 					cameraPermissionText: 'Angelia needs camera access to let you capture photos and videos for posts.',
@@ -120,6 +148,22 @@ export default {
 			router: {},
 			eas: {
 				projectId: '966178ad-a43f-425c-9ca2-b31b4a367d7c',
+				build: {
+					experimental: {
+						ios: {
+							// Tells EAS about the share extension target so it can create its provisioning profile and sign it.
+							appExtensions: [
+								{
+									targetName: SHARE_EXTENSION_NAME,
+									bundleIdentifier: SHARE_EXTENSION_BUNDLE_ID,
+									entitlements: {
+										'com.apple.security.application-groups': [SHARE_APP_GROUP],
+									},
+								},
+							],
+						},
+					},
+				},
 			},
 		},
 		updates: {
