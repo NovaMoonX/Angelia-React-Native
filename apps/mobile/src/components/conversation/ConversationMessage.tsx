@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/ui/Avatar';
+import { MessageImages } from '@/components/conversation/MessageImages';
 import { useAppSelector } from '@/store/hooks';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { useTheme } from '@/hooks/useTheme';
@@ -56,6 +57,27 @@ export function ConversationMessage({
       </View>
     );
   }
+
+  // Reactions (1.0.10+): emoji -> user ids; shown read-only, most-used first. Skin tones of one emoji
+  // share a pill, as on 1.0.10 (👍 and 👍🏽 are one reaction); the pill shows the most-used tone.
+  const reactionPills = (() => {
+    const groups = new Map<string, { emoji: string; top: number; users: Set<string> }>();
+    Object.entries(message.reactions ?? {}).forEach(([emoji, userIds]) => {
+      if (!Array.isArray(userIds) || userIds.length === 0) return;
+      const key = emoji.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/\uFE0F/g, '');
+      const group = groups.get(key) ?? { emoji, top: 0, users: new Set<string>() };
+      userIds.forEach((id) => { group.users.add(String(id)); });
+      if (userIds.length > group.top) {
+        group.top = userIds.length;
+        group.emoji = emoji;
+      }
+      groups.set(key, group);
+    });
+    return Array.from(groups.values())
+      .map((group) => ({ emoji: group.emoji, count: group.users.size }))
+      .sort((a, b) => b.count - a.count);
+  })();
+  const images = message.images ?? [];
 
   const clampedDepth = Math.min(Math.max(depth, 0), 2);
   const parentDepth = Math.max(clampedDepth - 1, 0);
@@ -152,16 +174,36 @@ export function ConversationMessage({
         </View>
 
         {/* Parent message quote (for replies) */}
-        {isThreaded && parentText != null && (
+        {isThreaded && !!parentText && (
           <Text style={[styles.parentQuote, { color: theme.mutedForeground, borderLeftColor: theme.border }]} numberOfLines={2}>
             {parentText.length > 80 ? parentText.slice(0, 80) + '…' : parentText}
           </Text>
         )}
 
-        {/* Message text */}
-        <Text style={[styles.messageText, { color: theme.foreground }]}>
-          {message.text}
-        </Text>
+        {/* Message text (empty on a photo-only message) */}
+        {(!!message.text || images.length === 0) && (
+          <Text style={[styles.messageText, { color: theme.foreground }]}>
+            {message.text}
+          </Text>
+        )}
+
+        {images.length > 0 && <MessageImages images={images} />}
+
+        {reactionPills.length > 0 && (
+          <View style={styles.reactionRow}>
+            {reactionPills.map((pill) => (
+              <View
+                key={pill.emoji}
+                style={[styles.reactionPill, { borderColor: theme.border, backgroundColor: theme.card }]}
+                accessible
+                accessibilityLabel={`${pill.emoji} ${pill.count}`}
+              >
+                <Text style={styles.reactionEmoji}>{pill.emoji}</Text>
+                <Text style={[styles.reactionCount, { color: theme.mutedForeground }]}>{pill.count}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
     </Pressable>
   );
@@ -225,6 +267,28 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 16,
     lineHeight: 22,
+  },
+  reactionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
+  },
+  reactionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  reactionEmoji: {
+    fontSize: 14,
+  },
+  reactionCount: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   parentQuote: {
     fontSize: 13,
