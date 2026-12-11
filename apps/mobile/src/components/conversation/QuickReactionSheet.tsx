@@ -1,6 +1,7 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 import { ReactionPill } from '@/components/ReactionPill';
 import { getSuggestedMessageReactionEmojis } from '@/lib/message/messageReaction.utils';
 import { getQuickReactionLabel } from '@/lib/message/quickReactions';
@@ -19,6 +20,8 @@ interface QuickReactionSheetProps {
   onSelectReaction: (emoji: string) => void;
   /** "More": closes this sheet and opens the full emoji picker. */
   onOpenReactionPicker: () => void;
+  /** "Add a GIF": closes this sheet and opens the full picker on its GIF tab. Left out where GIF reactions aren't available. */
+  onOpenGifPicker?: () => void;
 }
 
 /**
@@ -32,6 +35,7 @@ export function QuickReactionSheet({
   onClose,
   onSelectReaction,
   onOpenReactionPicker,
+  onOpenGifPicker,
 }: QuickReactionSheetProps) {
   const skinTone = useAppSelector(selectEmojiSkinTone);
 
@@ -48,25 +52,42 @@ export function QuickReactionSheet({
 
   return (
     <Modal isOpen={visible} onClose={onClose} title="Add reaction">
-      <ReactionPill
-        emojis={emojis}
-        onSelect={(emoji) => {
-          onSelectReaction(emoji);
-          onClose();
-        }}
-        onOpenPicker={() => {
-          onOpenReactionPicker();
-          onClose();
-        }}
-        getEmojiLabel={getQuickReactionLabel}
-        openPickerLabel="More emoji"
-        style={styles.pill}
-      />
+      <View style={styles.content}>
+        <ReactionPill
+          emojis={emojis}
+          onSelect={(emoji) => {
+            onSelectReaction(emoji);
+            onClose();
+          }}
+          onOpenPicker={() => {
+            onOpenReactionPicker();
+            onClose();
+          }}
+          getEmojiLabel={getQuickReactionLabel}
+          openPickerLabel="More emoji"
+          style={styles.pill}
+        />
+        {onOpenGifPicker ? (
+          <Button
+            variant="outline"
+            onPress={() => {
+              onOpenGifPicker();
+              onClose();
+            }}
+            accessibilityLabel="Add a GIF reaction"
+          >
+            Add a GIF
+          </Button>
+        ) : null}
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  content: {
+    gap: 12,
+  },
   pill: {
     alignSelf: 'stretch',
   },

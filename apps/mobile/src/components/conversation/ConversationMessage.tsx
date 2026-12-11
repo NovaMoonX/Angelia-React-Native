@@ -31,6 +31,10 @@ interface ConversationMessageProps {
   onToggleReaction?: (emoji: string) => void;
   /** The add-reaction button beside the reaction chips. */
   onAddReaction?: () => void;
+  /** Tap on a GIF reaction: adds yours or takes it back (by `mediaReactions` key). Only conversation messages have GIF reactions. */
+  onToggleMediaReaction?: (key: string) => void;
+  /** Long-press on a GIF reaction: the full-size preview with who reacted. */
+  onOpenMediaReaction?: (key: string) => void;
   /** Unsend one photo (author only; the viewer shows the button when set). */
   onRemoveImage?: (image: MessageImage) => void;
   /** Delete the whole message (already confirmed by the viewer). */
@@ -52,6 +56,8 @@ export function ConversationMessage({
   onAvatarPress,
   onToggleReaction,
   onAddReaction,
+  onToggleMediaReaction,
+  onOpenMediaReaction,
   onRemoveImage,
   onDeleteMessage,
 }: ConversationMessageProps) {
@@ -220,9 +226,12 @@ export function ConversationMessage({
         {canShowReactions ? (
           <MessageReactionRow
             reactions={message.reactions ?? {}}
+            mediaReactions={message.mediaReactions}
             currentUserId={currentUserId}
             onToggleReaction={onToggleReaction!}
             onAddReaction={onAddReaction!}
+            onToggleMediaReaction={onToggleMediaReaction}
+            onOpenMediaReaction={onOpenMediaReaction}
             onLongPress={onOpenActions}
             showAddWhenEmpty={!isFollowedByContinuation}
           />
