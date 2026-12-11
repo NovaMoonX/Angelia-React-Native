@@ -37,8 +37,8 @@ export const MAX_FILE_SIZE_MB = 10;
 export const MAX_VIDEO_SECONDS = 60;
 export const MAX_VIDEO_MB_IOS = 60;
 export const MAX_VIDEO_MB_ANDROID = 150;
-/** Slack for a clip that stops a hair past the limit (the camera timer ticks once a second). */
-export const VIDEO_DURATION_GRACE_SECONDS = 1;
+/** Slack for a clip that stops past the limit (the camera's once-a-second timer plus the recorder's stop delay). */
+export const VIDEO_DURATION_GRACE_SECONDS = 2;
 /** In-app camera: 1080p at 30 fps, H.264, about 45 MB a minute. */
 export const VIDEO_TARGET_BITRATE_MBPS = 6;
 export const AUDIO_TITLE_MAX_LENGTH = 60;

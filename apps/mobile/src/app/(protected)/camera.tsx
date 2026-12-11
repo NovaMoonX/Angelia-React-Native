@@ -1,18 +1,23 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Camera, useCameraDevice, useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
+import { Camera, useCameraDevice, useCameraFormat, useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
 import type { CameraPosition, PhotoFile, VideoFile } from 'react-native-vision-camera';
 import type { Orientation } from 'react-native-vision-camera';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { generateId } from '@/utils/generateId';
 import { compressImage } from '@/utils/compressImage';
 import { generateVideoThumbnailFileUri } from '@/utils/generateVideoThumbnail';
+import { checkVideo } from '@/lib/media/videoLimits';
+import { getInfoAsync } from 'expo-file-system/legacy';
 import { useToast } from '@/hooks/useToast';
-import { MAX_FILES, MAX_VIDEO_SECONDS } from '@/models/constants';
+import { MAX_FILES, MAX_VIDEO_SECONDS, VIDEO_TARGET_BITRATE_MBPS } from '@/models/constants';
+
+const CAMERA_OFF_MESSAGE = 'Camera is off for Angelia.';
+const MIC_OFF_MESSAGE = 'Turn on the microphone in Settings to record video.';
 
 function decodeMediaParam(value: string): MediaFile[] {
 	try {
@@ -52,6 +57,12 @@ export default function CameraScreen() {
 	const [recording, setRecording] = useState(false);
 	const [recordingSeconds, setRecordingSeconds] = useState(0);
 	const [videoMode, setVideoMode] = useState(false);
+	const [micHintVisible, setMicHintVisible] = useState(false);
+	// True once the system won't ask again (denied or restricted), so the only way on is Settings.
+	const [cameraBlocked, setCameraBlocked] = useState(() => {
+		const status = Camera.getCameraPermissionStatus();
+		return status === 'denied' || status === 'restricted';
+	});
 	const [capturedPhotos, setCapturedPhotos] = useState<MediaFile[]>([]);
 	const [zoom, setZoom] = useState(1);
 	const [previewOrientation, setPreviewOrientation] = useState<Orientation>('portrait');
@@ -82,6 +93,13 @@ export default function CameraScreen() {
 	const { hasPermission: hasMicPermission, requestPermission: requestMic } = useMicrophonePermission();
 
 	const device = useCameraDevice(position);
+	// 1080p at 30 fps keeps a minute of video around 45 MB. Photos keep their own best size.
+	const format = useCameraFormat(device, [
+		{ videoResolution: { width: 1920, height: 1080 } },
+		{ fps: 30 },
+		{ photoResolution: 'max' },
+	]);
+	const fps = format ? Math.max(format.minFps, Math.min(30, format.maxFps)) : undefined;
 	const minZoom = device?.minZoom ?? 1;
 	const maxZoom = Math.min(device?.maxZoom ?? 8, 8);
 
@@ -125,9 +143,33 @@ export default function CameraScreen() {
 	};
 
 	const handleRequestPermissions = useCallback(async () => {
-		await requestCamera();
+		const granted = await requestCamera();
+		if (!granted) {
+			// Once denied, the system doesn't ask again: show the way to Settings instead of a dead button.
+			const status = Camera.getCameraPermissionStatus();
+			setCameraBlocked(status === 'denied' || status === 'restricted');
+			return;
+		}
 		await requestMic();
 	}, [requestCamera, requestMic]);
+
+	const openSettings = useCallback(() => {
+		void Linking.openSettings();
+	}, []);
+
+	const handleVideoModePress = useCallback(async () => {
+		if (hasMicPermission) {
+			setVideoMode(true);
+			return;
+		}
+		// Video needs the microphone. Ask if the system still will; otherwise say how to turn it on.
+		setMicHintVisible(true);
+		const granted = await requestMic();
+		if (granted) {
+			setMicHintVisible(false);
+			setVideoMode(true);
+		}
+	}, [hasMicPermission, requestMic]);
 
 	// Flash zoom label briefly when zoom changes
 	const flashZoomLabel = useCallback(() => {
@@ -226,9 +268,25 @@ export default function CameraScreen() {
 		setRecording(true);
 		camera.current.startRecording({
 			flash: flash === 'on' ? 'on' : 'off',
+			// H.264 in an mp4 plays everywhere (HEVC is ignored on Android for now).
+			videoCodec: 'h264',
+			fileType: 'mp4',
 			onRecordingFinished: async (video: VideoFile) => {
 				setRecording(false);
 				const uri = `file://${video.path}`;
+				// Same limits as the gallery, checked before the clip is attached.
+				let sizeBytes: number | null = null;
+				try {
+					const info = await getInfoAsync(uri);
+					sizeBytes = info.exists && typeof info.size === 'number' ? info.size : null;
+				} catch {
+					sizeBytes = null;
+				}
+				const problem = checkVideo({ durationSeconds: video.duration, sizeBytes }, Platform.OS);
+				if (problem) {
+					addToast({ type: 'error', title: problem.message });
+					return;
+				}
 				const thumbnailUri = await generateVideoThumbnailFileUri(uri);
 				const file: MediaFile = {
 					uri,
@@ -246,7 +304,7 @@ export default function CameraScreen() {
 			},
 			onRecordingError: () => {
 				setRecording(false);
-				addToast({ type: 'error', title: 'Failed to record video' });
+				addToast({ type: 'error', title: "Couldn't record that video. Try again." });
 			},
 		});
 	};
@@ -265,11 +323,23 @@ export default function CameraScreen() {
 				</Pressable>
 				<View style={styles.body}>
 					<Feather name='camera-off' size={56} color='#555' />
-					<Text style={styles.title}>Camera Access Required</Text>
-					<Text style={styles.subtitle}>Allow Angelia to access your camera to capture photos and videos.</Text>
-					<Pressable style={styles.primaryButton} onPress={handleRequestPermissions}>
-						<Text style={styles.primaryButtonText}>Grant Permission</Text>
-					</Pressable>
+					{cameraBlocked ? (
+						<>
+							<Text style={styles.title}>{CAMERA_OFF_MESSAGE}</Text>
+							<Text style={styles.subtitle}>Turn it on in Settings to take photos and videos.</Text>
+							<Pressable style={styles.primaryButton} onPress={openSettings} accessibilityRole='button'>
+								<Text style={styles.primaryButtonText}>Open Settings</Text>
+							</Pressable>
+						</>
+					) : (
+						<>
+							<Text style={styles.title}>Camera Access Required</Text>
+							<Text style={styles.subtitle}>Allow Angelia to access your camera to capture photos and videos.</Text>
+							<Pressable style={styles.primaryButton} onPress={handleRequestPermissions}>
+								<Text style={styles.primaryButtonText}>Grant Permission</Text>
+							</Pressable>
+						</>
+					)}
 					<Pressable
 						style={styles.secondaryButton}
 						onPress={() =>
@@ -318,6 +388,10 @@ export default function CameraScreen() {
 						ref={camera}
 						style={StyleSheet.absoluteFill}
 						device={device}
+						format={format}
+						fps={fps}
+						videoHdr={false}
+						videoBitRate={VIDEO_TARGET_BITRATE_MBPS}
 						isActive
 						photo
 						video={hasMicPermission}
@@ -406,7 +480,7 @@ export default function CameraScreen() {
 
 					{/* Quick zoom buttons */}
 					<View
-						style={[styles.zoomButtonRow, { bottom: insets.bottom + (hasMicPermission && !recording ? 148 : 108) }]}
+						style={[styles.zoomButtonRow, { bottom: insets.bottom + (recording ? 108 : 148) }]}
 					>
 						{minZoom <= 0.5 && (
 							<Pressable
@@ -449,17 +523,28 @@ export default function CameraScreen() {
 					</View>
 
 					{/* Photo / Video mode toggle */}
-					{hasMicPermission && !recording && (
+					{!recording && micHintVisible && !hasMicPermission && (
+						<View style={[styles.micHint, { bottom: insets.bottom + 198 }]}>
+							<Text style={styles.micHintText}>{MIC_OFF_MESSAGE}</Text>
+							<Pressable onPress={openSettings} hitSlop={8} style={styles.micHintButton} accessibilityRole='button'>
+								<Text style={styles.micHintLink}>Open Settings</Text>
+							</Pressable>
+						</View>
+					)}
+					{!recording && (
 						<View style={[styles.modeRow, { bottom: insets.bottom + 100 }]}>
 							<Pressable
 								style={[styles.modeButton, !videoMode && styles.modeButtonActive]}
-								onPress={() => setVideoMode(false)}
+								onPress={() => {
+									setVideoMode(false);
+									setMicHintVisible(false);
+								}}
 							>
 								<Text style={[styles.modeText, !videoMode && styles.modeTextActive]}>Photo</Text>
 							</Pressable>
 							<Pressable
 								style={[styles.modeButton, videoMode && styles.modeButtonActive]}
-								onPress={() => setVideoMode(true)}
+								onPress={handleVideoModePress}
 							>
 								<Text style={[styles.modeText, videoMode && styles.modeTextActive]}>Video</Text>
 							</Pressable>
@@ -686,6 +771,33 @@ const styles = StyleSheet.create({
 	},
 	modeButtonActive: {
 		backgroundColor: '#FFF',
+	},
+	micHint: {
+		position: 'absolute',
+		alignSelf: 'center',
+		alignItems: 'center',
+		maxWidth: 300,
+		backgroundColor: 'rgba(0,0,0,0.65)',
+		paddingHorizontal: 16,
+		paddingVertical: 8,
+		borderRadius: 16,
+		zIndex: 10,
+	},
+	micHintText: {
+		color: '#FFF',
+		fontSize: 13,
+		lineHeight: 18,
+		textAlign: 'center',
+	},
+	micHintButton: {
+		minHeight: 44,
+		justifyContent: 'center',
+	},
+	micHintLink: {
+		color: '#F59E0B',
+		fontSize: 13,
+		fontWeight: '700',
+		textDecorationLine: 'underline',
 	},
 	modeText: {
 		color: 'rgba(255,255,255,0.7)',
