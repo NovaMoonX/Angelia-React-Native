@@ -18,7 +18,7 @@ import { LAST_CONTENT } from '@/lib/message/messageImageUpload';
 import type { Message, MessageImage } from '@/models/types';
 
 export type MessageActionContext =
-  | { kind: 'conversation'; postId: string; canReply?: boolean }
+  | { kind: 'conversation'; postId: string }
   | { kind: 'privateNote'; postId: string; noteId: string };
 
 interface UseMessageActionsOptions {
@@ -214,7 +214,7 @@ export function useMessageActions({
     const canPersist = isPersistedMessage(actionMessage);
     const options: MessageActionOption[] = [];
 
-    if (context.kind === 'conversation' && context.canReply !== false) {
+    if (context.kind === 'conversation') {
       options.push({ id: 'reply', label: 'Reply', icon: 'corner-up-left' });
     }
 

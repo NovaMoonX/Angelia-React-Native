@@ -112,7 +112,7 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       reactions: { '🥹': [jamie.uid] },
     },
     {
-      // Depth 2: a reply to Alex's reply.
+      // A reply to Alex's reply (three levels deep): replies have no depth limit, it quotes Alex's reply.
       id: 'fixture-msg-sam-2',
       authorId: sam.uid,
       text: 'Count me in for the cocoa.',
@@ -123,8 +123,7 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       reactions: {},
     },
     {
-      // A second reply to Jamie, after the depth-2 one: Jamie's thread line has to run past
-      // Alex's branch to reach it.
+      // A second reply to Jamie, after the deeper one: it sits in time order and quotes Jamie's message.
       id: 'fixture-msg-sam-3',
       authorId: sam.uid,
       text: 'Wait, 70°?! Send some of that up here.',

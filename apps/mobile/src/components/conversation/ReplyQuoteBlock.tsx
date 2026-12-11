@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useAppSelector } from '@/store/hooks';
+import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { getReplyQuoteLabel, type ReplyQuote } from '@/lib/conversation/linearConversation';
 
@@ -16,7 +17,7 @@ interface ReplyQuoteBlockProps {
 export function ReplyQuoteBlock({ quote, currentUserId, onPress }: ReplyQuoteBlockProps) {
   const { theme } = useTheme();
   const quotedAuthor = useAppSelector((state) =>
-    quote.kind === 'message' ? state.users.users.find((u) => u.id === quote.authorId) : undefined,
+    quote.kind === 'message' ? selectAllUsersMapById(state)[quote.authorId] : undefined,
   );
 
   const isDeleted = quote.kind === 'deleted';

@@ -6,6 +6,7 @@ import { MessageImages } from '@/components/conversation/MessageImages';
 import { MessageReactionRow } from '@/components/conversation/MessageReactionRow';
 import { ReplyQuoteBlock } from '@/components/conversation/ReplyQuoteBlock';
 import { useAppSelector } from '@/store/hooks';
+import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { useTheme } from '@/hooks/useTheme';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
@@ -14,8 +15,6 @@ import type { Message, MessageImage } from '@/models/types';
 
 interface ConversationMessageProps {
   message: Message;
-  isThreaded: boolean;
-  hasReplies?: boolean;
   /**
    * Continues the previous message as one burst from the same person: no avatar or name line,
    * tighter spacing, the body still aligned with the messages around it.
@@ -23,14 +22,15 @@ interface ConversationMessageProps {
   isContinuation?: boolean;
   /** The next message continues this one's burst: skip the lone add-reaction button (the burst's last message has it). */
   isFollowedByContinuation?: boolean;
-  continuationDepths?: number[];
-  depth?: number;
   /** The message this one answers, shown as a small quote above its text. */
   quote?: ReplyQuote | null;
   /** Tapping the quote: scroll to the original (only called when it still exists). */
   onPressQuote?: () => void;
-  /** Briefly tints the row, after a quote or a push led here. */
-  isHighlighted?: boolean;
+  /**
+   * Briefly tints the row, after a quote or a push led here. Non-zero starts the tint; a new
+   * (higher) value restarts it; 0 clears it.
+   */
+  highlightToken?: number;
   currentUserId?: string | null;
   showReactions?: boolean;
   onSinglePress?: () => void;
@@ -46,15 +46,11 @@ interface ConversationMessageProps {
 
 export function ConversationMessage({
   message,
-  isThreaded,
-  hasReplies = false,
   isContinuation = false,
   isFollowedByContinuation = false,
-  continuationDepths = [],
-  depth = 0,
   quote = null,
   onPressQuote,
-  isHighlighted = false,
+  highlightToken = 0,
   currentUserId = null,
   showReactions = true,
   onSinglePress,
@@ -65,16 +61,17 @@ export function ConversationMessage({
   onRemoveImage,
   onDeleteMessage,
 }: ConversationMessageProps) {
-  const author = useAppSelector((state) =>
-    state.users.users.find((u) => u.id === message.authorId),
-  );
+  const author = useAppSelector((state) => selectAllUsersMapById(state)[message.authorId]);
   const { theme } = useTheme();
   const singlePressTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const highlight = useRef(new Animated.Value(0)).current;
 
+  // FlashList recycles this component for other messages: the tint must not outlive its message,
+  // so it resets whenever the row stops being highlighted and when the effect is torn down.
   useEffect(() => {
-    if (!isHighlighted) {
+    if (highlightToken === 0) {
+      highlight.setValue(0);
       return undefined;
     }
     highlight.setValue(1);
@@ -85,8 +82,11 @@ export function ConversationMessage({
       useNativeDriver: true,
     });
     fade.start();
-    return () => fade.stop();
-  }, [highlight, isHighlighted]);
+    return () => {
+      fade.stop();
+      highlight.setValue(0);
+    };
+  }, [highlight, highlightToken, message.id]);
 
   useEffect(() => {
     return () => {
@@ -119,11 +119,6 @@ export function ConversationMessage({
     );
   }
 
-  const clampedDepth = Math.min(Math.max(depth, 0), 2);
-  const parentDepth = Math.max(clampedDepth - 1, 0);
-  const rowPaddingLeft = BASE_LEFT_PADDING + clampedDepth * INDENT;
-  const avatarCenterX = BASE_LEFT_PADDING + clampedDepth * INDENT + AVATAR_SIZE / 2;
-  const parentAvatarCenterX = BASE_LEFT_PADDING + parentDepth * INDENT + AVATAR_SIZE / 2;
   const hasText = message.text.trim().length > 0;
   const hasImages = (message.images?.length ?? 0) > 0;
   const canInteract = Boolean(onOpenActions) && isPersistedMessage(message);
@@ -153,7 +148,7 @@ export function ConversationMessage({
           onSinglePress();
         }, 0);
       }}
-      style={[styles.container, { paddingLeft: rowPaddingLeft }, isContinuation ? styles.continuationContainer : null]}
+      style={[styles.container, isContinuation ? styles.continuationContainer : null]}
     >
       <Animated.View
         pointerEvents="none"
@@ -165,46 +160,6 @@ export function ConversationMessage({
           },
         ]}
       />
-
-      {hasReplies && (
-        <View
-          style={[
-            styles.connectorStem,
-            {
-              borderColor: theme.border,
-              left: avatarCenterX,
-            },
-          ]}
-        />
-      )}
-
-      {isThreaded && (
-        <View
-          style={[
-            styles.connectorElbow,
-            {
-              borderColor: theme.border,
-              left: parentAvatarCenterX,
-            },
-          ]}
-        />
-      )}
-
-      {continuationDepths.map((continuationDepth) => {
-        const continuationX = BASE_LEFT_PADDING + continuationDepth * INDENT + AVATAR_SIZE / 2;
-        return (
-          <View
-            key={`continuation-${message.id}-${continuationDepth}`}
-            style={[
-              styles.parentThreadSpineContinuation,
-              {
-                borderColor: theme.border,
-                left: continuationX,
-              },
-            ]}
-          />
-        );
-      })}
 
       {isContinuation ? (
         <View style={styles.avatarSpacer} />
@@ -278,10 +233,8 @@ export function ConversationMessage({
   );
 }
 
-const INDENT = 24;
 const BASE_LEFT_PADDING = 16;
 const AVATAR_SIZE = 36;
-const CONNECTOR_OVERLAP = 1;
 const HIGHLIGHT_OPACITY = 0.18;
 const HIGHLIGHT_HOLD_MS = 600;
 const HIGHLIGHT_FADE_MS = 1200;
@@ -296,27 +249,6 @@ const styles = StyleSheet.create({
   },
   highlight: {
     ...StyleSheet.absoluteFillObject,
-  },
-  connectorElbow: {
-    position: 'absolute',
-    top: 0,
-    width: INDENT,
-    height: AVATAR_SIZE / 2,
-    borderLeftWidth: 1.5,
-    borderBottomWidth: 1.5,
-    borderBottomLeftRadius: 8,
-  },
-  parentThreadSpineContinuation: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    borderLeftWidth: 1.5,
-  },
-  connectorStem: {
-    position: 'absolute',
-    top: AVATAR_SIZE / 2 - CONNECTOR_OVERLAP,
-    bottom: 0,
-    borderLeftWidth: 1.5,
   },
   avatar: {
     width: AVATAR_SIZE,
