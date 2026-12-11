@@ -540,7 +540,7 @@ export default function PostCreateScreen() {
       event.preventDefault();
       void confirm({
         title: 'Discard this post?',
-        message: 'The photos and videos you shared will not be posted.',
+        message: 'The photos and videos you shared will not be posted. Any post you were already writing is kept.',
         destructive: true,
       }).then((ok) => {
         if (!ok) return;
@@ -569,11 +569,20 @@ export default function PostCreateScreen() {
       selectedTier !== 'everyday';
 
     if (hasContent) {
-      const ok = await confirm({
-        title: 'Discard this draft?',
-        message: 'Your current post draft will be removed.',
-        destructive: true,
-      });
+      // A shared post is its own session: discarding it never touches the post being written before it.
+      const ok = await confirm(
+        isShareMode
+          ? {
+              title: 'Discard this post?',
+              message: 'The photos and videos you shared will not be posted. Any post you were already writing is kept.',
+              destructive: true,
+            }
+          : {
+              title: 'Discard this draft?',
+              message: 'Your current post draft will be removed.',
+              destructive: true,
+            },
+      );
       if (!ok) return;
     }
 
