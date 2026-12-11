@@ -62,6 +62,19 @@ jobs:
         working-directory: .
         run: npm ci
 
+      # Idempotent: puts the version's build in the group and submits it for review if the release run
+      # couldn't (it only warns), so a failed hand-off heals on the next check instead of waiting forever.
+      - name: Make sure Family & Friends has the build
+        if: steps.state.outputs.pending == 'true' && inputs.force != true
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          APP_VERSION: ${{ steps.state.outputs.version }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
+        run: npm run --silent release:distribute-testflight
+
       - name: Can Family & Friends install it yet?
         id: ready
         if: steps.state.outputs.pending == 'true'

@@ -45,13 +45,27 @@ async function asc(method: string, path: string, body?: unknown): Promise<{ stat
   return { status: response.status, json: text ? (JSON.parse(text) as unknown) : null };
 }
 
-/** "What to Test": this version's What's new entries, one per line. */
+/**
+ * App Store Connect rejects emoji in "What to Test" ("Text for whatsNew contains invalid characters"), even
+ * ones like ❓. Removes them, then tidies what they leave: "quick picks like 😂 and ❓." → "quick picks."
+ */
+export function withoutEmoji(text: string): string {
+  return text
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0E\uFE0F\u20E3]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+(?:like|such as)(?:\s+(?:and|or|,))*\s*(?=[.,;:!?)]|$)/gim, '')
+    .replace(/[ \t]+([.,;:!?)])/g, '$1')
+    .replace(/\s*\(\s*(?:or|and)?\s*\)/g, '')
+    .trim();
+}
+
+/** "What to Test": this version's What's new entries, one per line, without emoji. */
 export function whatToTest(version: string): string {
   const release = WHATS_NEW.find((entry) => entry.version === version);
   if (!release || release.entries.length === 0) {
     return `Angelia ${version}. Tell us what you think with Share Beta Feedback in Account.`;
   }
-  const lines = release.entries.map((entry) => `${entry.emoji} ${entry.title}: ${entry.description}`);
+  const lines = release.entries.map((entry) => `- ${withoutEmoji(entry.title)}: ${withoutEmoji(entry.description)}`);
   return [...lines, '', 'Tell us what you think with Share Beta Feedback in Account.'].join('\n').slice(0, WHAT_TO_TEST_MAX);
 }
 
