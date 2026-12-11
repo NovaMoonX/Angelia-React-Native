@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { Post, Reaction } from '@/models/types';
+import type { MediaReactions, Post, Reaction } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -80,6 +80,16 @@ const postsSlice = createSlice({
         delete state.previousReactions[postId];
       }
     },
+    /** Sets a post's GIF reactions right away (the thunk puts the previous value back if the write fails). */
+    setPostMediaReactionsOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; mediaReactions: MediaReactions | undefined }>,
+    ) {
+      const post = state.items.find((p) => p.id === action.payload.postId);
+      if (post) {
+        post.mediaReactions = action.payload.mediaReactions;
+      }
+    },
     addConversationEnrollee(
       state,
       action: PayloadAction<{ postId: string; userId: string }>,
@@ -127,6 +137,7 @@ export const {
   removeReactionsByUserOptimistic,
   removeReactionByUserAndEmojiOptimistic,
   revertReactionsOptimistic,
+  setPostMediaReactionsOptimistic,
   addConversationEnrollee,
   removeConversationEnrollee,
   removePost,

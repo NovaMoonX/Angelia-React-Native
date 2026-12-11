@@ -363,9 +363,14 @@ you own.
   "postId": "YOUR_POST_ID",
   "reactorFirstName": "Riley",
   "reactorLastName": "Test",
-  "emoji": "🔥"
+  "emoji": "🔥",
+  "mediaKind": null
 }
 ```
+
+**GIF variant:** the same document with `"emoji": "🖼️"` and `"mediaKind": "gif"`. The push body reads
+"Riley reacted with a GIF" and the inbox item keeps `emoji: "🖼️"` (so version 1.0.10 still shows it).
+Documents without `mediaKind` (from older app versions) are read as emoji reactions.
 
 > **Cooldown behavior:** reaction pushes are throttled for 10 minutes per
 > `targetUserId + actorId + postId`. If you create another `post_reaction`

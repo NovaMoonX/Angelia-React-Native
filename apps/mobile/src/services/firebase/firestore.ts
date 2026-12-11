@@ -28,6 +28,7 @@ import {
 import { generateId } from '@/utils/generateId';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
+import { toggleMediaReactionMap, type MediaReactionChoice, type ToggleMediaReactionResult } from '@/lib/reaction/mediaReaction';
 
 // const db = getFirestore();
 const getDb = () => getFirestore();
@@ -1018,6 +1019,30 @@ export async function removeReactionFromPostByUserAndEmoji(postId: string, userI
   });
 }
 
+/**
+ * Adds or removes `userId`'s GIF reaction on a post. Writes only `mediaReactions` (never the
+ * whole post), so versions that don't know the field are untouched by it and it by them.
+ */
+export async function togglePostMediaReaction(
+  postId: string,
+  userId: string,
+  gif: MediaReactionChoice,
+): Promise<ToggleMediaReactionResult> {
+  return runTransaction(getDb(), async (transaction): Promise<ToggleMediaReactionResult> => {
+    const postRef = doc(getDb(), 'posts', postId);
+    const postSnap = await transaction.get(postRef);
+    if (!postSnap.exists) {
+      return { ok: true, next: {}, added: false };
+    }
+    const post = postSnap.data() as Post;
+    const result = toggleMediaReactionMap(post.mediaReactions, userId, gif, Date.now());
+    if (result.ok) {
+      transaction.update(postRef, { mediaReactions: result.next });
+    }
+    return result;
+  });
+}
+
 export async function addComment(postId: string, comment: Comment): Promise<void> {
   await setDoc(
     doc(getDb(), 'posts', postId, 'comments', comment.id),
@@ -1378,6 +1403,28 @@ export async function toggleMessageReaction(
     const message = messageSnap.data() as Message;
     const reactions = toggleMessageReactionMap(message.reactions ?? {}, userId, emoji);
     transaction.update(messageRef, { reactions });
+  });
+}
+
+/** Adds or removes `userId`'s GIF reaction on a conversation message; writes only `mediaReactions`. */
+export async function toggleMessageMediaReaction(
+  postId: string,
+  messageId: string,
+  userId: string,
+  gif: MediaReactionChoice,
+): Promise<ToggleMediaReactionResult> {
+  return runTransaction(getDb(), async (transaction): Promise<ToggleMediaReactionResult> => {
+    const messageRef = doc(getDb(), 'posts', postId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return { ok: true, next: {}, added: false };
+    }
+    const message = messageSnap.data() as Message;
+    const result = toggleMediaReactionMap(message.mediaReactions, userId, gif, Date.now());
+    if (result.ok) {
+      transaction.update(messageRef, { mediaReactions: result.next });
+    }
+    return result;
   });
 }
 

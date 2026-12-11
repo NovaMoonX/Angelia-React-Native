@@ -18,6 +18,7 @@ import {
   updatePost,
   joinConversation as firestoreJoinConversation,
   addReactionToPost,
+  togglePostMediaReaction as firestoreTogglePostMediaReaction,
   removeReactionsFromPostByUser,
   removeReactionFromPostByUserAndEmoji,
   addComment,
@@ -33,6 +34,7 @@ import {
   removeReactionsByUserOptimistic,
   removeReactionByUserAndEmojiOptimistic,
   revertReactionsOptimistic,
+  setPostMediaReactionsOptimistic,
   addConversationEnrollee,
   removeConversationEnrollee,
   removePost,
@@ -51,6 +53,13 @@ import {
 } from '@/store/slices/commentsSlice';
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import {
+  MEDIA_REACTION_FALLBACK_EMOJI,
+  MEDIA_REACTION_LIMIT_MESSAGE,
+  buildMediaReactionKey,
+  toggleMediaReactionMap,
+  type MediaReactionChoice,
+} from '@/lib/reaction/mediaReaction';
 import { isDemoActive } from './globalActions';
 
 // ── Post notification helper ───────────────────────────────────────────────
@@ -550,6 +559,7 @@ export const updatePostReactions = createAsyncThunk(
           reactorFirstName: currentUser.firstName,
           reactorLastName: currentUser.lastName,
           emoji: newReaction.emoji,
+          mediaKind: null,
         };
         createAppNotification(notification).catch(() => {});
       }
@@ -560,6 +570,78 @@ export const updatePostReactions = createAsyncThunk(
       return rejectWithValue(err instanceof Error ? err.message : err);
     } finally {
       pendingReactionKeys.delete(reactionKey);
+    }
+  },
+);
+
+const pendingMediaReactionKeys = new Set<string>();
+
+/**
+ * Reacts to a post with a GIF, or takes the person's reaction with that GIF back (tap again).
+ * A person may react with several GIFs. Writes only `mediaReactions`; when a GIF is added to
+ * someone else's post the Host gets the usual reaction notification with the 🖼️ fallback emoji
+ * and `mediaKind: 'gif'`.
+ */
+export const togglePostMediaReaction = createAsyncThunk(
+  'posts/togglePostMediaReaction',
+  async (
+    { postId, gif }: { postId: string; gif: MediaReactionChoice },
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const currentUser = state.users.currentUser;
+    const post = state.posts.items.find((item) => item.id === postId);
+    if (!currentUser || !post) {
+      return rejectWithValue('Post not found');
+    }
+
+    const pendingKey = `${postId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
+    if (pendingMediaReactionKeys.has(pendingKey)) {
+      return rejectWithValue('Reaction already in progress');
+    }
+
+    const previous = post.mediaReactions;
+    const toggled = toggleMediaReactionMap(previous, currentUser.id, gif, Date.now());
+    if (!toggled.ok) {
+      return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+    }
+
+    pendingMediaReactionKeys.add(pendingKey);
+    dispatch(setPostMediaReactionsOptimistic({ postId, mediaReactions: toggled.next }));
+    if (isDemoActive(getState)) {
+      pendingMediaReactionKeys.delete(pendingKey);
+      return { postId, added: toggled.added };
+    }
+
+    try {
+      const result = await firestoreTogglePostMediaReaction(postId, currentUser.id, gif);
+      if (!result.ok) {
+        dispatch(setPostMediaReactionsOptimistic({ postId, mediaReactions: previous }));
+        return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+      }
+
+      if (result.added && post.authorId !== currentUser.id) {
+        const notification: PostReactionNotification = {
+          id: generateId('nano'),
+          type: 'post_reaction',
+          actorId: currentUser.id,
+          target: { type: 'user', userId: post.authorId },
+          createdAt: Date.now(),
+          postId,
+          reactorFirstName: currentUser.firstName,
+          reactorLastName: currentUser.lastName,
+          emoji: MEDIA_REACTION_FALLBACK_EMOJI,
+          mediaKind: 'gif',
+        };
+        createAppNotification(notification).catch(() => {});
+      }
+
+      return { postId, added: result.added };
+    } catch (err) {
+      dispatch(setPostMediaReactionsOptimistic({ postId, mediaReactions: previous }));
+      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+    } finally {
+      pendingMediaReactionKeys.delete(pendingKey);
     }
   },
 );

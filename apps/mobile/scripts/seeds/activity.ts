@@ -4,6 +4,26 @@ import { FIXTURE_USERS, HOUR, MINUTE, type SeedContext, type SeedResult } from '
 
 const { alex, jamie, sam } = FIXTURE_USERS;
 
+/**
+ * A GIF reaction the way the app writes it. The URLs are the example GIF from KLIPY's API docs
+ * (only the id and URLs are stored; the files stay on KLIPY's servers). `variant` gives a second,
+ * distinct entry from the same files so a post can show several GIFs.
+ */
+function gifReaction(variant: 'hello' | 'hello-again', reactedAt: Record<string, number>) {
+  const providerId = variant === 'hello' ? '8041071659142944' : '8041071659142945';
+  return [`klipy:${providerId}`, {
+    kind: 'gif',
+    source: 'klipy',
+    providerId,
+    previewUrl: 'https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/14/af/SE72470w.webp',
+    fullUrl: 'https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/14/af/JUYsGsrc.webp',
+    width: 498,
+    height: 498,
+    userIds: Object.keys(reactedAt),
+    reactedAt,
+  }] as const;
+}
+
 export const FIXTURE_IDS = {
   alexPost: 'fixture-post-alex-snow',
   jamiePost: 'fixture-post-jamie-pottery',
@@ -44,6 +64,11 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
         { emoji: '❤️', userId: jamie.uid, timestamp: at(2.9 * HOUR) },
         { emoji: '😍', userId: sam.uid, timestamp: at(1.6 * HOUR) },
       ],
+      // Two GIF reactions: one from two people (Alex's own is in it), one from Jamie.
+      mediaReactions: Object.fromEntries([
+        gifReaction('hello', { [jamie.uid]: at(2.8 * HOUR), [alex.uid]: at(2.7 * HOUR) }),
+        gifReaction('hello-again', { [sam.uid]: at(1.5 * HOUR) }),
+      ]),
       conversationEnrollees: [alex.uid, jamie.uid, sam.uid],
       tier: 'everyday',
     },
@@ -99,6 +124,8 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       rootId: null,
       grandparentId: null,
       reactions: { '😂': [alex.uid], '❤️': [sam.uid] },
+      // A GIF reaction from Sam, under the emoji chips.
+      mediaReactions: Object.fromEntries([gifReaction('hello', { [sam.uid]: at(2.4 * HOUR) })]),
     },
     {
       id: 'fixture-msg-alex-1',

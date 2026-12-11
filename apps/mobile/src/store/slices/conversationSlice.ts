@@ -1,6 +1,6 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
 import { mergeSnapshotWithUploading } from '@/lib/message/pendingMessages';
-import type { Message, MessageImage } from '@/models/types';
+import type { MediaReactions, Message, MessageImage } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -79,6 +79,21 @@ const conversationSlice = createSlice({
       }
       target.reactions = reactions;
     },
+    updateMessageMediaReactionsOptimistic(
+      state,
+      action: PayloadAction<{
+        postId: string;
+        messageId: string;
+        mediaReactions: MediaReactions | undefined;
+      }>,
+    ) {
+      const { postId, messageId, mediaReactions } = action.payload;
+      const target = state.messagesByPost[postId]?.find((message) => message.id === messageId);
+      if (!target) {
+        return;
+      }
+      target.mediaReactions = mediaReactions;
+    },
     removeMessageOptimistic(
       state,
       action: PayloadAction<{ postId: string; messageId: string }>,
@@ -111,6 +126,7 @@ export const {
   updateMessageTextOptimistic,
   updateMessageImagesOptimistic,
   updateMessageReactionsOptimistic,
+  updateMessageMediaReactionsOptimistic,
   removeMessageOptimistic,
   clearConversation,
   loadDemoMessages,

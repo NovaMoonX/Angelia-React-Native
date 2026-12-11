@@ -242,8 +242,11 @@ service cloud.firestore {
       allow create: if isAuthorOnCreate();
 
       // Only the author can update their post (cannot change authorId)
+      // GIF reactions (`mediaReactions`) are changed only by the dedicated rule below, so an edit
+      // can't rewrite them.
       allow update: if isAuthor()
-        && request.resource.data.authorId == resource.data.authorId;
+        && request.resource.data.authorId == resource.data.authorId
+        && optionalFieldUnchanged('mediaReactions');
 
       // Channel members (non-author) may add or remove their own reaction.
       // Only the reactions field may change; everything else must stay the same.
@@ -258,6 +261,7 @@ service cloud.firestore {
         && request.resource.data.conversationEnrollees == resource.data.conversationEnrollees
         && request.resource.data.status == resource.data.status
         && optionalFieldUnchanged('tier')
+        && optionalFieldUnchanged('mediaReactions')
         && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt;
 
       // Connected users (non-channel-member) may add or remove their own reaction
@@ -273,6 +277,7 @@ service cloud.firestore {
         && request.resource.data.conversationEnrollees == resource.data.conversationEnrollees
         && request.resource.data.status == resource.data.status
         && optionalFieldUnchanged('tier')
+        && optionalFieldUnchanged('mediaReactions')
         && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt;
 
       // Channel members who have reacted may join the conversation
@@ -289,6 +294,7 @@ service cloud.firestore {
         && request.resource.data.reactions == resource.data.reactions
         && request.resource.data.status == resource.data.status
         && optionalFieldUnchanged('tier')
+        && optionalFieldUnchanged('mediaReactions')
         && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt
         && request.resource.data.conversationEnrollees is list
         && request.resource.data.conversationEnrollees.size() == resource.data.conversationEnrollees.size() + 1
@@ -308,11 +314,24 @@ service cloud.firestore {
         && request.resource.data.reactions == resource.data.reactions
         && request.resource.data.status == resource.data.status
         && optionalFieldUnchanged('tier')
+        && optionalFieldUnchanged('mediaReactions')
         && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt
         && request.resource.data.conversationEnrollees is list
         && request.resource.data.conversationEnrollees.size() == resource.data.conversationEnrollees.size() + 1
         && request.resource.data.conversationEnrollees.toSet().hasAll(resource.data.conversationEnrollees.toSet())
         && request.resource.data.conversationEnrollees.hasAny([request.auth.uid]);
+
+      // GIF reactions: a member (or a connection, on a Daily Circle post) who could react may change
+      // `mediaReactions` and nothing else, and it holds at most 20 different GIFs. Rules can't loop
+      // over a map, so what each entry says (and whose name is in it) is not checked here; the app
+      // shows only entries with KLIPY URLs.
+      function isValidMediaReactionsMap(value) {
+        return value is map && value.size() <= 20;
+      }
+      allow update: if isSignedIn()
+        && (isChannelMember(resource.data.channelId) || isConnectedToAuthorDailyChannel())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
+        && isValidMediaReactionsMap(request.resource.data.mediaReactions);
 
       // Only the author can delete their post
       allow delete: if isAuthor();
@@ -354,6 +373,7 @@ service cloud.firestore {
           && optionalFieldUnchanged('rootId')
           && optionalFieldUnchanged('grandparentId')
           && optionalFieldUnchanged('images')
+          && optionalFieldUnchanged('mediaReactions')
           && request.resource.data.reactions == resource.data.reactions;
 
         // Message authors may unsend photos/GIFs: `images` may only shrink to a strict subset of
@@ -370,6 +390,7 @@ service cloud.firestore {
           && optionalFieldUnchanged('rootId')
           && optionalFieldUnchanged('grandparentId')
           && request.resource.data.reactions == resource.data.reactions
+          && optionalFieldUnchanged('mediaReactions')
           && resource.data.get('images', null) is list
           && request.resource.data.get('images', null) is list
           && request.resource.data.images.size() < resource.data.images.size()
@@ -388,7 +409,15 @@ service cloud.firestore {
           && optionalFieldUnchanged('isSystem')
           && optionalFieldUnchanged('rootId')
           && optionalFieldUnchanged('grandparentId')
+          && optionalFieldUnchanged('mediaReactions')
           && optionalFieldUnchanged('images');
+
+        // GIF reactions on a message: a conversation participant may change `mediaReactions` and
+        // nothing else, and it holds at most 20 different GIFs (see the post rule above).
+        allow update: if isSignedIn()
+          && canReadConversationMessage()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
+          && isValidMediaReactionsMap(request.resource.data.mediaReactions);
 
         allow delete: if isSignedIn()
           && request.auth.uid == resource.data.authorId
@@ -468,6 +497,7 @@ service cloud.firestore {
             && request.resource.data.parentId == resource.data.parentId
             && optionalFieldUnchanged('isSystem')
             && optionalFieldUnchanged('images')
+            && optionalFieldUnchanged('mediaReactions')
             && request.resource.data.reactions == resource.data.reactions;
 
           // The author may unsend photos/GIFs: `images` may only shrink to a strict subset.
@@ -480,6 +510,7 @@ service cloud.firestore {
             && request.resource.data.timestamp == resource.data.timestamp
             && request.resource.data.parentId == resource.data.parentId
             && optionalFieldUnchanged('isSystem')
+            && optionalFieldUnchanged('mediaReactions')
             && request.resource.data.reactions == resource.data.reactions
             && resource.data.get('images', null) is list
             && request.resource.data.get('images', null) is list
@@ -496,6 +527,7 @@ service cloud.firestore {
             && request.resource.data.timestamp == resource.data.timestamp
             && request.resource.data.parentId == resource.data.parentId
             && optionalFieldUnchanged('isSystem')
+            && optionalFieldUnchanged('mediaReactions')
             && optionalFieldUnchanged('images');
 
           allow delete: if isSignedIn()

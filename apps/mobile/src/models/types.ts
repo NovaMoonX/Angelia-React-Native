@@ -203,6 +203,30 @@ export interface Reaction {
   timestamp: number | null;
 }
 
+/**
+ * A reaction with a picture instead of an emoji: a GIF from KLIPY. Stored apart from `reactions`
+ * (version 1.0.10 would read an unknown key there as text), under `mediaReactions[mediaReactionKey]`.
+ * Only the provider id and URLs are kept: the GIF files stay on KLIPY's servers.
+ */
+export interface MediaReaction {
+  kind: 'gif';
+  source: 'klipy';
+  /** KLIPY's id for the GIF, as a string. */
+  providerId: string;
+  /** Small WebP for the thumbnails (the reaction row, the picker grid). */
+  previewUrl: string;
+  /** Larger WebP for the full-size preview. */
+  fullUrl: string;
+  width: number;
+  height: number;
+  userIds: string[];
+  /** When each person reacted (ms), keyed by user id. */
+  reactedAt: Record<string, number>;
+}
+
+/** Media reactions on a post or a conversation message, keyed by `klipy:<providerId>`. */
+export type MediaReactions = Record<string, MediaReaction>;
+
 export interface Comment {
   id: string;
   authorId: string;
@@ -223,6 +247,8 @@ export interface Post {
   timestamp: number;
   lastEditedAt: number | null;
   reactions: Reaction[];
+  /** GIF reactions; absent until someone reacts with one (posts made before them don't have it). */
+  mediaReactions?: MediaReactions;
   conversationEnrollees: string[];
   markedForDeletionAt: number | null;
   status: PostStatus;
@@ -267,6 +293,8 @@ export interface Message {
   /** Original top-level comment when replying at depth 2. */
   grandparentId?: string | null;
   reactions: Record<string, string[]>;
+  /** GIF reactions on a conversation message (not private-note messages); absent until someone reacts with one. */
+  mediaReactions?: MediaReactions;
   /** System messages (e.g. "joined with 🎉") have no real author interaction. */
   isSystem?: boolean;
   /**
@@ -434,8 +462,13 @@ export interface PostReactionNotification extends BaseAppNotification {
   reactorFirstName: string;
   /** Last name of the member who reacted. */
   reactorLastName: string;
-  /** The emoji that was added as a reaction. */
+  /**
+   * The emoji that was added as a reaction. For a GIF reaction it is the fallback '🖼️', so
+   * versions without GIF reactions still read it.
+   */
   emoji: string;
+  /** 'gif' when the reaction is a GIF (the push says "reacted with a GIF"); null for an emoji. */
+  mediaKind: 'gif' | null;
 }
 
 /** Written when someone sends a message in a post conversation — targets the Host. */
@@ -582,6 +615,8 @@ export interface PostReactionInboxItem extends BaseUserInboxItem {
   reactorFirstName: string;
   reactorLastName: string;
   emoji: string;
+  /** 'gif' when the reaction is a GIF; null for an emoji (older items don't have it). */
+  mediaKind: 'gif' | null;
 }
 
 export interface ConversationMessageInboxItem extends BaseUserInboxItem {
