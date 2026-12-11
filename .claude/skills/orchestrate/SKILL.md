@@ -64,6 +64,20 @@ A follow-up push reviews only what changed since the last review, at the size of
 - **A design or product finding you decide not to follow goes to the owner** as a question with the reviewer's option and yours, never quietly dropped.
 - After a fix round that changed visible code, the design reviewer re-measures those screens before the PR says "reviewed"; a fix measured only by its author doesn't close a finding.
 
+## Merging to main (a release)
+
+Before merging anything that releases, and again when the release finishes, walk the owner through what's left, never just "it's merged":
+
+1. Read every merged PR's "What you need to do" and `apps/mobile/RELEASE_TASKS.md`. Each item is either done by a workflow (name the step and confirm it ran), done (say when), or the owner's (give the exact command, and add it to `RELEASE_TASKS.md` if it isn't there).
+2. After the release run: check each workflow-owned item in the run's log, then tell the owner the open items in one list. The 1.0.10 release was announced while the #84 backfill was still owed.
+3. **Watch every run from merge to users; never leave one unwatched.** Right after a merge, start `.claude/skills/pr-wrap-up/tools/watch-runs.sh <merge sha>` in the background. The chain to follow:
+   - Mobile release: deploy, then builds, submissions, the TestFlight wait and hand-off, then the tag.
+   - Mobile update prompt: Android at once, iOS after Beta App Review; it can run for a day.
+   - Web hosting.
+
+   A failure: read its log, find the cause, fix it (a PR, a re-run of the failed jobs, or a step only the owner can do, said plainly), and watch the re-run. A warning that doesn't fail the run (e.g. the TestFlight hand-off) counts as a failure to chase. Report each stage to the owner as it finishes, and keep the owner's notes doc current. A PR's own runs (PR builds, web preview) are watched the same way from the moment it's opened or marked ready.
+4. When the owner reports a miss, name the class of miss, fix the step that should have caught it (this skill, `pr-wrap-up`, an agent file, or a workflow check) in the same turn, and sweep the other merged PRs for the same class.
+
 ## Keeping the agents useful
 
 Revise the agent files on your own, in the same turn as the work that showed the need, whenever the owner reports a problem on a screen a review passed, rejects a finding, or a bug turns up after review. For each:

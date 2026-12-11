@@ -50,6 +50,15 @@ npm run deploy:indexes
 
 ---
 
+## Older app versions
+
+People update at their own pace (the update prompt can be dismissed), so a change must keep working for everyone still on an older version. Over-the-air updates can't reach them either: an update only goes to builds with the same native code.
+
+- **Data a newer version writes, an older one must still show sensibly.** A new message kind, reaction or field must degrade to something readable on the previous version. That means checking its code: `git show mobile-v<version>:<path>`. If it would show nothing, an empty row or a crash, the newer client also writes a fallback the old one can show. One example is a text placeholder alongside photos. Another is keeping a reaction's shape readable by the old parser.
+- **Rules stay compatible with older clients' writes:** narrowing a rule an older version relies on breaks it silently. Writes from an older version must not wipe fields it doesn't know (whole-object writes).
+- **Every PR that adds or changes a feature, data, rule or push has an "Older versions" section** in its body (`pr-wrap-up` step 4), and the technical reviewer checks it.
+- **Minimum app version (not used yet).** If a change can't be made safe for older versions (a data migration old clients would corrupt, a security fix), the option is a hard minimum version: `appConfig/mobile` would carry `minIosVersion` / `minAndroidVersion`, and the app would block use below it until updated. It isn't built; propose it in the PR when it's needed instead of shipping something that breaks older versions.
+
 ## Firestore field conventions
 
 - **Never** use TypeScript optional (`?`) for fields that are stored in Firestore documents. Instead, use `| null` for nullable fields. Firestore does not natively support `undefined`, and optional fields can lead to subtle bugs or missing fields in documents.
@@ -245,6 +254,8 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 **Include:** overview table, data model, access rules / surface routing, client file map, deploy steps, manual test steps, and links to `BRANCH_NARRATIVE.md` / `TESTING.md`.
 
 **⚠️ CRITICAL:** Before marking a user-facing branch task complete, verify the `/docs` feature doc exists (or is updated) alongside `BETA_UPDATE_NOTES.txt`, `BRANCH_NARRATIVE.md`, and `TESTING.md`.
+
+**Steps left after merging** (a one-time production job such as a backfill, a console setting, a check on a phone once the release lands) go into `apps/mobile/RELEASE_TASKS.md` in the same PR, not only in the PR body. The release run and `npm run release:check` list the open ones.
 
 ### App-specific docs (`apps/mobile/docs/`)
 

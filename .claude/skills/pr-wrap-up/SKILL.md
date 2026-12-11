@@ -58,9 +58,14 @@ These agents are the whole review, so they run on every PR whose diff meets a tr
 
 1. One line: what it's stacked on and what's stacked on it; quote the owner's request once.
 2. `## Overview` — what a person can now do, one bullet each, with one-line technical sub-bullets.
-3. `## What you need to do` — only steps a person must take (a rules deploy, a store/console setting) and what to check after; never steps a workflow does.
-4. `## How it works` — data and paths, rules (widened/narrowed/unchanged), what's deliberately not built.
-5. `## Screenshots` — one line on devices and data, then a Before | After table (`<b>` labels; "New" in Before for new screens; numbered rows for a flow).
-6. Evidence, collapsed: `<details><summary><b>Regression check</b>: verdict</summary>` …, **Review** (size and why, who ran, what was found and fixed, follow-ups, rules written down), and **Not checked** (what couldn't be verified, and why).
+3. `## What you need to do` — only steps a person must take (a rules deploy, a store/console setting) and what to check after; never steps a workflow does. **Every step that remains after the merge** (a one-time production job such as a backfill, a console setting, a check on a phone once the release lands) **also goes into `apps/mobile/RELEASE_TASKS.md` in the same PR**: a PR body is read once, and the #84 backfill was missed at the 1.0.10 release because it lived only there. Better still, make a workflow do it. **Run every command you hand the owner, exactly as written, in the owner's shell (macOS zsh) before handing it over**: against the emulators, or its dry-run or read-only form. #84's backfill command was never run and failed on macOS (`xargs -I{}` refuses a long token).
+4. `## Older versions` — **required whenever the PR adds or changes a feature, data, a rule or a push.** A table, one row per new or changed thing: what someone on the previous store version sees and can do when someone on this version uses it, and what we do about it (a fallback they can show, a rule kept compatible, or accepted with a reason, e.g. "they see 'Photo' until they update"). "Nothing changes for older versions" is a valid row only with the reason. Check it on the previous version's code (`git show mobile-v<previous>:<path>`), not from memory.
+5. `## How it works` — data and paths, rules (widened/narrowed/unchanged), what's deliberately not built.
+6. `## Screenshots` — one line on devices and data, then a Before | After table (`<b>` labels; "New" in Before for new screens; numbered rows for a flow).
+7. Evidence, collapsed: `<details><summary><b>Regression check</b>: verdict</summary>` …, **Review** (size and why, who ran, what was found and fixed, follow-ups, rules written down), and **Not checked** (what couldn't be verified, and why).
 
 End with the Claude Code footer.
+
+## 5. Watch it through
+
+After opening the PR (or marking it ready, or pushing), run `tools/watch-runs.sh <PR number>` in the background and act on what it reports: a failed or warning run is fixed or explained before the PR is called ready. After it merges, follow orchestrate "Merging to main" until every stage has reached users.
