@@ -625,6 +625,8 @@ See `src/components/PrivateNoteModal.tsx` and `src/components/FeedbackSupportMod
 
 ## React Native: Known Issues & Solutions
 
+**Apple identifiers that are global across all developer teams** (App Group ids, iCloud containers, Merchant ids, Pass Type ids) must have a distinctive name of our own, never a library's default such as `group.<bundle id>`. Another team may already hold the default, and EAS can only report "not available" in the middle of a build. The share extension's App Group is `group.com.angelia.app.shared-media` for this reason (`app.config.js`).
+
 > **Policy:** Whenever a React Native-specific bug is encountered and resolved during development, add an entry here. Include the symptom, root cause, and fix with a file reference. This section is intentionally self-contained so it can be copied between React Native projects.
 
 ### Button text clipped when parent has `alignItems: 'center'`
