@@ -42,6 +42,8 @@ on:
 permissions:
   contents: write
   pull-requests: read
+  # Starts mobile-version-gate.yml once the release is tagged.
+  actions: write
 
 concurrency:
   # A dry run never waits behind (or holds up) a real release. cancel-in-progress: false keeps a RUNNING release
@@ -397,6 +399,20 @@ jobs:
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
         run: eas submit --platform android --profile production --id "${{ steps.build.outputs.android_id }}" --non-interactive --wait
 
+      # Each platform's update prompt goes out as soon as that platform's build can be installed. Play's internal
+      # track has no review: a finished submission is installable by internal testers within minutes, so Android
+      # is prompted here. iOS waits for Family & Friends' Beta App Review (mobile-version-gate.yml). If this step
+      # fails, the gate workflow publishes Android on its next check instead.
+      - name: Prompt Android users to update (new version only)
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
+        continue-on-error: true
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          PLATFORMS=android npm run release:publish-version
+          git tag "mobile-gate-android-v$APP_VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/mobile-gate-android-v$APP_VERSION"
+
       # Same version, same native code, and a merge said `ota`: no build. Devices on the production channel download
       # this on a launch and run it from the next one. The bundle is built with EXPO_PUBLIC_OTA_LABEL=<N>, so Account
       # shows "Version <version> · Update <N>". (Don't create that name in the EAS environment variables.)
@@ -495,6 +511,14 @@ jobs:
         run: |
           git tag "$TAG" "$GITHUB_SHA"
           git push origin "$TAG"
+
+      # Doesn't rely on GitHub's scheduler (the 1.0.10 schedule never fired): the gate workflow polls for the
+      # iOS approval itself and re-starts itself until it's done. Its 30-minute schedule is only a backup.
+      - name: Start waiting for Family & Friends (new version only)
+        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run mobile-version-gate.yml --ref main -f chain=1
 
       - name: Summary
         if: always()

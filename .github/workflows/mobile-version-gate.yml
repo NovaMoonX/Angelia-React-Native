@@ -1,32 +1,51 @@
 # Publishes the in-app update prompt (the version gate in Firestore appConfig/mobile) for a released version,
-# but only once the external TestFlight group ("Family & Friends") can install that build: Apple's Beta App
-# Review usually takes up to a day, longer than a release run can wait. The release run tags mobile-v<version>
-# and submits the build for review; this checks every 30 minutes, publishes the prompt once the build is
-# approved and in the group, and tags mobile-gate-v<version> so later checks stop at once.
-# Run it by hand with "force" to publish without waiting (for example if the group isn't used).
+# ONE PLATFORM AT A TIME, as soon as that platform's build can be installed:
+#   - Android: the release run prompts Android itself right after the Play internal-track submission (no review
+#     there). This workflow only covers it if that step failed: once mobile-v<version> is tagged, the Android
+#     submission had succeeded.
+#   - iOS: once a build of the version is in the external TestFlight group ("Family & Friends") and Apple's Beta
+#     App Review approved it (usually within a day). It also hands the build to the group if the release run
+#     couldn't (idempotent).
+# Each platform is tagged mobile-gate-<ios|android>-v<version> when published, so later checks skip it.
+# (mobile-gate-v<version>, used for 1.0.10, means both.)
+#
+# How it runs: the release run starts it with chain=1. It then checks every 10 minutes for up to 5 hours and, if
+# iOS still isn't approved, starts itself again (chain+1), up to 6 times (about 30 hours) before failing loudly.
+# This doesn't depend on GitHub's scheduler, which never fired for 1.0.10. The 30-minute schedule is a backup
+# that does one quick check. Run it by hand with "force" to publish both platforms without waiting.
 name: Mobile update prompt
 
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
     inputs:
       force:
-        description: 'Publish the update prompt now, without waiting for Family & Friends to be able to install the build'
+        description: 'Publish the update prompt for both platforms now, without waiting for the iOS approval'
         type: boolean
         default: false
+      chain:
+        description: 'Poll for up to 5 hours, then start again (set by the release run; 0 = one quick check)'
+        type: number
+        default: 0
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: mobile-version-gate
   cancel-in-progress: false
 
+env:
+  MAX_CHAIN: 6
+  POLL_MINUTES: 10
+  POLL_HOURS: 5
+
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 330
     defaults:
       run:
         working-directory: apps/mobile
@@ -36,20 +55,27 @@ jobs:
           fetch-depth: 0
 
       # Cheap exit (no install) for the usual case: nothing released is waiting for its prompt.
-      - name: Is a released version waiting for its prompt?
+      - name: Which platforms are waiting for their prompt?
         id: state
         run: |
           version=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" app.config.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if ! git rev-parse -q --verify "refs/tags/mobile-v$version" >/dev/null; then
+          has() { git rev-parse -q --verify "refs/tags/$1" >/dev/null; }
+          ios=false; android=false
+          if ! has "mobile-v$version"; then
             echo "$version isn't released yet (no mobile-v$version tag): nothing to do."
-            echo "pending=false" >> "$GITHUB_OUTPUT"
-          elif git rev-parse -q --verify "refs/tags/mobile-gate-v$version" >/dev/null; then
-            echo "The update prompt for $version is already published (mobile-gate-v$version)."
-            echo "pending=false" >> "$GITHUB_OUTPUT"
+          elif has "mobile-gate-v$version"; then
+            echo "The update prompt for $version is already published on both platforms."
           else
-            echo "pending=true" >> "$GITHUB_OUTPUT"
+            has "mobile-gate-ios-v$version" || ios=true
+            has "mobile-gate-android-v$version" || android=true
+            echo "Waiting for the prompt: iOS $ios, Android $android"
           fi
+          {
+            echo "version=$version"
+            echo "ios=$ios"
+            echo "android=$android"
+            if [ "$ios" = true ] || [ "$android" = true ]; then echo "pending=true"; else echo "pending=false"; fi
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         if: steps.state.outputs.pending == 'true'
@@ -62,24 +88,31 @@ jobs:
         working-directory: .
         run: npm ci
 
-      # Idempotent: puts the version's build in the group and submits it for review if the release run
-      # couldn't (it only warns), so a failed hand-off heals on the next check instead of waiting forever.
-      - name: Make sure Family & Friends has the build
-        if: steps.state.outputs.pending == 'true' && inputs.force != true
-        env:
-          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
-          APP_VERSION: ${{ steps.state.outputs.version }}
-          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
-          TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
-        run: npm run --silent release:distribute-testflight
-
-      - name: Can Family & Friends install it yet?
-        id: ready
+      - name: Write the Firebase service account
         if: steps.state.outputs.pending == 'true'
         env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+
+      # The Play submission succeeded before mobile-v<version> was tagged, so Android is installable.
+      - name: Prompt Android users (if the release run couldn't)
+        if: steps.state.outputs.android == 'true'
+        env:
+          APP_VERSION: ${{ steps.state.outputs.version }}
+        run: |
+          PLATFORMS=android npm run release:publish-version
+          git tag "mobile-gate-android-v$APP_VERSION" "refs/tags/mobile-v$APP_VERSION"
+          git push origin "refs/tags/mobile-gate-android-v$APP_VERSION"
+          echo "Prompted Android users to update to $APP_VERSION." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait until Family & Friends can install it, then prompt iOS users
+        id: ios
+        if: steps.state.outputs.ios == 'true'
+        env:
           FORCE: ${{ inputs.force }}
+          CHAIN: ${{ inputs.chain || 0 }}
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           APP_VERSION: ${{ steps.state.outputs.version }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
@@ -87,29 +120,41 @@ jobs:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
         run: |
-          if [ "$FORCE" = "true" ]; then
-            echo "Forced by hand: publishing without checking TestFlight."
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          rc=0
-          npm run --silent release:distribute-testflight -- --status || rc=$?
-          case $rc in
-            0) echo "ready=true" >> "$GITHUB_OUTPUT" ;;
-            3) echo "Not yet: checking again in 30 minutes."; echo "ready=false" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error::Couldn't check TestFlight (exit $rc). The prompt stays unpublished; run this workflow with force to publish anyway."; exit 1 ;;
-          esac
+          publish_ios() {
+            PLATFORMS=ios npm run release:publish-version
+            git tag "mobile-gate-ios-v$APP_VERSION" "refs/tags/mobile-v$APP_VERSION"
+            git push origin "refs/tags/mobile-gate-ios-v$APP_VERSION"
+            echo "Prompted iOS users to update to $APP_VERSION." >> "$GITHUB_STEP_SUMMARY"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          }
+          if [ "$FORCE" = "true" ]; then echo "Forced by hand: not waiting for TestFlight."; publish_ios; exit 0; fi
+          # Hands the build to the group and submits it for review if the release run couldn't (idempotent).
+          npm run --silent release:distribute-testflight || echo "::warning::Couldn't hand the build to \"$TESTFLIGHT_EXTERNAL_GROUP\"; add it in App Store Connect (TestFlight → the group → Builds → +)."
+          # One quick check from the schedule or a plain manual run; a release-started run polls for hours.
+          if [ "$CHAIN" -ge 1 ]; then deadline=$(( $(date +%s) + POLL_HOURS * 3600 )); else deadline=0; fi
+          while :; do
+            rc=0
+            npm run --silent release:distribute-testflight -- --status || rc=$?
+            case $rc in
+              0) publish_ios; exit 0 ;;
+              3) ;;
+              *) echo "::warning::Couldn't check TestFlight (exit $rc); trying again." ;;
+            esac
+            [ "$(date +%s)" -lt "$deadline" ] || break
+            sleep $(( POLL_MINUTES * 60 ))
+          done
+          echo "iOS users aren't prompted yet: Family & Friends can't install $APP_VERSION yet."
+          echo "done=false" >> "$GITHUB_OUTPUT"
 
-      - name: Publish the update prompt
-        if: steps.ready.outputs.ready == 'true'
+      - name: Keep waiting (start this workflow again)
+        if: steps.ios.outputs.done == 'false' && inputs.chain >= 1
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
-          APP_VERSION: ${{ steps.state.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          CHAIN: ${{ inputs.chain }}
         run: |
-          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-sa.json"
-          npm run release:publish-version
-          tag="mobile-gate-v$APP_VERSION"
-          git tag "$tag" "refs/tags/mobile-v$APP_VERSION"
-          git push origin "refs/tags/$tag"
-          echo "Published the update prompt for $APP_VERSION and tagged $tag." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CHAIN" -ge "$MAX_CHAIN" ]; then
+            echo "::error::Still not approved for Family & Friends after about $(( CHAIN * POLL_HOURS )) hours. Check the build in App Store Connect → TestFlight; once it's approved, run this workflow by hand (or with force)."
+            exit 1
+          fi
+          gh workflow run mobile-version-gate.yml --ref main -f chain=$(( CHAIN + 1 ))
+          echo "Checking again in a new run (chain $(( CHAIN + 1 )) of $MAX_CHAIN)."
