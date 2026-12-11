@@ -1,9 +1,9 @@
 Beta update notes
 
-Last updated: 2026-12-02
+Last updated: 2026-12-11
 Current version: 1.0.10
 Next version:
-Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version
+Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version <- feature/version-on-error-screens
 
 Each PR adds its user-visible changes here. A PR that ships over the air (label `ota`) puts its bullets under "Shipped over the air" with its update number instead: people already have those, so they're not part of the next version's "What's new". The version-bump PR boils "Current branch highlights" down into that version's entry (WHATS_NEW in src/constants/whatsNew.ts), then clears both lists so the next version starts empty. Keep bullets short, warm, and focused on what changed for beta testers.
 
@@ -31,6 +31,7 @@ Current branch highlights (1.0.10):
 - Messages you send back to back now read as one: your name and photo show once at the top.
 - Tap a post's photo, video or clip to swipe through all its attachments full screen.
 - Account now has a "What's new" row that lists what changed in every update, and the update pop-up shows once per version (combining any you skipped) instead of once per phone.
+- If Angelia ever hits a problem, it now says so instead of going blank: a "Something went wrong" screen with a "Try again" button. Every error, can't-open and stuck-loading screen now shows the app version at the bottom, so a screenshot tells us exactly which build you're on.
 
 Shipped over the air (left out of the next What's new):
 Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10 update 2: ...". The version-bump PR writes What's new from "Current branch highlights" only.

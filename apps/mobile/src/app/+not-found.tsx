@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { VersionLine } from '@/components/VersionLine';
 import { useTheme } from '@/hooks/useTheme';
 
 export default function NotFoundScreen() {
@@ -25,6 +26,7 @@ export default function NotFoundScreen() {
       <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
         Redirecting you home in 2 seconds...
       </Text>
+      <VersionLine />
     </View>
   );
 }
