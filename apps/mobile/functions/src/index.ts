@@ -1617,13 +1617,30 @@ async function syncPublicChannelInvitePreviews(channelId: string, staleCodes: st
  *   - circle deleted, marked for deletion, or no longer eligible -> delete its preview(s).
  * A preview is only ever deleted when it still points at this circle.
  */
-export const syncPublicChannelInvitePreview = onDocumentWritten('channels/{channelId}', async (event) => {
+/** The channel fields a preview is built from; a write that changes none of them can't change the preview. */
+function previewInputsChanged(before: Partial<Channel> | undefined, after: Partial<Channel> | undefined): boolean {
+	if (!before || !after) return true;
+	return (
+		before.inviteCode !== after.inviteCode ||
+		before.name !== after.name ||
+		before.description !== after.description ||
+		(before.subscribers?.length ?? 0) !== (after.subscribers?.length ?? 0) ||
+		before.ownerId !== after.ownerId ||
+		before.isDaily !== after.isDaily ||
+		(before.markedForDeletionAt ?? null) !== (after.markedForDeletionAt ?? null)
+	);
+}
+
+// retry: the sync is idempotent (it re-reads the channel in a transaction), so a failed run is retried
+// instead of leaving the preview stale until the circle's next write.
+export const syncPublicChannelInvitePreview = onDocumentWritten({ document: 'channels/{channelId}', retry: true }, async (event) => {
 	const before = event.data?.before.data() as Partial<Channel> | undefined;
 	const after = event.data?.after.data() as Partial<Channel> | undefined;
 	const channelId = event.params.channelId;
 
 	const staleCodes = [before?.inviteCode, after?.inviteCode].filter((code): code is string => !!code);
 	if (staleCodes.length === 0) return;
+	if (!previewInputsChanged(before, after)) return;
 
 	try {
 		await syncPublicChannelInvitePreviews(channelId, staleCodes);
