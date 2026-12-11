@@ -20,6 +20,7 @@ import { saveStatus } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
 import { dismissDailyPromptNotifications } from '@/services/notifications';
 import { POST_CREATE_DRAFT_KEY } from '@/models/constants';
+import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import type { PostTier, UserStatus } from '@/models/types';
 
@@ -280,6 +281,12 @@ export default function PostUploadingScreen() {
       .catch((err: unknown) => {
         clearTimeout(revealTimer);
         clearTimeout(bgTimer);
+
+        // The shared composer is gone and the post never reached the upload queue, so nothing will
+        // use the files the share left in the app's share container (anything else is ignored).
+        if (isFromShare) {
+          void deleteSharedFiles(media.map((file) => { return file.uri; }));
+        }
 
         if (phaseRef.current === 'background') {
           // Already sent to background — can't show error UI; toast if in-app

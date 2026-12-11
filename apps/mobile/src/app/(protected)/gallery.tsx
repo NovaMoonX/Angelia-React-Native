@@ -8,6 +8,7 @@ import {
 import { FlashList } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useBackReturnsToSharedComposer } from '@/hooks/useBackReturnsToSharedComposer';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -76,6 +77,8 @@ export default function GalleryScreen() {
       },
     });
   };
+
+  useBackReturnsToSharedComposer(params.shareId, returnToComposer);
 
   const openPicker = async () => {
     if (remaining <= 0) {
