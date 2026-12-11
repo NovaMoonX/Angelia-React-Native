@@ -58,7 +58,7 @@ These agents are the whole review, so they run on every PR whose diff meets a tr
 
 1. One line: what it's stacked on and what's stacked on it; quote the owner's request once.
 2. `## Overview` — what a person can now do, one bullet each, with one-line technical sub-bullets.
-3. `## What you need to do` — only steps a person must take (a rules deploy, a store/console setting) and what to check after; never steps a workflow does.
+3. `## What you need to do` — only steps a person must take (a rules deploy, a store/console setting) and what to check after; never steps a workflow does. **Every step that remains after the merge** (a one-time production job such as a backfill, a console setting, a check on a phone once the release lands) **also goes into `apps/mobile/RELEASE_TASKS.md` in the same PR**: a PR body is read once, and the #84 backfill was missed at the 1.0.10 release because it lived only there. Better still, make a workflow do it.
 4. `## How it works` — data and paths, rules (widened/narrowed/unchanged), what's deliberately not built.
 5. `## Screenshots` — one line on devices and data, then a Before | After table (`<b>` labels; "New" in Before for new screens; numbered rows for a flow).
 6. Evidence, collapsed: `<details><summary><b>Regression check</b>: verdict</summary>` …, **Review** (size and why, who ran, what was found and fixed, follow-ups, rules written down), and **Not checked** (what couldn't be verified, and why).

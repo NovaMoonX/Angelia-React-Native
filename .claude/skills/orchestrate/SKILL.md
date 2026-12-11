@@ -64,6 +64,14 @@ A follow-up push reviews only what changed since the last review, at the size of
 - **A design or product finding you decide not to follow goes to the owner** as a question with the reviewer's option and yours, never quietly dropped.
 - After a fix round that changed visible code, the design reviewer re-measures those screens before the PR says "reviewed"; a fix measured only by its author doesn't close a finding.
 
+## Merging to main (a release)
+
+Before merging anything that releases, and again when the release finishes, walk the owner through what's left, never just "it's merged":
+
+1. Read every merged PR's "What you need to do" and `apps/mobile/RELEASE_TASKS.md`. Each item is either done by a workflow (name the step and confirm it ran), done (say when), or the owner's (give the exact command, and add it to `RELEASE_TASKS.md` if it isn't there).
+2. After the release run: check each workflow-owned item in the run's log, then tell the owner the open items in one list. The 1.0.10 release was announced while the #84 backfill was still owed.
+3. When the owner reports a miss, name the class of miss, fix the step that should have caught it (this skill, `pr-wrap-up`, an agent file, or a workflow check) in the same turn, and sweep the other merged PRs for the same class.
+
 ## Keeping the agents useful
 
 Revise the agent files on your own, in the same turn as the work that showed the need, whenever the owner reports a problem on a screen a review passed, rejects a finding, or a bug turns up after review. For each:

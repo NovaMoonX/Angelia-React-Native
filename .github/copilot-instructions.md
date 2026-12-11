@@ -246,6 +246,8 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 
 **⚠️ CRITICAL:** Before marking a user-facing branch task complete, verify the `/docs` feature doc exists (or is updated) alongside `BETA_UPDATE_NOTES.txt`, `BRANCH_NARRATIVE.md`, and `TESTING.md`.
 
+**Steps left after merging** (a one-time production job such as a backfill, a console setting, a check on a phone once the release lands) go into `apps/mobile/RELEASE_TASKS.md` in the same PR, not only in the PR body. The release run and `npm run release:check` list the open ones.
+
 ### App-specific docs (`apps/mobile/docs/`)
 
 `apps/mobile/docs/` holds mobile-app references that are not tied to a single feature date:

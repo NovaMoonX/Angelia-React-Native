@@ -693,6 +693,14 @@ remote_tag() { # prints yes, no or error
 }
 preflight_done() {
   local failed=0 config_version constant_version tag whats_new_out
+  local open_tasks
+  open_tasks="$(grep -E '^- \[ \]' "$MOBILE/RELEASE_TASKS.md" 2>/dev/null || true)"
+  if [[ -n "$open_tasks" ]]; then
+    info "Open items in RELEASE_TASKS.md (steps a person still owes for merged changes):"
+    sed -E 's/^- \[ \] /    • /' <<<"$open_tasks" | cut -c1-220
+  else
+    ok "RELEASE_TASKS.md has no open items"
+  fi
   config_version="$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" "$MOBILE/app.config.js" | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
   constant_version="$(grep -oE "APP_VERSION = '[0-9]+\.[0-9]+\.[0-9]+'" "$MOBILE/src/models/constants.ts" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
   if [[ -n "$config_version" && "$config_version" == "$constant_version" ]]; then

@@ -536,6 +536,11 @@ jobs:
           OTA_GROUP: ${{ steps.ota.outputs.group }}
         run: |
           base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
+          # Steps a person still owes for merged changes (one-time jobs, checks on a phone): RELEASE_TASKS.md.
+          open_tasks=$(grep -E '^- \[ \]' RELEASE_TASKS.md 2>/dev/null || true)
+          if [ -n "$open_tasks" ]; then
+            echo "::warning::$(printf '%s\n' "$open_tasks" | wc -l | tr -d ' ') open item(s) in apps/mobile/RELEASE_TASKS.md still need a person (listed in the run summary)."
+          fi
           {
             echo "### Mobile release $VERSION"
             # `if`, not `[ … ] && echo`: a false test on the last line makes the step exit 1 (e.g. a dry run has no build IDs).
@@ -567,4 +572,8 @@ jobs:
             fi
             if [ -n "$IOS_ID" ]; then echo "- iOS: $base/$IOS_ID"; fi
             if [ -n "$ANDROID_ID" ]; then echo "- Android: $base/$ANDROID_ID"; fi
+            if [ -n "$open_tasks" ]; then
+              echo "- **Still owed by a person** (apps/mobile/RELEASE_TASKS.md):"
+              printf '%s\n' "$open_tasks" | sed -E 's/^- \[ \] /  - /' | cut -c1-300
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
