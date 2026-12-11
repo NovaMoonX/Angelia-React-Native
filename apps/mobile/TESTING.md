@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
-**Last updated:** December 2, 2026
+**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/share-intent  
+**Last updated:** December 11, 2026
 
 ---
 
@@ -10,6 +10,7 @@
 - [ ] Run `npm install`
 - [ ] Run `npm run env:pull` if this is a fresh clone or env values changed
 - [ ] Rebuild the native app before the first test pass on this branch
+- [ ] **Share-to-Angelia (Feature 15) adds a native package and an iOS share extension.** Re-run `npm install`, then `npm run prebuild:clean` and rebuild both dev clients (`npm run ios`, `npm run android`). Don't commit `ios/` or `android/`. The extension needs a signing team: if Xcode complains, set the team on the `AngeliaShare` target. An older dev client still runs but won't show Angelia in the share sheet
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
@@ -32,7 +33,13 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/message-images-gifs`** (test these before merge):
+**New in `feature/share-intent`** (ships in 1.0.11; test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Share photos, GIFs and videos to Angelia from the share sheet; the draft you were writing is preserved | [Feature 15](#feature-15-share-photos-and-videos-to-angelia) |
+
+**From `feature/message-images-gifs`:**
 
 | # | Feature | Section |
 |---|---|---|
@@ -546,8 +553,77 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 15: Share Photos and Videos to Angelia
+
+**Branch:** feature/share-intent. **Devices:** iPhone and Android (the share sheet differs). **Durable reference:** [docs/2026/12/11/SHARE_INTENT.md](../../docs/2026/12/11/SHARE_INTENT.md). Needs a rebuilt dev client (see "Before You Start Testing"). Run on the emulators, signed in as Alex.
+
+### Setup
+
+- Put on the device: 1 photo, 6+ photos, a short video, a GIF, and a file over 10 MB (a long video works).
+- To start from a known draft: open a new post, type "my draft", leave it with the system back (it auto-saves).
+
+### Share one photo, many photos, a video, a GIF
+
+- [ ] Photos / Gallery → select 1 photo → Share → **Angelia** → the app opens a new post with the photo attached (and the keyboard up)
+- [ ] Pick a Circle, add words, Post → it posts like any post, with the photo
+- [ ] Select 5 photos → Share → Angelia → all 5 attached (5/5)
+- [ ] Select 6 or more photos → Share → Angelia → the first 5 attached, a "Maximum 5 files per post" notice shows
+- [ ] Share a video → attached with its thumbnail; Post → plays on the post
+- [ ] Share a GIF → attached; the post's GIF stays animated (not a still)
+- [ ] Share a photo and a video together → both attached, in order
+- [ ] Share a file over 10 MB → skipped with the "over 10MB" notice; if it was the only file, no post opens
+- [ ] Share from another app (Safari image, Files) → same
+- [ ] iPhone: the share sheet shows "Angelia Share" with the app icon; Android: "Angelia" is in the share list
+
+### With a draft in progress (no composer open)
+
+- [ ] With the saved "my draft" from Setup, share a photo → a clean post with only the photo (not "my draft")
+- [ ] Cancel the shared post (Discard) → back to the feed; New post → "my draft" is still there
+- [ ] Share again, Post it → New post → "my draft" is **still** there (posting the shared one doesn't clear it)
+
+### With the composer open (mid-post)
+
+- [ ] New post, type "half written" and add a photo; leave Angelia (home button), share a photo from Photos → Angelia → the shared post opens **on top**; "half written" isn't in it
+- [ ] Cancel (Discard) → you're back on the half-written post, text and photo intact
+- [ ] Share again, Post it → after the upload screen you're back on the half-written post, intact
+- [ ] On the shared post, swipe back (iPhone) or press the system back (Android) → asks "Discard this post?"; No keeps it, Yes returns to the half-written post
+- [ ] On the shared post, tap the camera / gallery icon, add a photo → you return to the **shared** post (not the half-written one), with the files and the photo
+
+### Signed out
+
+- [ ] Sign out, share a photo → Angelia opens on the start screen with no post yet
+- [ ] Sign in → the shared post opens with the photo; the start screen doesn't flash back over it
+- [ ] Share while the Google sign-in sheet is up (Android) → after sign-in the post opens
+
+- [ ] Covered by the slice tests (hard to time by hand): a share captured while Alex is signed in is dropped when Alex signs out or another account signs in; one captured while signed out opens for whoever signs in
+- [ ] Sign out, share two different photos in a row → one shared post opens after sign-in with the second, and a "Replaced the photos and videos you shared earlier" notice showed
+
+### While the earlier post's Post countdown is running
+
+- [ ] On a half-written post tap Post, and during the 3-second countdown share a photo from Photos → the shared post opens on top, the countdown is gone, nothing posts; Cancel on the shared post → the half-written post is intact and doesn't post by itself
+
+### Leaving the shared post by the side doors
+
+- [ ] On the shared post open the camera, gallery or audio recorder, then press back (Android) or swipe back (iPhone) → you return to the **shared** post with its files (not to what was underneath)
+- [ ] iPhone: after posting or discarding a shared video, its copy is gone from the app's share container (no new files accumulate under `Containers/Shared/AppGroup/` in the simulator)
+
+### Cold start and background
+
+- [ ] Force-quit Angelia, share a photo → the app launches and lands on the shared post (back leaves to the feed)
+- [ ] Angelia in the background on the feed, share a photo → the shared post opens on top of the feed
+- [ ] Share a photo, then without posting go back to Photos and share another → a second shared post opens on top of the first; Cancel on it returns to the first, with its photo
+
+### Edge cases
+
+- [ ] Share text or a link (Safari URL, Notes text) → Angelia isn't offered on iPhone; on Android it isn't in the list
+- [ ] Share when the daily-reminder or another screen is open (Account, a post) → the shared post opens on top and Cancel returns there
+- [ ] Share during the upload screen → waits, then the shared post opens after the upload finishes
+
+---
+
 ## Known Limitations / Notes
 
+- **Share-to-Angelia:** a share held while signed out lives in memory only (lost if the app is killed first). Older app versions don't show Angelia in the share sheet. Details in the feature doc.
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.

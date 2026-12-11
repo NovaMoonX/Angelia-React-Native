@@ -581,6 +581,10 @@ When a UI element already uses a vector icon (e.g. `<Feather name='mail' />`), d
 <Text>Send {name} a private note 💌</Text>
 ```
 
+### Navigating from timers and async work
+
+The router acts on the **focused** route. A screen that keeps a timer or async work running while another screen sits on top of it (a countdown, an upload wait, a `confirm()` prompt) must not call `router.replace` / `router.push` / `router.back` unless it is still focused: guard with `navigation.isFocused()` and cancel the timer on the navigation `blur` event. Otherwise the navigation lands on the screen that is showing and replaces or removes it (`post/new.tsx` does this for its Post countdown).
+
 ### React Native: bottom-sheet modal keyboard handling
 
 **Always use `ModalKeyboardView` + `useModalSheetPadding`** for any bottom-sheet `<Modal>` that contains a `TextInput`. These two exports live in `src/components/ModalKeyboardView.tsx` and centralise the cross-platform keyboard-avoidance pattern.

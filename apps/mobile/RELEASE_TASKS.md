@@ -10,6 +10,8 @@ it's done, and delete ticked items after the next release. One-time scripts: [do
 
 - [x] **#84: backfill the circle invite previews.** Done 2026-12-11: 49 circles, 31 previews written, 18 Daily circles skipped. Function deleted; code removed in #98.
 
+- [ ] **#103 share intent: run `npm run release:setup-share` once** (from `apps/mobile`, before or after #103 merges). It signs you in where needed, runs one interactive iOS build in which EAS registers the share extension and its App Group (say yes to each), and uploads it to TestFlight. Then, on your iPhone: TestFlight → that build → Photos → Share → Angelia opens a new post. That last step is the only check a real device can do. `--check` tests the prerequisites without building.
+
 ## Checks once the release is on your phone (1.0.10)
 
 - [ ] **#84** Open one of your circles' invite links on a signed-out phone (or a private browser tab): the circle's preview appears.

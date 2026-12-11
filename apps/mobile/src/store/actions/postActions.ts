@@ -51,6 +51,7 @@ import {
 } from '@/store/slices/commentsSlice';
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
 import { isDemoActive } from './globalActions';
 
 // ── Post notification helper ───────────────────────────────────────────────
@@ -366,6 +367,9 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
       try {
         await processSingleQueuedUpload(next, dispatch);
         await writeUploadQueue(queue.slice(1));
+        // Photos and videos shared into Angelia on iOS sit in the app's share container until the post
+        // has them; the job is done with them now. Only files in that container are ever deleted.
+        void deleteSharedFiles(next.media.map((file) => { return file.uri; }));
       } catch {
         const retryQueue = [...queue];
         retryQueue[0] = { ...next, retries: next.retries + 1 };
