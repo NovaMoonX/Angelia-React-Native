@@ -10,13 +10,13 @@ it's done, and delete ticked items after the next release. One-time scripts: [do
 
 - [x] **#84: backfill the circle invite previews.** Done 2026-12-11: 49 circles, 31 previews written, 18 Daily circles skipped. Function deleted; code removed in #98.
 
-- [ ] **GIF reactions: get a KLIPY production key and store it.** Without it the GIF tab says "GIFs aren't set up yet" (emoji still work), so do this **before** the release build that ships the feature.
-  1. KLIPY Partner Panel (linked from [docs.klipy.com/getting-started](https://docs.klipy.com/getting-started)) → API Keys → create the Angelia platform. A key in Testing mode is limited to 100 requests an hour: request **Production** access there and wait for approval. Also set the keyword/search blocks you want there (the app asks KLIPY for `content_filter=high`).
+- [ ] **RELEASE BLOCKER, GIF reactions: get a KLIPY production key and store it.** Without it the GIF tab says "GIFs aren't set up yet" (emoji still work) and GIF reactions from other people show only as placeholders, so the key must be in the EAS production environment **before the release build that ships GIFs**. Don't ship GIF reactions without it. Read KLIPY's Terms of Service and privacy policy when creating the account (their links on klipy.com/developers returned 404 on 2026-12-11).
+  1. KLIPY Partner Panel (linked from [docs.klipy.com/getting-started](https://docs.klipy.com/getting-started)) → API Keys → create the Angelia platform. A key in Testing mode is limited to 100 requests an hour: request **Production** access there and wait for approval. Also set the keyword/search blocks you want there (the app asks KLIPY for `content_filter=high`). **Keep ads OFF for this key** (API Keys → the key's advertising setting): KLIPY's rules forbid the app from filtering results, so the app shows no ads and would only render an empty cell and log a warning for one.
   2. From the repo root, paste the key when asked (it's hidden and never printed):
      ```bash
      npm run release:set-klipy-key
      ```
-     It saves `EXPO_PUBLIC_KLIPY_API_KEY` as a sensitive EAS **production** variable (`npm run release:set-klipy-key -- --dry-run` only checks what you paste). `npm run release:check` mentions it while it's missing.
+     It saves `EXPO_PUBLIC_KLIPY_API_KEY` as an EAS **production** variable with `--visibility sensitive` (`npm run release:set-klipy-key -- --dry-run` only checks what you paste). `npm run release:check` mentions it while it's missing. **Unverified until the first real run:** whether EAS accepts `--visibility sensitive` on an `EXPO_PUBLIC_` variable (sensitive values can't be read back, and Expo may refuse the combination because `EXPO_PUBLIC_` values are inlined into the bundle). If the command is refused, re-run with `plain` or `secret` visibility (edit `--visibility` in `scripts/setKlipyKey.sh`; the key is a public client key either way).
   3. The next production build (or over-the-air update, `eas update --environment production`) reads it. Details: [docs/2026/12/11/GIF_REACTIONS.md](../../docs/2026/12/11/GIF_REACTIONS.md).
 
 ## Checks once the release is on your phone (1.0.10)
@@ -26,4 +26,4 @@ it's done, and delete ticked items after the next release. One-time scripts: [do
 - [ ] **#88** Force-quit Angelia, have someone reply in a private-note thread with you, tap the push: the conversation opens (no blank screen).
 - [ ] **#89** With unread activity on a connection's Daily Circle post, force-quit and reopen a few times: the bell and activity dots stay until you open the item.
 - [ ] **#91** Scroll down the feed, leave the app for a while, come back: you're at the top with the newest posts.
-- [ ] **GIF reactions** On a phone with the release (and the KLIPY key saved): open a post → the add-reaction button → the GIF tab lists real GIFs under "Powered by KLIPY"; pick one: it shows as a larger thumbnail under the emoji reactions, tap removes it, long-press shows who reacted. Have a second account react to your post with a GIF: you get "reacted with a GIF".
+- [ ] **GIF reactions** On a phone with the release (and the KLIPY key saved): open a post → the add-reaction button → the GIF tab lists real GIFs under "Powered by KLIPY" (and no ads); pick one: it shows as a larger thumbnail under the emoji reactions, tap removes it, long-press shows who reacted. Have a second account react to your post with a GIF: you get "reacted with a GIF".

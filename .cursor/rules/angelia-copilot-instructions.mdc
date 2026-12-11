@@ -63,6 +63,9 @@ npm run deploy:indexes
   - ✅ `note: string | null`
   - ❌ `note?: string`
 - Always provide an explicit value (including `null`) when writing documents, so the field is always present in Firestore.
+- A map that several users write is **keyed by user id** (`mediaReactions[uid][gifKey]`), not by item with the user ids listed inside it: Firestore rules can't loop over a map, so only a per-user key lets a rule restrict each person to their own key (`request.resource.data.<field>.diff(resource.data.get('<field>', {})).affectedKeys().hasOnly([request.auth.uid])`, plus a cap per user and a bound on the number of users). Write it with a field-path update (`<field>.<uid>`), never the whole map.
+- What rules can't validate (the inside of a map entry written by another client) is checked again on display, and any trust-bypass branch meant for fixtures or sample data (built-in swatch GIFs, demo content) is gated to dev, the emulators and the demo (`areFixtureGifsAllowed`), never reachable from a production build.
+- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted).
 
 ### Firestore subscription snapshots
 

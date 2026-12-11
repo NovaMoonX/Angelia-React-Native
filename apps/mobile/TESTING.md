@@ -581,7 +581,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 - [ ] Deploy `firestore.rules` and the Cloud Functions before testing (GIF reactions write `mediaReactions`; the push text comes from the function)
 - [ ] **Emulator without a key:** `npm run seed:reset`, `npm run start:emulators`; the GIF tab lists six colour swatches under "Sample GIFs for testing" (offline). **With a real key:** `EXPO_PUBLIC_KLIPY_API_KEY=<key> npm run start:emulators` (a KLIPY Testing key allows 100 requests an hour) lists real GIFs and shows "Powered by KLIPY"
-- [ ] Seed: Alex's post `fixture-post-alex-snow` has two GIF reactions and the message `fixture-msg-jamie-1` has one (their thumbnails load from `static.klipy.com`, so the simulator needs internet)
+- [ ] Seed: Alex's post `fixture-post-alex-snow` has two GIF reactions (one from Jamie and Alex, one from Sam) and the message `fixture-msg-jamie-1` has one, all built-in swatches (no internet needed on the emulators). A GIF you pick from real KLIPY is stored as an id and slug only and loaded back from KLIPY when shown
 
 ### The GIF tab
 
@@ -599,7 +599,10 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 - [ ] Pick a GIF → the picker closes and a row of larger thumbnails (about 44pt tall chips) appears **under** the emoji chips with a count; yours has the accent outline and a bold count
 - [ ] Tap your GIF → it's removed (the row disappears if nobody else used it); tap again after re-picking → adds; tap someone else's GIF → yours joins it (count goes up, outline appears)
-- [ ] Several GIFs on one post or message are fine; a post that already holds 20 different GIFs shows "This already has 20 different GIFs, the most it can hold." for a 21st (but people can still join the 20)
+- [ ] Several GIFs on one post or message are fine; the 11th different GIF you add on one post or message shows "You can react with up to 10 different GIFs on one post or message." (other people still have their own 10)
+- [ ] Two quick taps on two different GIFs, with the network off (or a rule denial): both roll back, and a third GIF you had added earlier stays
+- [ ] A post with more than 6 GIF reactions: only the first 6 thumbnails animate, the rest are still until you press them
+- [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts and still toggles on tap
 - [ ] Long-press a GIF chip → a "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one button: "React with this GIF" or "Remove my reaction"
 - [ ] A post you only reacted to with a GIF still counts as reacted: you can open its conversation and the feed's "unreacted" filters treat it as reacted
 - [ ] Post detail with only GIF reactions doesn't show "No reactions yet"
@@ -613,7 +616,9 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ### Rules and older versions
 
-- [ ] A GIF reaction only changes `mediaReactions` (check in the Firestore emulator UI: the post/message `reactions` and `text` are untouched)
+- [ ] A GIF reaction only changes your own key `mediaReactions.<your uid>` (check in the Firestore emulator UI: other people's keys, the post/message `reactions` and `text` are untouched, and no `previewUrl`/`fullUrl` is stored)
+- [ ] With a key set: the Network inspector (or KLIPY's dashboard) shows `gifs/items?slugs=…` requests going straight from the phone to api.klipy.com for GIF reactions on screen; none to our servers
+- [ ] Ads: in the KLIPY Partner Panel, ads are off for the key; the picker grid shows no ads (if one ever shows up, it is an empty cell and a console warning)
 - [ ] Version 1.0.10 (if you have a device on it): the post and message still open; GIF reactions simply don't show; its emoji reactions still work and don't remove the GIF reactions; its push reads "reacted with 🖼️"
 
 ---

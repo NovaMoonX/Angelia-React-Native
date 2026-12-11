@@ -6,6 +6,7 @@
 # The key is a public client key by design (it ships inside the app), but it is still never echoed, logged or
 # put in a file: it is read from the prompt, passed to `eas env:create`, and scrubbed from anything printed.
 # Without it the app works as before and the GIF tab says "GIFs aren't set up yet".
+# Keep ads OFF for the key in the KLIPY Partner Panel: the app must not filter KLIPY's results (their rules).
 set -Eeuo pipefail
 
 MOBILE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -85,3 +86,4 @@ fi
 
 echo "✓ Saved $NAME (production, sensitive)."
 echo "  It goes into the next production build and the next over-the-air update. Check it with: cd apps/mobile && eas env:list --environment production"
+echo "  Before you release: in the KLIPY Partner Panel (API Keys) make sure ads are OFF for this key. The app never filters KLIPY's results, so an ad would show as an empty cell."
