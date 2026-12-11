@@ -296,8 +296,9 @@ eas_env_done() {
   for pair in "${ENV_FILES[@]}" EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:; do
     grep -qx "${pair%%:*}" <<<"$names" || missing+=("${pair%%:*}")
   done
-  # Optional: without the KLIPY key the app works and the GIF tab says GIFs aren't set up, so this only points at the command.
-  grep -qx EXPO_PUBLIC_KLIPY_API_KEY <<<"$names" || info "EXPO_PUBLIC_KLIPY_API_KEY (the GIF reactions' KLIPY key) isn't set in production: GIFs show as not set up. Add it with: npm run release:set-klipy-key"
+  # Needed before the release (or over-the-air update) that ships GIF reactions: without it the GIF tab says GIFs
+  # aren't set up. The rest of the app works, so it's reported rather than failed.
+  grep -qx EXPO_PUBLIC_KLIPY_API_KEY <<<"$names" || problem "EXPO_PUBLIC_KLIPY_API_KEY (the GIF reactions' KLIPY production key, ads off) isn't set in production. Needed before GIF reactions ship" "npm run release:set-klipy-key"
   if (( ${#missing[@]} == 0 )); then
     ok "EAS production environment has GOOGLE_SERVICES_JSON, GOOGLE_SERVICE_INFO_PLIST and EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"
     return 0
