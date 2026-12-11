@@ -13,7 +13,7 @@
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
-- [ ] Deploy functions including `backfillPublicChannelInvitePreviews`, then run the one-time backfill (or dry run) so **pre-existing** custom circles have `publicChannelInvites` docs — see `apps/mobile/functions/README.md`
+- [ ] Deploy Cloud Functions including `syncPublicChannelInvitePreview` (keeps `publicChannelInvites` previews in sync from the server) — see `apps/mobile/functions/README.md`
 - [ ] Launch the app and confirm there is no red screen, Metro error, or broken startup route
 
 ---
@@ -358,13 +358,14 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As B, note a valid invite code, then manually tamper with the code in a join request path (e.g. edit URL before opening, or use join-channel with one character changed) → join does **not** succeed; user sees expired/invalid code error (not a silent success)
 - [ ] As A, accept B's join request from Notifications → B becomes a circle member
 
-### Android — backfill function (legacy circles)
+### Server preview sync (Hosts on older versions)
 
-- [ ] Pick a custom circle that existed **before** 1.0.10 and has **not** been edited since deploy
-- [ ] Before backfill: open its invite link while logged out → **Circle not found** modal (or missing preview)
-- [ ] Run `backfillPublicChannelInvitePreviews?dryRun=true` → response shows `previewCount` ≥ 1
-- [ ] Run backfill (no `dryRun`) → same link now shows circle name, host, and member count
-- [ ] Confirm Firestore has `publicChannelInvites/{INVITE_CODE}` with expected fields (`channelId`, `name`, `description`, `subscriberCount`, `ownerId`)
+- [ ] With the Functions deployed (or the Functions + Firestore emulators), as a Host on 1.0.9 (or by adding a `channels` doc by hand with no preview) create a custom circle → within a few seconds `publicChannelInvites/{INVITE_CODE}` exists with `channelId`, `inviteCode` (uppercase), `name`, `description`, `subscriberCount`, `ownerId`, `markedForDeletionAt: null`
+- [ ] Open that invite link while logged out → shows the circle name, host, and member count (no **Circle not found**)
+- [ ] Rename the circle → the preview shows the new name
+- [ ] Regenerate the invite code → the old code's preview is gone and the new one exists
+- [ ] Delete the circle (mark for deletion) → its preview is gone and the link shows **Circle not found**
+- [ ] A Daily circle never gets a preview
 
 ### Android — QR and manual code
 
@@ -548,7 +549,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ## Known Limitations / Notes
 
-- **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
+- **Circle invite previews:** `syncPublicChannelInvitePreview` writes them on any circle write, whichever version the Host uses. A circle that predates it and is never written again keeps whatever preview it already has (the 2026-12-11 backfill covered existing circles). See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - Private note threads are flat lists (no nested reply threading like post conversations).
