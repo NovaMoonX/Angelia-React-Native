@@ -51,6 +51,7 @@
     "release:wait-testflight": "tsx scripts/waitForTestFlight.ts",
     "release:distribute-testflight": "tsx scripts/distributeTestFlight.ts",
     "release:setup": "bash scripts/releaseSetup.sh",
+    "release:setup-share": "bash scripts/setupShareExtension.sh",
     "release:check": "bash scripts/releaseSetup.sh --check",
     "release:check-access": "tsx scripts/checkReleaseAccess.ts",
     "release:check-whats-new": "tsx scripts/checkWhatsNew.ts",

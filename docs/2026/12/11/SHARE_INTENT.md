@@ -80,17 +80,19 @@ Left behind: a file whose session was lost because the app was killed before pos
 
 ## Deploy and the first build (owner steps)
 
-Nothing to deploy to Firebase. The first build after this merges needs the extension's identity created in Apple's portal. EAS does it, but it can ask questions:
+Nothing to deploy to Firebase. Once, before or after this merges, run from `apps/mobile`:
 
-1. Make sure you can sign in to the Apple Developer account from the terminal. If a prompt appears, EAS needs it for the new identifiers.
-2. Run the first iOS build (production or a preview) **interactively** once: `eas build --platform ios --profile production` (without `--non-interactive`), or `eas credentials --platform ios` first. EAS then:
-   - registers the App ID `com.angelia.app.share-extension`,
-   - creates the App Group `group.com.angelia.app` and adds it to **both** App IDs (capability syncing),
-   - creates a provisioning profile for the extension next to the app's.
-   Answer yes to each. After this the CI builds run unattended.
-3. If the app's own provisioning profile is rejected as missing the App Group, run `eas credentials --platform ios` → the production profile → "Update/regenerate the provisioning profile".
-4. Watch the first TestFlight build for the extension: App Store Connect processing shows both the app and the "Angelia Share" extension.
-5. Android needs nothing.
+```bash
+npm run release:setup-share -- --check   # read-only: prerequisites
+npm run release:setup-share              # the one-time setup and a TestFlight test build
+```
+
+It checks the prerequisites and signs in to EAS if needed, then runs **one interactive iOS build** (pr profile: production settings, its own update channel, uploaded to TestFlight). During it EAS asks to sign in to the Apple account and offers to:
+- register `com.angelia.app.share-extension`,
+- create the App Group `group.com.angelia.app` and add it to both identifiers,
+- create the extension's provisioning profile.
+
+Say yes to each. After that, every CI build signs the extension unattended. Install the build from TestFlight and share a photo from Photos to Angelia; that's the only check a real iPhone can do, since the simulator ignores signing and App Groups. If the app's own profile is later rejected for a missing App Group: `eas credentials --platform ios` → production → regenerate the provisioning profile. Android needs nothing.
 
 The same steps are in `apps/mobile/RELEASE_TASKS.md`.
 
