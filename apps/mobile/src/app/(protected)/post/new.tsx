@@ -24,6 +24,7 @@ import { isGifMimeType, isGifUrl } from '@/lib/media/gif';
 import { PostCountdownOverlay } from '@/components/PostCountdownOverlay';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { shareSessionEnded } from '@/store/slices/shareIntentSlice';
+import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
 import { selectPostById } from '@/store/slices/postsSlice';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
@@ -518,9 +519,13 @@ export default function PostCreateScreen() {
   // "discard?" prompt for a back swipe or the Android back button doesn't fire for it too.
   const allowLeaveRef = useRef(false);
   const hasContentRef = useRef(false);
-  const leaveShareSession = useCallback(() => {
+  // `keepUris` are the files going on to be posted: the upload queue deletes those once it is done
+  // with them (it needs them until then). Everything else the share left behind goes now.
+  const leaveShareSession = useCallback((keepUris: string[] = []) => {
     allowLeaveRef.current = true;
     if (shareId) {
+      const held = initialShareSessionRef.current?.heldUris ?? [];
+      void deleteSharedFiles(held.filter((uri) => { return !keepUris.includes(uri); }));
       dispatch(shareSessionEnded(shareId));
     }
   }, [dispatch, shareId]);
@@ -640,7 +645,7 @@ export default function PostCreateScreen() {
     if (!navigation.isFocused()) return;
     // Done with this shared post; uploading takes the files from the params.
     if (isShareMode) {
-      leaveShareSession();
+      leaveShareSession(media.map((item) => { return item.uri; }));
     }
     router.replace({
       pathname: '/(protected)/post/uploading',

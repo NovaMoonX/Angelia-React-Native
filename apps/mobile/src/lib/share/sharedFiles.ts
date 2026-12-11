@@ -21,6 +21,12 @@ export interface SharedFile {
 export interface SharedPostSession {
   id: string;
   /**
+   * Files the iOS share extension copied into the app's share container that this post still needs
+   * (they are deleted when the post is discarded, or by the upload queue once it has posted them).
+   * Always empty on Android, where the files are the person's own and are never deleted.
+   */
+  heldUris: string[];
+  /**
    * The account that was signed in when the files arrived, or null when nobody was (the share is
    * held for whoever signs in). A session whose owner is a different account is dropped.
    */
@@ -71,8 +77,38 @@ function getSharedKind(file: SharedFile): SharedKind | null {
 }
 
 /** A local URI the composer can show and upload. Android may hand over a bare path. */
-function toLocalUri(path: string): string {
+export function toLocalUri(path: string): string {
   return path.startsWith('/') ? `file://${path}` : path;
+}
+
+/**
+ * Where the iOS share extension puts the files it receives: the App Group container, shared between
+ * the extension and the app. Nothing else lives under it, so a URI containing this is a copy the app
+ * owns and may delete. Android hands over the person's own files and content URIs, which never match.
+ */
+const SHARE_CONTAINER_MARKER = '/Containers/Shared/AppGroup/';
+
+/** The URIs that are copies in the share container (the only files this feature may delete), without repeats. */
+export function shareContainerUris(uris: string[]): string[] {
+  return Array.from(new Set(uris.filter((uri) => { return uri.includes(SHARE_CONTAINER_MARKER); })));
+}
+
+/**
+ * Sorts the share container copies of the files that arrived: `held` are still used by the post
+ * (`usedUris`: what ended up in the composer), `unused` can go right away (skipped for size, type or
+ * the file limit, or replaced by a compressed copy).
+ */
+export function splitShareContainerFiles(
+  files: SharedFile[],
+  usedUris: string[],
+): { held: string[]; unused: string[] } {
+  const all = shareContainerUris(
+    files.flatMap((file) => { return file.path ? [toLocalUri(file.path)] : []; }),
+  );
+  return {
+    held: all.filter((uri) => { return usedUris.includes(uri); }),
+    unused: all.filter((uri) => { return !usedUris.includes(uri); }),
+  };
 }
 
 /**

@@ -3,12 +3,18 @@ import { usePathname, useRouter } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
 import { store } from '@/store';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { shareOpened, shareReceived, signedInUserChanged } from '@/store/slices/shareIntentSlice';
+import {
+  sessionsOwnedByOtherUsers,
+  shareOpened,
+  shareReceived,
+  signedInUserChanged,
+} from '@/store/slices/shareIntentSlice';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { MAX_FILE_SIZE_MB } from '@/models/constants';
 import { pushRouteWhenNavigatorReady } from '@/lib/pushRouteWhenReady';
 import { prepareSharedSession } from '@/lib/share/prepareSharedSession';
+import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
 
 /** Screens where the app is signing in, starting up or uploading: a shared post waits until they are done. */
 const SETTLING_PATHS = new Set([
@@ -53,6 +59,10 @@ export function ShareIntentHandler() {
   const signedInUid = firebaseUser?.uid ?? null;
   useEffect(() => {
     if (loading) return;
+    const { sessions } = store.getState().shareIntent;
+    void deleteSharedFiles(
+      sessionsOwnedByOtherUsers(sessions, signedInUid).flatMap((session) => { return session.heldUris; }),
+    );
     dispatch(signedInUserChanged(signedInUid));
   }, [loading, signedInUid, dispatch]);
 
@@ -67,7 +77,11 @@ export function ShareIntentHandler() {
     void prepareSharedSession(files)
       .then((session) => {
         if (session.media.length > 0) {
-          const replacesHeldShare = store.getState().shareIntent.pendingId != null;
+          const { pendingId: heldId, sessions } = store.getState().shareIntent;
+          const replacesHeldShare = heldId != null;
+          if (heldId) {
+            void deleteSharedFiles(sessions[heldId]?.heldUris ?? []);
+          }
           dispatch(shareReceived({ ...session, ownerUid: signedInUidRef.current }));
           if (replacesHeldShare) {
             addToast({ type: 'info', title: 'Replaced the photos and videos you shared earlier with the newest ones' });

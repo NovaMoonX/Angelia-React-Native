@@ -12,6 +12,7 @@ import type { SharedPostSession } from '@/lib/share/sharedFiles';
 const session = (id: string, ownerUid: string | null): SharedPostSession => ({
   id,
   ownerUid,
+  heldUris: [],
   media: [],
   overLimitCount: 0,
   tooLargeCount: 0,

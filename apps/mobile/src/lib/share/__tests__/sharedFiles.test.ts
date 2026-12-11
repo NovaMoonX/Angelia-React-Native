@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { sharedFilesToMediaFiles, withJpegContent, type SharedFile } from '../sharedFiles';
+import {
+  shareContainerUris,
+  sharedFilesToMediaFiles,
+  splitShareContainerFiles,
+  withJpegContent,
+  type SharedFile,
+} from '../sharedFiles';
 
 const file = (over: Partial<SharedFile>): SharedFile => ({
   path: 'file:///cache/a.jpg',
@@ -134,5 +140,44 @@ describe('withJpegContent', () => {
 
   it('leaves the file alone when compression changed nothing', () => {
     assert.equal(withJpegContent(heic, heic.uri), heic);
+  });
+});
+
+const IOS = 'file:///private/var/mobile/Containers/Shared/AppGroup/ABC-123';
+
+describe('shareContainerUris', () => {
+  it('keeps only copies in the share container, without repeats', () => {
+    assert.deepEqual(
+      shareContainerUris([
+        `${IOS}/a.mov`,
+        `${IOS}/a.mov`,
+        'file:///private/var/mobile/Containers/Data/Application/XYZ/Library/Caches/b.jpg',
+        'content://media/external/images/media/9',
+        '/storage/emulated/0/DCIM/c.jpg',
+        'https://example.com/d.jpg',
+      ]),
+      [`${IOS}/a.mov`],
+    );
+  });
+});
+
+describe('splitShareContainerFiles', () => {
+  it('holds the files the post uses and releases the rest', () => {
+    const files = [
+      file({ path: `${IOS}/video.mov`, mimeType: 'video/quicktime' }),
+      file({ path: `${IOS}/photo.jpg` }),
+      file({ path: `${IOS}/huge.mov`, mimeType: 'video/quicktime' }),
+      file({ path: '/storage/emulated/0/DCIM/own.jpg' }),
+      file({ path: null }),
+    ];
+    // The photo was compressed into a cache copy; the video is posted as it arrived.
+    const result = splitShareContainerFiles(files, [`${IOS}/video.mov`, 'file:///cache/photo-compressed.jpg']);
+    assert.deepEqual(result.held, [`${IOS}/video.mov`]);
+    assert.deepEqual(result.unused, [`${IOS}/photo.jpg`, `${IOS}/huge.mov`]);
+  });
+
+  it('never lists an Android file, so nothing there can be deleted', () => {
+    const result = splitShareContainerFiles([file({ path: '/storage/emulated/0/DCIM/own.jpg' })], []);
+    assert.deepEqual(result, { held: [], unused: [] });
   });
 });
