@@ -255,7 +255,13 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 
 **⚠️ CRITICAL:** Before marking a user-facing branch task complete, verify the `/docs` feature doc exists (or is updated) alongside `BETA_UPDATE_NOTES.txt`, `BRANCH_NARRATIVE.md`, and `TESTING.md`.
 
-**Steps left after merging** (a one-time production job such as a backfill, a console setting, a check on a phone once the release lands) go into `apps/mobile/RELEASE_TASKS.md` in the same PR, not only in the PR body. The release run and `npm run release:check` list the open ones.
+**Steps left after merging go into `apps/mobile/RELEASE_TASKS.md` in the same PR**, not only in the PR body; the release run and `npm run release:check` list the open ones. A step left after merging is a one-time production job (such as a backfill), a console setting, or a credential.
+
+**Never ask the owner to reproduce or re-check something an agent can verify.** Agents check behaviour on the simulators and emulators before a PR is ready. The owner is asked only for:
+- what needs them: credentials, store and console steps, decisions
+- what only production or a real device can show: real push delivery, real-device signing, store review, live data a script changed
+
+Each of those is given as a script to run, where one can be written.
 
 ### App-specific docs (`apps/mobile/docs/`)
 

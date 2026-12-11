@@ -255,6 +255,20 @@ with `EXPO_PUBLIC_OTA_LABEL=<N>` and `EXPO_PUBLIC_OTA_SHA=<sha7>` in the environ
 
 **In the app:** the bottom of **Account** shows `Version 1.0.10` on a store build and `Version 1.0.10 · Update 2` once update 2 is running. Long-press it to copy the details for a bug report (`1.0.10 update 2 · <update id> · <date> · <sha7>`). To trace a report: the footer → the tag `mobile-v1.0.10-ota.2` → the commit it points to (and the update group in the `eas update:list --branch production` row with the same message). A user who has downloaded updates 1 and 2 but not 3 shows `Update 2`, which is how you tell who is on what.
 
+### Is it reaching people?
+
+EAS counts, per update group, how many devices **launched** it, how many unique users that is, and how many **crashed** on it. A device downloads an update on one launch and runs it on the next, so the first numbers appear once people have opened the app twice.
+
+```bash
+eas update:insights <group id>                 # launches, crashes, unique users, payload size; daily breakdown
+eas update:insights <group id> --platform ios --days 2
+.claude/skills/pr-wrap-up/tools/watch-update.sh <group id>   # checks every 30 min; stops at the first crash or once it's launching
+```
+
+The group id is in the release run's summary (its "Update group" link) and in `eas update:list --branch production`. After every update, a session watches it with `watch-update.sh` in the background and reports the first launches, or rolls back on crashes once the owner agrees (rollback below). Store builds are watched separately (TestFlight, Play Console), and the update prompt by `mobile-version-gate.yml`.
+
+**An update for an older store version** (like the 1.0.9 patch) is published by hand from that version's code, with that version's own `node_modules` (`npm ci` at its commit), so its bundle matches the native code those phones run. See `docs/HOTFIX_1.0.9.md` on the `release/1.0.9` branch.
+
 ### Publishing one by hand (hotfix, or the workflow is off)
 
 ```bash
