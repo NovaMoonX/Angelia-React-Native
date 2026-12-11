@@ -212,7 +212,7 @@ Those need a store build, and a store build needs a version bump. The release ca
 - **A version bump always means a store build** (and the gate and tag). The version is part of the native fingerprint, so a bumped version has no installed build to receive an update.
 - **An update never changes the version.** `APP_VERSION` (what the update prompt compares) must only change together with `app.config.js` `version`. The release workflow fails if they disagree.
 - **Updates are not announced.** The What's new modal (a `WHATS_NEW` release, shown once per version), the version gate and the release notes belong to a version bump; an over-the-air update ships quietly under the same version.
-- **An update carries everything on `main`**, not just its own PR: pooled changes merged since the last build or update go with it. The run summary lists them.
+- **An update carries everything on `main`**, not just its own PR: pooled changes merged since the last build or update go with it. The run summary lists them (the owner confirmed this is fine, 2026-12-11). Notes for pooled changes it carries move to "Shipped over the air" in `BETA_UPDATE_NOTES.txt`, so the next version's What's new leaves them out.
 - **The backend ships first**, on every merge, pooled or not. It reaches every installed version at once, so rules, indexes and Functions must work with the previous app version too. (If one can't, don't merge it on its own: put it in the release that needs it.)
 
 ### What's new and over-the-air changes
