@@ -33,7 +33,7 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/share-intent`** (test these before merge):
+**New in `feature/share-intent`** (ships in 1.0.11; test these before merge):
 
 | # | Feature | Section |
 |---|---|---|
@@ -595,6 +595,18 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Sign in → the shared post opens with the photo; the start screen doesn't flash back over it
 - [ ] Share while the Google sign-in sheet is up (Android) → after sign-in the post opens
 
+- [ ] Covered by the slice tests (hard to time by hand): a share captured while Alex is signed in is dropped when Alex signs out or another account signs in; one captured while signed out opens for whoever signs in
+- [ ] Sign out, share two different photos in a row → one shared post opens after sign-in with the second, and a "Replaced the photos and videos you shared earlier" notice showed
+
+### While the earlier post's Post countdown is running
+
+- [ ] On a half-written post tap Post, and during the 3-second countdown share a photo from Photos → the shared post opens on top, the countdown is gone, nothing posts; Cancel on the shared post → the half-written post is intact and doesn't post by itself
+
+### Leaving the shared post by the side doors
+
+- [ ] On the shared post open the camera, gallery or audio recorder, then press back (Android) or swipe back (iPhone) → you return to the **shared** post with its files (not to what was underneath)
+- [ ] iPhone: after posting or discarding a shared video, its copy is gone from the app's share container (no new files accumulate under `Containers/Shared/AppGroup/` in the simulator)
+
 ### Cold start and background
 
 - [ ] Force-quit Angelia, share a photo → the app launches and lands on the shared post (back leaves to the feed)
@@ -611,7 +623,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ## Known Limitations / Notes
 
-- **Share-to-Angelia:** a share held while signed out lives in memory only (lost if the app is killed first). Android hardware back from the camera, gallery or audio screen (opened from a shared post) leaves without a prompt. Older app versions don't show Angelia in the share sheet. Details in the feature doc.
+- **Share-to-Angelia:** a share held while signed out lives in memory only (lost if the app is killed first). Older app versions don't show Angelia in the share sheet. Details in the feature doc.
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.

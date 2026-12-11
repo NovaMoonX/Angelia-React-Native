@@ -447,3 +447,23 @@ Each app version ships up to 5 entries; the modal shows once per version, combin
 
 - Feature doc: [docs/2026/12/02/WHATS_NEW_PER_VERSION.md](../../docs/2026/12/02/WHATS_NEW_PER_VERSION.md).
 
+
+---
+
+## Feature: Share Photos and Videos to Angelia (1.0.11 — `feature/share-intent`)
+
+### The Problem
+
+Getting a photo, GIF or video from the gallery or another app into a post meant opening Angelia first and picking it again. And a post someone was already writing must never be lost to a new one.
+
+### The Solution
+
+Angelia appears in the system share sheet for photos, GIFs and videos. Choosing it opens a new post with them attached; the person picks a Circle, adds words and posts as usual. The shared post is its own composer session pushed on top: the post they were writing (open underneath, or saved as the draft) is never read, changed or cleared. It works from a cold start, from the background and while signed out (held until sign-in).
+
+### Technical Detail
+
+- Feature doc: [docs/2026/12/11/SHARE_INTENT.md](../../docs/2026/12/11/SHARE_INTENT.md) (draft rules, flow, platform setup, owner steps, known limits).
+- Testing: [TESTING.md → Feature 15](TESTING.md#feature-15-share-photos-and-videos-to-angelia).
+- Capture and open: [ShareIntentHandler.tsx](src/components/ShareIntentHandler.tsx), [shareIntentSlice.ts](src/store/slices/shareIntentSlice.ts), [prepareSharedSession.ts](src/lib/share/prepareSharedSession.ts), [sharedFiles.ts](src/lib/share/sharedFiles.ts).
+- Composer share mode (no draft storage key, so no hydration, auto-save or clearing): [post/new.tsx](src/app/(protected)/post/new.tsx).
+- Review fixes: a composer with another on top never posts (countdown cancelled on blur, `executePost` guarded by `navigation.isFocused()`); every session records its `ownerUid` and `signedInUserChanged` drops other accounts' shares (a share captured while signed out is kept); the open is marked done only after the push succeeds; back from the camera, gallery or audio recorder returns to the shared composer ([useBackReturnsToSharedComposer.ts](src/hooks/useBackReturnsToSharedComposer.ts)); files the iOS extension copied into the App Group container are deleted when skipped, discarded, replaced, dropped, or (for posted ones) after the upload queue finishes the job ([sharedFileCleanup.ts](src/lib/share/sharedFileCleanup.ts)).
