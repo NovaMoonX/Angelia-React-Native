@@ -64,6 +64,10 @@ A follow-up push reviews only what changed since the last review, at the size of
 - **A design or product finding you decide not to follow goes to the owner** as a question with the reviewer's option and yours, never quietly dropped.
 - After a fix round that changed visible code, the design reviewer re-measures those screens before the PR says "reviewed"; a fix measured only by its author doesn't close a finding.
 
+## Where the owner reviews
+
+One place: **https://github.com/NovaMoonX/Angelia-React-Native/pulls?q=is%3Apr+is%3Aopen+label%3Aready-for-you**. It lists the PRs that are verified, reviewed and ready for their look; drafts are still in progress. The owner's notes doc mirrors it under "Ready for you", with a line on what each needs from them. They answer with a PR comment ("go", or feedback) or in chat. See pr-wrap-up step 5.
+
 ## Merging to main (a release)
 
 Before merging anything that releases, and again when the release finishes, walk the owner through what's left, never just "it's merged":

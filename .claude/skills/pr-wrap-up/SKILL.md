@@ -66,6 +66,16 @@ These agents are the whole review, so they run on every PR whose diff meets a tr
 
 End with the Claude Code footer.
 
-## 5. Watch it through
+## 5. Labels: how it ships, and when it's ready for the owner
+
+- **`ota` at creation, every time it applies.** When the PR changes only JavaScript and assets (no native code, no `app.config.js` plugin or package with native code), it ships over the air: add the `ota` label when you open the PR, and say so in "What you need to do". Hold it off only when something must happen first (e.g. a key the feature needs) and say why in the body. #99 was opened saying it could ship over the air but without the label.
+- **`ready-for-you` when it's ready for the owner:**
+  - It has been verified on the simulators (screenshots in the body) and its review findings are fixed.
+  - Then mark it ready for review (not draft), add the `ready-for-you` label, and add it to the "Ready for you" list in the owner's notes doc.
+  - Drafts are work in progress; the owner doesn't need to look at them.
+- **Labels:** use the REST API: `gh api -X POST repos/<owner>/<repo>/issues/<n>/labels -f "labels[]=ota"`. `gh pr edit --add-label` fails on this repo (GitHub's classic-Projects deprecation error) and changes nothing.
+- **The owner's feedback** arrives as PR comments, or in chat. The lead checks comments on every `ready-for-you` PR at the start of each turn and while it waits (`gh api repos/<owner>/<repo>/issues/<n>/comments`), acts on them, and replies on the PR. "Go", "ship it" or similar means merge. Then follow orchestrate "Merging to main".
+
+## 6. Watch it through
 
 After opening the PR (or marking it ready, or pushing), run `tools/watch-runs.sh <PR number>` in the background and act on what it reports: a failed or warning run is fixed or explained before the PR is called ready. After it merges, follow orchestrate "Merging to main" until every stage has reached users.
