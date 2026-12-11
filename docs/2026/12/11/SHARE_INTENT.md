@@ -71,7 +71,7 @@ Left behind: a file whose session was lost because the app was killed before pos
 
 **iOS** (config plugin, `app.config.js`):
 - Share extension target `AngeliaShare` (plugin option `iosShareExtensionName: 'Angelia Share'`; it must not be `Angelia`, which is the app target), bundle id `com.angelia.app.share-extension`.
-- App Group `group.com.angelia.app` on the app and the extension (the plugin's `group.<bundle id>` default, written out).
+- App Group `group.com.angelia.app.shared-media` on the app and the extension (not the plugin's `group.<bundle id>` default, which another Apple team already registered).
 - Activation rules: images and movies, up to 100 at once (a rule's `MaxCount` hides the extension when more are selected; the composer takes the first 5 and says so).
 - `disableExperimental: true` plus a hand-written `extra.eas.build.experimental.ios.appExtensions` entry. The plugin would otherwise add the entry itself, and an entry already at index 0 makes it add a second and refuse to build. Exactly one entry may exist.
 - The name in the share sheet is the extension's display name: **"Angelia Share"**.
@@ -89,7 +89,7 @@ npm run release:setup-share              # the one-time setup and a TestFlight t
 
 It checks the prerequisites and signs in to EAS if needed, then runs **one interactive iOS build** (pr profile: production settings, its own update channel, uploaded to TestFlight). During it EAS asks to sign in to the Apple account and offers to:
 - register `com.angelia.app.share-extension`,
-- create the App Group `group.com.angelia.app` and add it to both identifiers,
+- create the App Group `group.com.angelia.app.shared-media` and add it to both identifiers,
 - create the extension's provisioning profile.
 
 Say yes to each. After that, every CI build signs the extension unattended. Install the build from TestFlight and share a photo from Photos to Angelia; that's the only check a real iPhone can do, since the simulator ignores signing and App Groups. If the app's own profile is later rejected for a missing App Group: `eas credentials --platform ios` → production → regenerate the provisioning profile. Android needs nothing.

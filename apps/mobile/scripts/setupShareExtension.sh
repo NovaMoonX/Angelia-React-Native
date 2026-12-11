@@ -5,7 +5,7 @@
 #   npm run release:setup-share -- --check # read-only: checks everything it needs, builds nothing
 #
 # Why it's needed: the share sheet entry is an iOS app extension (com.angelia.app.share-extension) that shares
-# an App Group (group.com.angelia.app) with the app. Apple needs both registered and the extension needs its own
+# an App Group (group.com.angelia.app.shared-media) with the app. Apple needs both registered and the extension needs its own
 # provisioning profile. CI builds run non-interactively and can't create those, so this runs ONE build
 # interactively: EAS asks to sign in to your Apple account and offers to register/create each missing piece
 # (answer yes to every one). After that, every CI build (PR builds and releases) signs the extension itself.
@@ -59,7 +59,7 @@ cat <<EOF
 
 What happens next:
   1. EAS asks to sign in to your Apple account (Apple ID, then a 2-factor code). Say yes.
-  2. It offers to register com.angelia.app.share-extension, to create the App Group group.com.angelia.app
+  2. It offers to register com.angelia.app.share-extension, to create the App Group group.com.angelia.app.shared-media
      and add it to both identifiers, and to create provisioning profiles. Say yes to each.
   3. It builds iOS in the cloud (about 20–30 minutes) and uploads it to TestFlight.
   4. When TestFlight shows the build (Internal Testing), install it, open Photos, pick a photo,

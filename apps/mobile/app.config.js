@@ -27,7 +27,9 @@ if (googleServiceInfoPath && fs.existsSync(googleServiceInfoPath)) {
 const IOS_BUNDLE_ID = 'com.angelia.app';
 const SHARE_EXTENSION_NAME = 'AngeliaShare';
 const SHARE_EXTENSION_BUNDLE_ID = `${IOS_BUNDLE_ID}.share-extension`;
-const SHARE_APP_GROUP = `group.${IOS_BUNDLE_ID}`;
+// App Group ids are unique across ALL Apple developer teams, and `group.com.angelia.app` (the plugin's default)
+// is already registered by another team, so EAS can't create it ("not available"). Ours is distinct.
+const SHARE_APP_GROUP = `group.${IOS_BUNDLE_ID}.shared-media`;
 
 export default {
 	expo: {
