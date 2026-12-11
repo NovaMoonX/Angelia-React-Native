@@ -586,6 +586,10 @@ export default function PostCreateScreen() {
       if (!ok) return;
     }
 
+    // A share can open on top while the prompt is up: the router acts on the focused route, so
+    // leaving from here would take the shared post away instead.
+    if (!navigation.isFocused()) return;
+
     await clearLocalDraft();
     if (isShareMode) {
       // Back to what was open before the share (the post being written, or the feed). Discarding
@@ -610,6 +614,7 @@ export default function PostCreateScreen() {
     isShareMode,
     leaveShareSession,
     media.length,
+    navigation,
     params.editPostId,
     pendingStatus,
     router,
@@ -630,6 +635,9 @@ export default function PostCreateScreen() {
   };
 
   const executePost = () => {
+    // The router acts on the focused route. A composer with something on top (a post opened from the
+    // share sheet) must not post: it would replace the screen that is showing, and drop its files.
+    if (!navigation.isFocused()) return;
     // Done with this shared post; uploading takes the files from the params.
     if (isShareMode) {
       leaveShareSession();
@@ -658,6 +666,19 @@ export default function PostCreateScreen() {
     setCountdownVisible(false);
     setCountdownSeconds(5);
   };
+
+  // Something opened on top of this composer (a post from the share sheet): stop the countdown so it
+  // can't finish behind it and post from the wrong screen.
+  useEffect(() => {
+    return navigation.addListener('blur', () => {
+      if (countdownIntervalRef.current) {
+        clearInterval(countdownIntervalRef.current);
+        countdownIntervalRef.current = null;
+      }
+      setCountdownVisible(false);
+      setCountdownSeconds(3);
+    });
+  }, [navigation]);
 
   const handlePostNow = () => {
     if (countdownIntervalRef.current) {
