@@ -35,6 +35,7 @@ import { markUserInboxReadForPost, subscribeToMessages } from '@/services/fireba
 import { dismissNotificationsByData } from '@/services/notifications';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
+import { buildConversationThread, type ThreadedConversationRow } from '@/lib/conversation/buildConversationThread';
 import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 
 import { useTheme } from '@/hooks/useTheme';
@@ -54,14 +55,6 @@ import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
 import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import type { Message } from '@/models/types';
 import { editMessage, sendMessage } from '@/store/actions/conversationActions';
-
-type ThreadedConversationRow = {
-  message: Message;
-  depth: number;
-  ancestorIds: string[];
-  rowIndex: number;
-  continuationDepths: number[];
-};
 
 export default function ConversationScreen() {
   const { postId, from } = useLocalSearchParams<{ postId: string; from?: string }>();
@@ -171,110 +164,27 @@ export default function ConversationScreen() {
     });
   }, []);
 
+  // Threaded display to 2 levels: root -> reply -> reply-to-reply. Replies to a deleted message
+  // stay visible under their nearest surviving ancestor.
+  const threadedMessages = useMemo(() => buildConversationThread(normalizedMessages), [normalizedMessages]);
+
   const messageDepthById = useMemo(() => {
-    const byId = new Map<string, Message>();
-    normalizedMessages.forEach((message) => {
-      byId.set(message.id, message);
-    });
-
-    const depthCache = new Map<string, number>();
-
-    const resolveDepth = (message: Message): number => {
-      if (depthCache.has(message.id)) {
-        return depthCache.get(message.id) ?? 0;
-      }
-      if (message.parentId == null) {
-        depthCache.set(message.id, 0);
-        return 0;
-      }
-
-      const parent = byId.get(message.parentId);
-      if (!parent) {
-        depthCache.set(message.id, 0);
-        return 0;
-      }
-
-      const depth = resolveDepth(parent) + 1;
-      depthCache.set(message.id, depth);
-      return depth;
-    };
-
     const result: Record<string, number> = {};
-    normalizedMessages.forEach((message) => {
-      result[message.id] = resolveDepth(message);
+    threadedMessages.forEach((row) => {
+      result[row.message.id] = row.depth;
     });
     return result;
-  }, [normalizedMessages]);
+  }, [threadedMessages]);
 
   const messageIdsWithReplies = useMemo(() => {
     const ids = new Set<string>();
-    normalizedMessages.forEach((message) => {
-      if (message.parentId != null) {
-        ids.add(message.parentId);
+    threadedMessages.forEach((row) => {
+      if (row.hasReplies) {
+        ids.add(row.message.id);
       }
     });
     return ids;
-  }, [normalizedMessages]);
-
-  // Build threaded display to 2 levels: root -> reply -> reply-to-reply.
-  const threadedMessages = useMemo(() => {
-    const childrenByParent = new Map<string | null, Message[]>();
-
-    normalizedMessages.forEach((message) => {
-      const key = message.parentId ?? null;
-      const siblings = childrenByParent.get(key) ?? [];
-      siblings.push(message);
-      childrenByParent.set(key, siblings);
-    });
-
-    childrenByParent.forEach((siblings) => {
-      siblings.sort((a, b) => {
-        if (a.timestamp === b.timestamp) {
-          return a.id.localeCompare(b.id);
-        }
-        return a.timestamp - b.timestamp;
-      });
-    });
-
-    const rows: Array<Pick<ThreadedConversationRow, 'message' | 'depth' | 'ancestorIds' | 'rowIndex'>> = [];
-    // Row index of each message's last direct reply. An ancestor's line only needs to keep
-    // running through a row if one of its own replies is still below it; running it down to a
-    // deeper descendant leaves a line that ends without reaching any avatar.
-    const lastChildIndexByMessageId = new Map<string, number>();
-
-    const walk = (parentId: string | null, depth: number, ancestorIds: string[]) => {
-      const children = childrenByParent.get(parentId) ?? [];
-
-      children.forEach((child) => {
-        const rowIndex = rows.length;
-        rows.push({
-          message: child,
-          depth,
-          ancestorIds: [...ancestorIds],
-          rowIndex,
-        });
-        if (parentId != null) {
-          lastChildIndexByMessageId.set(parentId, rowIndex);
-        }
-
-        walk(child.id, depth + 1, [...ancestorIds, child.id]);
-      });
-    };
-
-    walk(null, 0, []);
-
-    return rows.map((row) => {
-      const continuationDepths = row.ancestorIds.flatMap((ancestorId, ancestorDepth) => {
-        const lastChildIndex = lastChildIndexByMessageId.get(ancestorId);
-        return lastChildIndex != null && row.rowIndex < lastChildIndex ? [ancestorDepth] : [];
-      });
-
-      return {
-        ...row,
-        continuationDepths,
-      };
-    });
-  }, [normalizedMessages]);
+  }, [threadedMessages]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {

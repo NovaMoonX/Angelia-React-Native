@@ -248,6 +248,9 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As message author, choose **Delete** -> destructive confirmation appears, confirming removes the message
 - [ ] As non-author, verify Edit/Delete actions are not shown for someone else's message
 - [ ] Tap another participant avatar in Conversation -> profile modal opens
+- [ ] Replies to a deleted message stay: as A, send a message; as B, reply to it, then reply to B's reply as A. As A, delete the first message -> B's reply and A's reply to it are still listed (both for A and B), in time order, with the thread line intact
+- [ ] Delete only B's reply (the middle one) -> A's reply to it stays, shown as a reply under A's original message
+- [ ] With the parent deleted on one phone, send a reply to it from the other phone before its list refreshes -> the reply still appears for the sender and the recipient
 - [ ] In Private Note Thread, repeat React/Edit/Delete flow on non-seed thread replies
 - [ ] Confirm seed private note message does not expose edit/delete/reaction actions
 - [ ] Tap another participant avatar in Private Note Thread -> profile modal opens
