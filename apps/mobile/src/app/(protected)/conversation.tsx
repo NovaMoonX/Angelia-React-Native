@@ -24,6 +24,10 @@ import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { ConversationEmptyState } from '@/components/conversation/ConversationEmptyState';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
 import { QuickReactionSheet } from '@/components/conversation/QuickReactionSheet';
+import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { findMediaReactionGroup } from '@/lib/reaction/mediaReaction';
+import { hasUserReactedToPost } from '@/lib/post/post.utils';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
@@ -127,7 +131,7 @@ export default function ConversationScreen() {
 
   // Access control
   const isHost = post?.authorId === currentUser?.id;
-  const hasReacted = post?.reactions.some((r) => r.userId === currentUser?.id) ?? false;
+  const hasReacted = post && currentUser ? hasUserReactedToPost(post, currentUser.id) : false;
   const canAccessConversation = hasReacted || isHost;
   const isInConversation = post?.conversationEnrollees.includes(currentUser?.id ?? '') ?? false;
 
@@ -413,6 +417,19 @@ export default function ConversationScreen() {
     canReplyToMessage: (message) => (messageDepthById[message.id] ?? 0) < 2,
   });
 
+  const fixtureGifsAllowed = useAreFixtureGifsAllowed();
+  // The GIF reaction whose preview is open, read from the live message so it stays current.
+  const previewedMediaReaction = useMemo(() => {
+    if (!messageActions.mediaPreview) {
+      return null;
+    }
+    const message = threadedMessages.find((row) => row.message.id === messageActions.mediaPreview?.messageId)?.message;
+    const group = message
+      ? findMediaReactionGroup(message.mediaReactions, currentUser?.id ?? null, messageActions.mediaPreview.key, fixtureGifsAllowed)
+      : null;
+    return message && group ? { message, group } : null;
+  }, [messageActions.mediaPreview, threadedMessages, currentUser?.id, fixtureGifsAllowed]);
+
   const renderMessage = useCallback(
     ({ item, index }: { item: ThreadedConversationRow; index: number }) => {
       const depth = messageDepthById[item.message.id] ?? 0;
@@ -452,6 +469,10 @@ export default function ConversationScreen() {
             void messageActions.toggleReaction(item.message, emoji);
           }}
           onAddReaction={() => messageActions.openQuickReactions(item.message)}
+          onToggleMediaReaction={(reaction) => {
+            void messageActions.toggleMediaReaction(item.message, reaction);
+          }}
+          onOpenMediaReaction={(key) => messageActions.openMediaReactionPreview(item.message, key)}
           onRemoveImage={(image) => {
             void messageActions.removeImage(item.message, image, { confirmed: true });
           }}
@@ -743,13 +764,28 @@ export default function ConversationScreen() {
         onClose={messageActions.closeQuickReactions}
         onSelectReaction={messageActions.handleSelectQuickReaction}
         onOpenReactionPicker={messageActions.openFullPickerFromQuickReactions}
+        onOpenGifPicker={messageActions.openGifPickerFromQuickReactions}
       />
 
       <EmojiPicker
         visible={messageActions.emojiPickerMessage != null}
         variant="compact"
         onSelect={(emoji) => messageActions.handleSelectReaction(emoji)}
+        onSelectGif={messageActions.handleSelectGif}
+        initialTab={messageActions.reactionPickerTab}
         onClose={messageActions.closeReactionPicker}
+      />
+
+      <MediaReactionSheet
+        visible={previewedMediaReaction != null}
+        group={previewedMediaReaction?.group ?? null}
+        currentUserId={currentUser?.id ?? null}
+        onClose={messageActions.closeMediaReactionPreview}
+        onToggle={() => {
+          if (previewedMediaReaction) {
+            void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);
+          }
+        }}
       />
 
       <UserProfileModal

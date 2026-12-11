@@ -1,0 +1,171 @@
+import React, { memo, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { GifImage } from '@/components/gif/GifImage';
+import { useAreFixtureGifsAllowed, useResolvedGifs } from '@/hooks/useResolvedGifs';
+import { useTheme } from '@/hooks/useTheme';
+import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
+import type { MediaReaction, MediaReactions } from '@/models/types';
+
+interface MediaReactionRowProps {
+  reactions: MediaReactions | undefined;
+  currentUserId: string | null;
+  /** Tap: adds your reaction with this GIF, or takes it back. */
+  onToggle: (reaction: MediaReaction) => void;
+  /** Long-press: the full-size preview with who reacted (the GIF's `klipy:<id>` key). */
+  onOpenPreview: (key: string) => void;
+  /** Spacing overrides, so the row matches the gap of the emoji chips beside it. */
+  style?: ViewStyle;
+}
+
+/** The GIF in a chip: 36pt, inside 3pt of padding and a 1.5pt border, so the chip is about 44pt tall. */
+const THUMB_SIZE = 36;
+
+/**
+ * Only this many thumbnails in a row animate; the rest show a still frame until pressed. Keeps a
+ * post with many GIF reactions from decoding dozens of animations at once.
+ */
+export const MAX_AUTOPLAY_THUMBNAILS = 6;
+
+interface ThumbProps {
+  uri: string | null;
+  autoplay: boolean;
+  backgroundColor: string;
+  iconColor: string;
+}
+
+/**
+ * The GIF's thumbnail. When its file isn't there (KLIPY no longer returns it, the link no longer
+ * loads, or it is still loading) a neutral placeholder stays in its place, so the reaction still
+ * counts and can still be tapped.
+ */
+function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor }: ThumbProps) {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const showImage = uri != null && failedUri !== uri;
+  return (
+    <View style={[styles.thumb, { backgroundColor }]}>
+      {showImage ? (
+        <GifImage uri={uri} autoplay={autoplay} onError={() => { setFailedUri(uri); }} style={StyleSheet.absoluteFill} />
+      ) : (
+        <View style={styles.placeholder}>
+          <Feather name="image" size={16} color={iconColor} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The GIF reactions of a post or message, under its emoji chips: a row of larger thumbnails, each
+ * with how many people reacted and an outline in the accent colour when you're one of them.
+ * Renders nothing when there are none.
+ */
+function MediaReactionRowComponent({ reactions, currentUserId, onToggle, onOpenPreview, style }: MediaReactionRowProps) {
+  const { theme } = useTheme();
+  const allowFixtures = useAreFixtureGifsAllowed();
+  const groups = useMemo(
+    () => getMediaReactionGroups(reactions, currentUserId, allowFixtures),
+    [reactions, currentUserId, allowFixtures],
+  );
+  const slugs = useMemo(() => groups.map((group) => group.reaction.slug), [groups]);
+  const gifs = useResolvedGifs(slugs);
+  // Thumbnails past the autoplay limit start playing once pressed.
+  const [pressedKeys, setPressedKeys] = useState<ReadonlySet<string>>(() => new Set());
+
+  if (groups.length === 0) {
+    return null;
+  }
+
+  return (
+    <View style={[styles.row, style]}>
+      {groups.map((group, index) => (
+        <Pressable
+          key={group.key}
+          onPressIn={() => {
+            if (index >= MAX_AUTOPLAY_THUMBNAILS && !pressedKeys.has(group.key)) {
+              setPressedKeys((prev) => new Set(prev).add(group.key));
+            }
+          }}
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            onToggle(group.reaction);
+          }}
+          onLongPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            onOpenPreview(group.key);
+          }}
+          // The chip is 45pt tall; 2pt each side brings the target to Android's 48dp without touching the 6pt gaps.
+          hitSlop={{ top: 2, bottom: 2 }}
+          accessibilityRole="button"
+          accessibilityLabel={`GIF reaction, ${group.count} ${group.count === 1 ? 'person' : 'people'}${group.currentUserReacted ? ', including you' : ''}`}
+          accessibilityHint={group.currentUserReacted ? 'Tap to remove yours. Hold to see who reacted.' : 'Tap to add yours. Hold to see who reacted.'}
+          style={[
+            styles.chip,
+            {
+              borderColor: group.currentUserReacted ? theme.primary : theme.border,
+              backgroundColor: group.currentUserReacted ? `${theme.primary}20` : theme.card,
+            },
+          ]}
+        >
+          <MediaReactionThumb
+            uri={gifs.get(group.reaction.slug)?.previewUrl ?? null}
+            autoplay={index < MAX_AUTOPLAY_THUMBNAILS || pressedKeys.has(group.key)}
+            backgroundColor={theme.muted}
+            iconColor={theme.mutedForeground}
+          />
+          <Text
+            style={[
+              styles.count,
+              {
+                color: group.currentUserReacted ? theme.primary : theme.foreground,
+                fontWeight: group.currentUserReacted ? '700' : '500',
+              },
+            ]}
+          >
+            {group.count}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export const MediaReactionRow = memo(MediaReactionRowComponent);
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: 6,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: 3,
+    paddingRight: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+  },
+  thumb: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  placeholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  count: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+    minWidth: 8,
+    textAlign: 'center',
+  },
+});

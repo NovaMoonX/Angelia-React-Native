@@ -1,4 +1,5 @@
 import type { Post, User } from '@/models/types';
+import { hasUserMediaReaction } from '@/lib/reaction/mediaReaction';
 import {
   CUSTOM_POST_EXPIRY_WARNING_DAYS,
   CUSTOM_POST_RETENTION_DAYS,
@@ -37,10 +38,11 @@ export function isPostExpiringSoon(timestamp: number, isDaily: boolean): boolean
   return getPostExpiryInfo(timestamp, isDaily) != null;
 }
 
+/** Whether `userId` reacted to the post, with an emoji or a GIF. */
 export function hasUserReactedToPost(post: Post, userId: string): boolean {
   return post.reactions.some((reaction) => {
     return reaction.userId === userId;
-  });
+  }) || hasUserMediaReaction(post.mediaReactions, userId);
 }
 
 export function getPostAuthorName(

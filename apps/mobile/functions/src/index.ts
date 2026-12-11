@@ -114,7 +114,10 @@ interface PostReactionNotification extends BaseAppNotification {
 	postId: string;
 	reactorFirstName: string;
 	reactorLastName: string;
+	/** For a GIF reaction the fallback '🖼️' (versions without GIF reactions read it). */
 	emoji: string;
+	/** 'gif' for a GIF reaction. Notifications from older app versions don't have it (read as an emoji). */
+	mediaKind: 'gif' | null;
 }
 
 /** Mirrors ConversationMessageNotification in src/models/types.ts — keep in sync. */
@@ -183,7 +186,7 @@ type UserInboxItem = BaseUserInboxItem & (
 	| { type: 'custom_circle_invite'; requestId: string; inviterId: string; inviterFirstName: string; inviterLastName: string; channelId: string; channelName: string; inviteCode: string }
 	| { type: 'connection_request'; fromId: string; fromFirstName: string; fromLastName: string; connectionRequestId: string }
 	| { type: 'connection_accepted'; toFirstName: string; toLastName: string; connectionRequestId: string }
-	| { type: 'post_reaction'; postId: string; reactorFirstName: string; reactorLastName: string; emoji: string }
+	| { type: 'post_reaction'; postId: string; reactorFirstName: string; reactorLastName: string; emoji: string; mediaKind: 'gif' | null }
 	| { type: 'conversation_message'; postId: string; senderFirstName: string; senderLastName: string; messagePreview: string }
 	| { type: 'comment_reply'; postId: string; parentMessageId: string; senderFirstName: string; senderLastName: string; messagePreview: string }
 	| { type: 'new_post'; postId: string; channelId: string; channelName: string; isDaily: boolean; tier: PostTier; hasAttachments: boolean; authorFirstName: string; authorLastName: string; postTextPreview: string | null }
@@ -347,13 +350,16 @@ function buildFcmPayload(notification: AppNotification): {
 		const n = notification as PostReactionNotification;
 		return {
 			title: 'New Reaction on Your Post',
-			body: `${n.reactorFirstName} reacted with ${n.emoji}`,
+			body: n.mediaKind === 'gif'
+				? `${n.reactorFirstName} reacted with a GIF`
+				: `${n.reactorFirstName} reacted with ${n.emoji}`,
 			data: {
 				type: n.type,
 				postId: n.postId,
 				reactorFirstName: n.reactorFirstName,
 				reactorLastName: n.reactorLastName,
 				emoji: n.emoji,
+				...(n.mediaKind === 'gif' ? { mediaKind: 'gif' } : {}),
 			},
 		};
 	}
@@ -806,6 +812,7 @@ async function buildUserInboxItem(
 			reactorFirstName: notification.reactorFirstName,
 			reactorLastName: notification.reactorLastName,
 			emoji: notification.emoji,
+			mediaKind: notification.mediaKind === 'gif' ? 'gif' : null,
 		};
 	case 'conversation_message':
 		return {

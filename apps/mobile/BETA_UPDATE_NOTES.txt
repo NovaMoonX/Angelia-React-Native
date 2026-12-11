@@ -3,7 +3,7 @@ Beta update notes
 Last updated: 2026-12-11
 Current version: 1.0.10
 Next version:
-Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version <- feature/quick-reaction-picker
+Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version <- feature/quick-reaction-picker <- feature/gif-reactions
 
 Each PR adds its user-visible changes here. A PR that ships over the air (label `ota`) puts its bullets under "Shipped over the air" with its update number instead: people already have those, so they're not part of the next version's "What's new". The version-bump PR boils "Current branch highlights" down into that version's entry (WHATS_NEW in src/constants/whatsNew.ts), then clears both lists so the next version starts empty. Keep bullets short, warm, and focused on what changed for beta testers.
 
@@ -31,6 +31,7 @@ Current branch highlights (1.0.10):
 - Adding a reaction to a message is now one tap, like Slack: tap the add-reaction button beside a message's reactions to pick from your quick reactions in your own skin tone, or tap "more" for every emoji.
 - Messages you send back to back now read as one: your name and photo show once at the top.
 - Tap a post's photo, video or clip to swipe through all its attachments full screen.
+- React with a GIF: the emoji picker on posts and in conversations has a new GIF tab to search, browse what's trending, and find your recents, powered by KLIPY. GIF reactions show as larger thumbnails under the emoji reactions: tap one to add yours (or take it back), hold it to see it full size and who reacted. A message's add-reaction sheet has an "Add a GIF" button, and a post's Host sees "reacted with a GIF" in their notification. Photos and GIFs in a message stay as they were, and GIFs hold still if Reduce Motion is on.
 - Account now has a "What's new" row that lists what changed in every update, and the update pop-up shows once per version (combining any you skipped) instead of once per phone.
 
 Shipped over the air (left out of the next What's new):

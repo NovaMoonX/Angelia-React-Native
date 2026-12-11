@@ -4,6 +4,27 @@ import { FIXTURE_USERS, HOUR, MINUTE, type SeedContext, type SeedResult } from '
 
 const { alex, jamie, sam } = FIXTURE_USERS;
 
+/**
+ * `mediaReactions` the way the app writes it: keyed by person, then by `klipy:<id>`. A reaction
+ * stores only KLIPY's id and slug (never a media URL), and the app asks KLIPY for the files. The
+ * seeds use the app's built-in swatch GIFs (`fixture-` slugs, shown on the emulators without any
+ * key or network); react with a real KLIPY GIF from the picker to try the Items API path.
+ */
+function gifReactions(byUser: Record<string, Array<['fixture-party' | 'fixture-hug', number]>>) {
+  return Object.fromEntries(Object.entries(byUser).map(([uid, gifs]) => [
+    uid,
+    Object.fromEntries(gifs.map(([slug, reactedAt]) => [`klipy:${slug}`, {
+      kind: 'gif',
+      source: 'klipy',
+      providerId: slug,
+      slug,
+      width: 1,
+      height: 1,
+      reactedAt,
+    }])),
+  ]));
+}
+
 export const FIXTURE_IDS = {
   alexPost: 'fixture-post-alex-snow',
   jamiePost: 'fixture-post-jamie-pottery',
@@ -44,6 +65,12 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
         { emoji: '❤️', userId: jamie.uid, timestamp: at(2.9 * HOUR) },
         { emoji: '😍', userId: sam.uid, timestamp: at(1.6 * HOUR) },
       ],
+      // Two GIFs: one from Jamie and Alex (Alex's own is in it), one from Sam.
+      mediaReactions: gifReactions({
+        [jamie.uid]: [['fixture-party', at(2.8 * HOUR)]],
+        [alex.uid]: [['fixture-party', at(2.7 * HOUR)]],
+        [sam.uid]: [['fixture-hug', at(1.5 * HOUR)]],
+      }),
       conversationEnrollees: [alex.uid, jamie.uid, sam.uid],
       tier: 'everyday',
     },
@@ -99,6 +126,8 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       rootId: null,
       grandparentId: null,
       reactions: { '😂': [alex.uid], '❤️': [sam.uid] },
+      // A GIF reaction from Sam, under the emoji chips.
+      mediaReactions: gifReactions({ [sam.uid]: [['fixture-party', at(2.4 * HOUR)]] }),
     },
     {
       id: 'fixture-msg-alex-1',

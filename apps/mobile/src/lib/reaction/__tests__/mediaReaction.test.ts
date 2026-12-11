@@ -1,0 +1,228 @@
+// Run with: npx tsx --test src/lib/reaction/__tests__/mediaReaction.test.ts (from apps/mobile)
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  MAX_MEDIA_REACTIONS_PER_USER,
+  buildMediaReactionKey,
+  findMediaReactionGroup,
+  getMediaReactionGroups,
+  hasUserMediaReaction,
+  isDisplayableMediaReaction,
+  isTrustedMediaUrl,
+  setUserMediaReaction,
+  toggleOwnMediaReactions,
+  type MediaReactionChoice,
+} from '../mediaReaction';
+import type { MediaReactions } from '../../../models/types';
+
+function gif(id: string): MediaReactionChoice {
+  return {
+    source: 'klipy',
+    providerId: id,
+    slug: `slug-${id}`,
+    width: 498,
+    height: 320,
+  };
+}
+
+/** Applies a person's toggle to the whole map, the way the app does (own submap only). */
+function add(map: MediaReactions | undefined, userId: string, id: string, now: number): MediaReactions {
+  const result = toggleOwnMediaReactions(map?.[userId], gif(id), now);
+  assert.ok(result.ok);
+  return setUserMediaReaction(map, userId, result.key, result.entry);
+}
+
+describe('buildMediaReactionKey', () => {
+  it('is the source and the provider id', () => {
+    assert.equal(buildMediaReactionKey('klipy', '8041071659142944'), 'klipy:8041071659142944');
+  });
+});
+
+describe('toggleOwnMediaReactions', () => {
+  it('adds a new GIF with its details and when', () => {
+    const result = toggleOwnMediaReactions(undefined, gif('1'), 1000);
+    assert.ok(result.ok);
+    assert.equal(result.added, true);
+    assert.equal(result.key, 'klipy:1');
+    assert.deepEqual(result.next['klipy:1'], {
+      kind: 'gif',
+      source: 'klipy',
+      providerId: '1',
+      slug: 'slug-1',
+      width: 498,
+      height: 320,
+      reactedAt: 1000,
+    });
+    assert.deepEqual(result.entry, result.next['klipy:1']);
+  });
+
+  it('stores no media URL', () => {
+    const result = toggleOwnMediaReactions(undefined, gif('1'), 1000);
+    assert.ok(result.ok);
+    assert.deepEqual(Object.keys(result.next['klipy:1']).sort(), ['height', 'kind', 'providerId', 'reactedAt', 'slug', 'source', 'width']);
+  });
+
+  it('removes the GIF when you react with it again, keeping your others', () => {
+    const map = add(add(undefined, 'alex', '1', 1), 'alex', '2', 2);
+    const result = toggleOwnMediaReactions(map.alex, gif('1'), 3);
+    assert.ok(result.ok);
+    assert.equal(result.added, false);
+    assert.equal(result.entry, null);
+    assert.deepEqual(Object.keys(result.next), ['klipy:2']);
+  });
+
+  it('allows several different GIFs from one person', () => {
+    const map = add(add(add(undefined, 'alex', '1', 1), 'alex', '2', 2), 'alex', '3', 3);
+    assert.deepEqual(Object.keys(map.alex).sort(), ['klipy:1', 'klipy:2', 'klipy:3']);
+    assert.ok(hasUserMediaReaction(map, 'alex'));
+  });
+
+  it('never changes the submap it was given', () => {
+    const before = add(undefined, 'alex', '1', 1000);
+    const snapshot = JSON.parse(JSON.stringify(before));
+    toggleOwnMediaReactions(before.alex, gif('1'), 3000);
+    toggleOwnMediaReactions(before.alex, gif('2'), 3000);
+    assert.deepEqual(before, snapshot);
+  });
+
+  it(`refuses an ${MAX_MEDIA_REACTIONS_PER_USER + 1}th GIF, but still lets the person take one back and add another`, () => {
+    let map: MediaReactions = {};
+    for (let index = 0; index < MAX_MEDIA_REACTIONS_PER_USER; index++) {
+      map = add(map, 'alex', String(index), index);
+    }
+    assert.deepEqual(toggleOwnMediaReactions(map.alex, gif('new'), 99), { ok: false, reason: 'limit' });
+
+    const left = toggleOwnMediaReactions(map.alex, gif('3'), 99);
+    assert.ok(left.ok);
+    assert.equal(Object.keys(left.next).length, MAX_MEDIA_REACTIONS_PER_USER - 1);
+    assert.ok(toggleOwnMediaReactions(left.next, gif('new'), 100).ok);
+  });
+
+  it('is not limited by what other people hold (the cap is per person)', () => {
+    let map: MediaReactions = {};
+    for (let index = 0; index < MAX_MEDIA_REACTIONS_PER_USER; index++) {
+      map = add(map, 'alex', String(index), index);
+    }
+    assert.ok(toggleOwnMediaReactions(map.sam, gif('new'), 99).ok);
+  });
+});
+
+describe('setUserMediaReaction', () => {
+  it('sets and removes one key for one person, leaving everyone else alone', () => {
+    let map = add(undefined, 'alex', '1', 1000);
+    map = add(map, 'sam', '1', 2000);
+    const before = JSON.parse(JSON.stringify(map));
+
+    const removed = setUserMediaReaction(map, 'alex', 'klipy:1', null);
+    assert.deepEqual(removed, { sam: map.sam });
+    assert.deepEqual(map, before);
+
+    const restored = setUserMediaReaction(removed, 'alex', 'klipy:1', map.alex['klipy:1']);
+    assert.deepEqual(restored, map);
+  });
+
+  it('rolling back one key keeps another key set meanwhile', () => {
+    // Two quick toggles on different GIFs; the first fails and only its key is put back.
+    const first = toggleOwnMediaReactions(undefined, gif('1'), 1);
+    assert.ok(first.ok);
+    let map = setUserMediaReaction(undefined, 'alex', first.key, first.entry);
+    const second = toggleOwnMediaReactions(map.alex, gif('2'), 2);
+    assert.ok(second.ok);
+    map = setUserMediaReaction(map, 'alex', second.key, second.entry);
+    map = setUserMediaReaction(map, 'alex', first.key, null);
+    assert.deepEqual(Object.keys(map.alex), ['klipy:2']);
+  });
+});
+
+describe('hasUserMediaReaction', () => {
+  it('is false for no reactions, no user, or someone else', () => {
+    const map = add(undefined, 'alex', '1', 1);
+    assert.equal(hasUserMediaReaction(undefined, 'alex'), false);
+    assert.equal(hasUserMediaReaction(map, null), false);
+    assert.equal(hasUserMediaReaction(map, 'sam'), false);
+    assert.equal(hasUserMediaReaction(map, 'alex'), true);
+    assert.equal(hasUserMediaReaction({ alex: {} }, 'alex'), false);
+  });
+});
+
+describe('isTrustedMediaUrl', () => {
+  it('accepts https URLs on KLIPY hosts only', () => {
+    assert.equal(isTrustedMediaUrl('https://static.klipy.com/ii/a/b.webp'), true);
+    assert.equal(isTrustedMediaUrl('https://static2.klipy.com/ii/a/b.webp'), true);
+    assert.equal(isTrustedMediaUrl('https://klipy.com/a.webp'), true);
+    assert.equal(isTrustedMediaUrl('http://static.klipy.com/a.webp'), false);
+    assert.equal(isTrustedMediaUrl('https://evil.example.com/a.webp'), false);
+    assert.equal(isTrustedMediaUrl('https://klipy.com.evil.example/a.webp'), false);
+    assert.equal(isTrustedMediaUrl('https://notklipy.com/a.webp'), false);
+    assert.equal(isTrustedMediaUrl('https://static.klipy.com@evil.example/a.webp'), false);
+    assert.equal(isTrustedMediaUrl(42), false);
+  });
+
+  it('has no data-URL branch for the built-in swatches (those never come through a URL check)', () => {
+    assert.equal(isTrustedMediaUrl('data:image/gif;base64,R0lGOD'), false);
+  });
+});
+
+describe('getMediaReactionGroups', () => {
+  it('groups per GIF, counts the people, and marks yours', () => {
+    let map = add(undefined, 'alex', 'b', 5000);
+    map = add(map, 'alex', 'a', 6000);
+    map = add(map, 'sam', 'c', 1000);
+    map = add(map, 'alex', 'c', 7000);
+    const groups = getMediaReactionGroups(map, 'sam');
+    assert.deepEqual(groups.map((group) => group.key), ['klipy:c', 'klipy:b', 'klipy:a']);
+    assert.deepEqual(groups.map((group) => group.count), [2, 1, 1]);
+    assert.deepEqual(groups.map((group) => group.currentUserReacted), [true, false, false]);
+    assert.deepEqual(groups[0].userIds, ['sam', 'alex']);
+    assert.equal(groups[0].reaction.reactedAt, 1000);
+  });
+
+  it('breaks a full tie by key so every device shows the same order', () => {
+    let map = add(undefined, 'alex', 'z', 1000);
+    map = add(map, 'alex', 'y', 1000);
+    assert.deepEqual(getMediaReactionGroups(map, null).map((group) => group.key), ['klipy:y', 'klipy:z']);
+  });
+
+  it('leaves out entries that are not displayable (hand-made, untrusted, or under another GIF\'s key)', () => {
+    const map = add(undefined, 'alex', '1', 1000);
+    const good = map.alex['klipy:1'];
+    const hacked = {
+      alex: {
+        ...map.alex,
+        'klipy:2': { ...good, providerId: '2', slug: 'a,b' },
+        'klipy:3': { ...good, providerId: '9' },
+        'klipy:4': 'not an entry',
+        'klipy:5': { ...good, providerId: '5', slug: 'x/../y?z=1' },
+      },
+      sam: 'not a map',
+    } as unknown as MediaReactions;
+    assert.deepEqual(getMediaReactionGroups(hacked, null).map((group) => group.key), ['klipy:1']);
+    assert.deepEqual(getMediaReactionGroups(undefined, null), []);
+  });
+
+  it('shows built-in swatches only when fixtures are allowed (demo, emulators, dev), never in production', () => {
+    const swatch = {
+      kind: 'gif', source: 'klipy', providerId: 'fixture-party', slug: 'fixture-party',
+      width: 1, height: 1, reactedAt: 1,
+    };
+    const map = { alex: { 'klipy:fixture-party': swatch } } as unknown as MediaReactions;
+    assert.equal(getMediaReactionGroups(map, null).length, 0);
+    assert.equal(getMediaReactionGroups(map, null, true).length, 1);
+  });
+});
+
+describe('findMediaReactionGroup', () => {
+  it('finds a group by key, or nothing', () => {
+    const map = add(undefined, 'alex', '1', 1000);
+    assert.equal(findMediaReactionGroup(map, 'alex', 'klipy:1')?.count, 1);
+    assert.equal(findMediaReactionGroup(map, 'alex', 'klipy:2'), null);
+  });
+});
+
+describe('isDisplayableMediaReaction', () => {
+  it('rejects anything that is not the shape this version writes', () => {
+    assert.equal(isDisplayableMediaReaction(null), false);
+    assert.equal(isDisplayableMediaReaction('klipy:1'), false);
+    assert.equal(isDisplayableMediaReaction({ kind: 'sticker' }), false);
+  });
+});

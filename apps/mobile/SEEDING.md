@@ -25,7 +25,7 @@ Password for all: `angelia-fixture` (defined once in `src/lib/dev/fixtureAccount
 
 | Account | Email | What's seeded |
 | --- | --- | --- |
-| Alex Rivera | `alex@angelia.test` | Main tester. A Daily Circle post with reactions, a threaded conversation (including a photo message and a GIF-only message) and two private notes (Jamie's thread has a photo reply); a private note sent on Jamie's post; **6 unread inbox items** across both surfaces |
+| Alex Rivera | `alex@angelia.test` | Main tester. A Daily Circle post with reactions (including two GIF reactions), a threaded conversation (including a photo message, a GIF-only message and a GIF reaction) and two private notes (Jamie's thread has a photo reply); a private note sent on Jamie's post; **6 unread inbox items** across both surfaces |
 | Jamie Chen | `jamie@angelia.test` | Connection. Sent Alex a note with a two-way thread; has a post Alex reacted to |
 | Sam Okafor | `sam@angelia.test` | Connection. A fresh "Worth Knowing" post in their Daily Circle (connection circles load last at startup) |
 
@@ -55,6 +55,10 @@ The activity seed uploads three small files from `scripts/seeds/assets/` to the 
 | `thursday-plans.jpg` (400x500) | `posts/fixture-post-alex-snow/privateNotes/fixture-note-jamie-to-alex/fixture-jamie/fixture-thursday-plans.jpg` | `fixture-reply-jamie-photo` (Jamie's reply in the note thread) |
 
 The seeded download URLs point at `127.0.0.1:9209`. That works on the iOS simulator; on the Android emulator run `adb reverse tcp:9209 tcp:9209` once so the images load. The seed needs `FIREBASE_STORAGE_EMULATOR_HOST` as well as the Auth and Firestore hosts (the `seed` script sets it) and still refuses any non-local host. `seed:reset` wipes Firestore and Auth, not Storage; the fixture files keep fixed names and are overwritten on each seed.
+
+## GIF reactions
+
+The activity seed writes `mediaReactions` on `fixture-post-alex-snow` (two GIFs, from Jamie, Alex and Sam) and on the message `fixture-msg-jamie-1` (one, from Sam). The field is keyed by person (`mediaReactions[uid]['klipy:<id>']`) so the rules let each person write only their own key, and an entry stores only KLIPY's id and slug, never a media URL. The seeds use the app's built-in swatch GIFs (`fixture-` slugs), which the app shows on the emulators, in the demo and in dev builds only, so they need no key and no network. Without `EXPO_PUBLIC_KLIPY_API_KEY` the GIF tab in the picker lists the same swatches ("Sample GIFs for testing"); with a key set it uses KLIPY, and a GIF you react with from it is loaded back from KLIPY's Items API when shown.
 
 ## Ports
 

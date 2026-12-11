@@ -11,6 +11,7 @@ import {
   addMessage as firestoreAddMessage,
   updateMessageText as firestoreUpdateMessageText,
   toggleMessageReaction as firestoreToggleMessageReaction,
+  toggleMessageMediaReaction as firestoreToggleMessageMediaReaction,
   deleteMessage as firestoreDeleteMessage,
   removeMessageImage as firestoreRemoveMessageImage,
   createAppNotification,
@@ -20,10 +21,17 @@ import {
   updateMessageTextOptimistic,
   updateMessageImagesOptimistic,
   updateMessageReactionsOptimistic,
+  updateMessageMediaReactionOptimistic,
   removeMessageOptimistic,
   setMessages,
 } from '@/store/slices/conversationSlice';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
+import {
+  MEDIA_REACTION_LIMIT_MESSAGE,
+  buildMediaReactionKey,
+  toggleOwnMediaReactions,
+  type MediaReactionChoice,
+} from '@/lib/reaction/mediaReaction';
 import { generateId } from '@/utils/generateId';
 import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 import {
@@ -337,6 +345,71 @@ export const toggleConversationMessageReaction = createAsyncThunk(
       return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
     } finally {
       pendingMessageReactionKeys.delete(reactionKey);
+    }
+  },
+);
+
+const pendingMessageMediaReactionKeys = new Set<string>();
+
+/**
+ * Reacts to a conversation message with a GIF, or takes the person's reaction with that GIF back.
+ * Writes only their own key of `mediaReactions`. No notification (message emoji reactions don't send one either).
+ */
+export const toggleConversationMessageMediaReaction = createAsyncThunk(
+  'conversation/toggleMessageMediaReaction',
+  async (
+    { postId, messageId, gif }: { postId: string; messageId: string; gif: MediaReactionChoice },
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) {
+      return rejectWithValue('User not authenticated');
+    }
+
+    const targetMessage = (state.conversation.messagesByPost[postId] ?? []).find((message) => {
+      return message.id === messageId;
+    });
+    if (!targetMessage || targetMessage.isSystem) {
+      return rejectWithValue('Message not found');
+    }
+
+    const pendingKey = `${postId}:${messageId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
+    if (pendingMessageMediaReactionKeys.has(pendingKey)) {
+      return rejectWithValue('Reaction already in progress');
+    }
+
+    const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);
+    // Only this one key is put back if the write fails, so a quick toggle on another GIF isn't undone.
+    const previousEntry = targetMessage.mediaReactions?.[user.id]?.[mediaKey] ?? null;
+    const toggled = toggleOwnMediaReactions(targetMessage.mediaReactions?.[user.id], gif, Date.now());
+    if (!toggled.ok) {
+      return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+    }
+    const rollBack = () => {
+      dispatch(updateMessageMediaReactionOptimistic({ postId, messageId, userId: user.id, key: mediaKey, entry: previousEntry }));
+    };
+
+    pendingMessageMediaReactionKeys.add(pendingKey);
+    dispatch(updateMessageMediaReactionOptimistic({ postId, messageId, userId: user.id, key: mediaKey, entry: toggled.entry }));
+
+    if (isDemoActive(getState)) {
+      pendingMessageMediaReactionKeys.delete(pendingKey);
+      return { postId, messageId };
+    }
+
+    try {
+      const result = await firestoreToggleMessageMediaReaction(postId, messageId, user.id, gif);
+      if (!result.ok) {
+        rollBack();
+        return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+      }
+      return { postId, messageId };
+    } catch (err) {
+      rollBack();
+      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+    } finally {
+      pendingMessageMediaReactionKeys.delete(pendingKey);
     }
   },
 );

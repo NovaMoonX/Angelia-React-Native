@@ -18,7 +18,7 @@ import {
   updatePost,
   joinConversation as firestoreJoinConversation,
   addReactionToPost,
-  removeReactionsFromPostByUser,
+  togglePostMediaReaction as firestoreTogglePostMediaReaction,
   removeReactionFromPostByUserAndEmoji,
   addComment,
   createAppNotification,
@@ -30,9 +30,9 @@ import { generateId } from '@/utils/generateId';
 import {
   addPost,
   updateReactionsOptimistic,
-  removeReactionsByUserOptimistic,
   removeReactionByUserAndEmojiOptimistic,
   revertReactionsOptimistic,
+  setPostMediaReactionOptimistic,
   addConversationEnrollee,
   removeConversationEnrollee,
   removePost,
@@ -51,6 +51,13 @@ import {
 } from '@/store/slices/commentsSlice';
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import {
+  MEDIA_REACTION_FALLBACK_EMOJI,
+  MEDIA_REACTION_LIMIT_MESSAGE,
+  buildMediaReactionKey,
+  toggleOwnMediaReactions,
+  type MediaReactionChoice,
+} from '@/lib/reaction/mediaReaction';
 import { isDemoActive } from './globalActions';
 
 // ── Post notification helper ───────────────────────────────────────────────
@@ -550,6 +557,7 @@ export const updatePostReactions = createAsyncThunk(
           reactorFirstName: currentUser.firstName,
           reactorLastName: currentUser.lastName,
           emoji: newReaction.emoji,
+          mediaKind: null,
         };
         createAppNotification(notification).catch(() => {});
       }
@@ -564,22 +572,79 @@ export const updatePostReactions = createAsyncThunk(
   },
 );
 
-export const removeAllPostReactionsForUser = createAsyncThunk(
-  'posts/removeAllPostReactionsForUser',
+const pendingMediaReactionKeys = new Set<string>();
+
+/**
+ * Reacts to a post with a GIF, or takes the person's reaction with that GIF back (tap again).
+ * A person may react with several GIFs. Writes only their own key of `mediaReactions`; when a GIF is added to
+ * someone else's post the Host gets the usual reaction notification with the 🖼️ fallback emoji
+ * and `mediaKind: 'gif'`.
+ */
+export const togglePostMediaReaction = createAsyncThunk(
+  'posts/togglePostMediaReaction',
   async (
-    { postId, userId }: { postId: string; userId: string },
+    { postId, gif }: { postId: string; gif: MediaReactionChoice },
     { getState, dispatch, rejectWithValue },
   ) => {
-    dispatch(removeReactionsByUserOptimistic({ postId, userId }));
-    if (isDemoActive(getState)) {
-      return { postId, userId };
+    const state = getState() as RootState;
+    const currentUser = state.users.currentUser;
+    const post = state.posts.items.find((item) => item.id === postId);
+    if (!currentUser || !post) {
+      return rejectWithValue('Post not found');
     }
+
+    const pendingKey = `${postId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
+    if (pendingMediaReactionKeys.has(pendingKey)) {
+      return rejectWithValue('Reaction already in progress');
+    }
+
+    const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);
+    // Only this one key is put back if the write fails, so a quick toggle on another GIF isn't undone.
+    const previousEntry = post.mediaReactions?.[currentUser.id]?.[mediaKey] ?? null;
+    const toggled = toggleOwnMediaReactions(post.mediaReactions?.[currentUser.id], gif, Date.now());
+    if (!toggled.ok) {
+      return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+    }
+    const rollBack = () => {
+      dispatch(setPostMediaReactionOptimistic({ postId, userId: currentUser.id, key: mediaKey, entry: previousEntry }));
+    };
+
+    pendingMediaReactionKeys.add(pendingKey);
+    dispatch(setPostMediaReactionOptimistic({ postId, userId: currentUser.id, key: mediaKey, entry: toggled.entry }));
+    if (isDemoActive(getState)) {
+      pendingMediaReactionKeys.delete(pendingKey);
+      return { postId, added: toggled.added };
+    }
+
     try {
-      await removeReactionsFromPostByUser(postId, userId);
-      return { postId, userId };
+      const result = await firestoreTogglePostMediaReaction(postId, currentUser.id, gif);
+      if (!result.ok) {
+        rollBack();
+        return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+      }
+
+      if (result.added && post.authorId !== currentUser.id) {
+        const notification: PostReactionNotification = {
+          id: generateId('nano'),
+          type: 'post_reaction',
+          actorId: currentUser.id,
+          target: { type: 'user', userId: post.authorId },
+          createdAt: Date.now(),
+          postId,
+          reactorFirstName: currentUser.firstName,
+          reactorLastName: currentUser.lastName,
+          emoji: MEDIA_REACTION_FALLBACK_EMOJI,
+          mediaKind: 'gif',
+        };
+        createAppNotification(notification).catch(() => {});
+      }
+
+      return { postId, added: result.added };
     } catch (err) {
-      dispatch(revertReactionsOptimistic({ postId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      rollBack();
+      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+    } finally {
+      pendingMediaReactionKeys.delete(pendingKey);
     }
   },
 );

@@ -36,7 +36,7 @@ import { compareReactionGroupPriority, getSuggestedReactionEmojis, groupReaction
 import { applySkinTone, emojiMatchKey } from '@/lib/emoji/skinTone';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { getColorPair } from '@/lib/channel/channel.utils';
-import { getPostAuthorName, getPostExpiryInfo } from '@/lib/post/post.utils';
+import { getPostAuthorName, getPostExpiryInfo, hasUserReactedToPost } from '@/lib/post/post.utils';
 import { getUserDisplayName } from '@/lib/user/user.utils';
 import {
 	POST_TIERS,
@@ -44,9 +44,14 @@ import {
 	POST_DETAIL_UNREAD_LEAVE_WARNING_DISABLED_KEY,
 } from '@/models/constants';
 import { EmojiPicker } from '@/components/EmojiPicker';
+import { MediaReactionRow } from '@/components/gif/MediaReactionRow';
+import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { buildMediaReactionKey, getMediaReactionGroups, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
 import { KEYBOARD_VERTICAL_OFFSET, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { updatePostReactions, removePostReactionEmojiForUser, deletePostAction } from '@/store/actions/postActions';
+import { updatePostReactions, removePostReactionEmojiForUser, deletePostAction, togglePostMediaReaction } from '@/store/actions/postActions';
 import { markUserInboxReadForPost, subscribeToMessages } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { CircleJoinSuggestionsModal } from '@/components/CircleJoinSuggestionsModal';
@@ -111,6 +116,9 @@ export default function PostDetailScreen() {
 	});
 
 	const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
+	// The `mediaReactions` key of the GIF reaction whose full-size preview is open.
+	const [mediaPreviewKey, setMediaPreviewKey] = useState<string | null>(null);
+	const fixtureGifsAllowed = useAreFixtureGifsAllowed();
 	const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
 	const [profileModalOpen, setProfileModalOpen] = useState(false);
 	const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -348,10 +356,7 @@ export default function PostDetailScreen() {
 		if (!id || isDemo || !currentUser || !author || !channel || !post) return;
 		if (currentUser.id === author.id) return;
 		if (channel.isDaily !== true) return;
-		const reactedToPost = post.reactions.some((reaction) => {
-			return reaction.userId === currentUser.id;
-		});
-		if (!reactedToPost) return;
+		if (!hasUserReactedToPost(post, currentUser.id)) return;
 		void dispatch(
 			ensurePostLeaveSuggestionsLoaded({
 				viewerId: currentUser.id,
@@ -492,7 +497,7 @@ export default function PostDetailScreen() {
 	const tierBadgeConfig = post.tier ? POST_TIERS.find((t) => { return t.value === post.tier; }) ?? null : null;
 	const showTierBadge = tierBadgeConfig != null && post.tier !== 'everyday';
 	const authorName = getPostAuthorName(author, currentUser);
-	const hasReacted = post.reactions.some((r) => r.userId === currentUser.id);
+	const hasReacted = hasUserReactedToPost(post, currentUser.id);
 	const canAccessConversation = hasReacted || isHost;
 	const expiryInfo = channel != null
 		? getPostExpiryInfo(post.timestamp, channel.isDaily === true)
@@ -540,6 +545,28 @@ export default function PostDetailScreen() {
 			addToast({ type: 'error', title: 'Failed to add reaction' });
 		}
 	};
+
+	// Tap on a GIF reaction (or "React with this GIF" in its preview): adds yours or takes it back.
+	const handleToggleMediaReaction = async (gif: MediaReactionChoice) => {
+		try {
+			await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
+		} catch (err) {
+			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Failed to update reaction' });
+		}
+	};
+
+	// A GIF picked in the picker's GIF tab; picking one you already used keeps it.
+	const handleSelectGif = (gif: GifResult) => {
+		setEmojiPickerVisible(false);
+		const key = buildMediaReactionKey(gif.source, gif.providerId);
+		if (post.mediaReactions?.[currentUser.id]?.[key]) return;
+		void handleToggleMediaReaction(toMediaReactionChoice(gif));
+	};
+
+	const mediaReactionGroups = getMediaReactionGroups(post.mediaReactions, currentUser.id, fixtureGifsAllowed);
+	const previewedMediaReaction = mediaPreviewKey
+		? mediaReactionGroups.find((group) => group.key === mediaPreviewKey) ?? null
+		: null;
 
 	const handleReactionGroupPress = async (group: ReactionPill) => {
 		void Haptics.selectionAsync().catch(() => {});
@@ -699,7 +726,7 @@ export default function PostDetailScreen() {
 								/>
 							))}
 						</View>
-					) : (
+					) : mediaReactionGroups.length === 0 ? (
 						<View style={styles.emptyReactionsContainer}>
 							<Text style={[styles.emptyReactionsText, { color: theme.mutedForeground }]}>
 								{isHost
@@ -707,7 +734,14 @@ export default function PostDetailScreen() {
 									: 'No reactions yet — be the first to react! 🎉'}
 							</Text>
 						</View>
-					)}
+					) : null}
+					<MediaReactionRow
+						reactions={post.mediaReactions}
+						currentUserId={currentUser.id}
+						onToggle={handleToggleMediaReaction}
+						onOpenPreview={setMediaPreviewKey}
+						style={styles.mediaReactionRow}
+					/>
 				</View>
 
 				{/* Visitor: sent notes badge — navigates to sender notes screen */}
@@ -877,7 +911,18 @@ export default function PostDetailScreen() {
 					handleReaction(emoji);
 					setEmojiPickerVisible(false);
 				}}
+				onSelectGif={handleSelectGif}
 				onClose={() => setEmojiPickerVisible(false)}
+			/>
+
+			<MediaReactionSheet
+				visible={previewedMediaReaction != null}
+				group={previewedMediaReaction}
+				currentUserId={currentUser.id}
+				onClose={() => setMediaPreviewKey(null)}
+				onToggle={() => {
+					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction);
+				}}
 			/>
 
 			{!isHost && post.authorId && (
@@ -1096,6 +1141,11 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		flexWrap: 'wrap',
 		gap: 8,
+	},
+	// The GIF reactions sit under the emoji chips with the same 8pt gap.
+	mediaReactionRow: {
+		gap: 8,
+		paddingTop: 8,
 	},
 	bottomBarContainer: {
 		marginHorizontal: 12,
