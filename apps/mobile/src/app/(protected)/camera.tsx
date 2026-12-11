@@ -205,7 +205,7 @@ export default function CameraScreen() {
 				Animated.timing(edgeGlow, { toValue: 0, duration: 300, useNativeDriver: true }),
 			]).start();
 
-			const compressedUri = await compressImage(rawUri, 'image/jpeg');
+			const { uri: compressedUri } = await compressImage(rawUri, 'image/jpeg');
 			const file: MediaFile = { uri: compressedUri, name: `photo-${generateId()}.jpg`, type: 'image/jpeg', caption: null };
 			const newCount = totalCount + 1;
 			if (newCount >= MAX_FILES) {
