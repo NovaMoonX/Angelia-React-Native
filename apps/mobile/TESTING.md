@@ -546,6 +546,41 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 15: App Icon Badge and Clearing Notifications
+
+**Branch:** fix/ios-badge-and-dismissal. **Devices:** iPhone for the badge (Android launchers badge from the tray already); both for clearing. See `/docs/2026/12/11/APP_BADGE_AND_TRAY_DISMISSAL.md`.
+
+### Setup
+
+- Seed and sign in as Alex. Simulator pushes: `xcrun simctl push booted com.angelia.app .maestro/push/<file>.apns` (iOS only; on Android create a `notifications` doc as in `NOTIFICATION_TESTING.md` with the Functions emulator running, or on a real phone).
+- The badge is the number of unread items behind the bell plus Post activity.
+
+### iPhone
+
+- [ ] Push `stale-badge.apns` with Angelia in the background → the icon shows 7 → open Angelia → back to the home screen: the badge shows Alex's real unread count (0 when nothing is unread), not 7
+- [ ] Open every unread item (or "Mark all seen" on the bell and open Post activity's unread posts) → home screen: no badge
+- [ ] Push `new-post.apns` and `conversation-message.apns` (background) → open Angelia from its icon → open the bell → only the new-post push leaves Notification Center (the bell lists it); open Post activity → the message push leaves too
+- [ ] Push `conversation-message.apns` → open that conversation from inside the app (not the push) → the push leaves Notification Center
+- [ ] Push `new-post.apns` → mark that post's bell item seen on a second device (or in the Emulator UI set its `readAt`) → bring Angelia to the foreground → the push leaves Notification Center
+- [ ] Swipe a push away in Notification Center without opening the app → the badge stays (expected: the item is still unread in the bell; iOS doesn't tell the app about swipes) → open the bell → the count matches what's listed
+- [ ] Sign out → the badge and Angelia's pushes are gone
+
+### Android
+
+- [ ] With the app in the background, get a new-post push → open the post from the feed (not the push) → the push leaves the tray
+- [ ] Get a connection request push → accept it from the bell → the push leaves the tray
+- [ ] Get a reaction push → open Post activity → the push leaves the tray
+
+### Edge cases
+
+- [ ] Cold launch with unread pushes in the tray and a slow network → nothing is cleared until the inbox has loaded, and an unread item's push stays
+- [ ] A daily reminder in the tray is untouched by opening the bell or Post activity (it still clears when you post)
+- [ ] Cold launch (force quit, reopen) with an unread count showing on the icon → the badge never drops to 0 while Angelia loads, then matches the bell plus Post activity
+- [ ] Read a reaction item (open Post activity), background the app, have another Circle member react again (the same inbox item resets to unread) → the new push arrives → bring Angelia to the foreground → that push stays in Notification Center
+- [ ] A push whose post isn't in the bell (you left that Circle, or it isn't loaded) stays in Notification Center when you open the bell
+
+---
+
 ## Known Limitations / Notes
 
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.

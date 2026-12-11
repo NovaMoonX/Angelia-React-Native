@@ -468,12 +468,68 @@ function buildUnifiedPostPayload(n: UnifiedPostNotificationInput): {
 }
 
 /**
+ * The recipient's unread inbox items (bell + Post activity), for the iOS app icon badge.
+ * The app re-syncs the badge to what it shows whenever it runs, so this only has to be right
+ * until the next launch. `null` when the count can't be read (the push then leaves the badge as is).
+ */
+async function getUnreadInboxCount(userId: string): Promise<number | null> {
+	try {
+		const snap = await db
+			.collection('userInbox')
+			.doc(userId)
+			.collection('items')
+			.where('readAt', '==', null)
+			.count()
+			.get();
+		return snap.data().count;
+	} catch (err) {
+		console.error(`Failed counting unread inbox items for ${userId}:`, err);
+		return null;
+	}
+}
+
+/** Badge for a push to `userId`: at least 1, since the push itself is about something unread. */
+async function getBadgeForRecipient(userId: string): Promise<number | null> {
+	const count = await getUnreadInboxCount(userId);
+	return count == null ? null : Math.max(count, 1);
+}
+
+/** Data keys that identify what a push is about; mirrors PUSH_ITEM_KEYS in the app (`src/lib/notification/presentedNotifications.ts`). */
+const ANDROID_TAG_DATA_KEYS = ['type', 'postId', 'noteId', 'joinRequestId', 'requestId', 'connectionRequestId'];
+
+/**
+ * Android notification tag, `angelia:type=new_post&postId=…&n=<notification id>`. A push the
+ * FCM SDK shows while the app is in the background doesn't expose its data to the app, but
+ * its tag is, so the app can match it to what the person opened and clear it from the tray.
+ * The notification id keeps tags unique: a repeated tag would replace the earlier notification.
+ * Parsed by `parseAndroidTagData` in the app.
+ */
+function buildAndroidTag(data: Record<string, string>, notificationId: string): string {
+	const parts = ANDROID_TAG_DATA_KEYS
+		.filter((key) => {
+			return Boolean(data[key]);
+		})
+		.map((key) => {
+			return `${key}=${encodeURIComponent(data[key])}`;
+		});
+	parts.push(`n=${encodeURIComponent(notificationId)}`);
+	return `angelia:${parts.join('&')}`;
+}
+
+interface FcmSendOptions {
+	/** iOS app icon badge; `null` leaves the badge unchanged. */
+	badge: number | null;
+	androidTag: string;
+}
+
+/**
  * Sends an FCM multicast to all provided tokens with the given payload.
  * Failure is best-effort — individual token failures are swallowed.
  */
 async function sendFcmToTokens(
 	tokens: string[],
 	payload: { title: string; body: string; data: Record<string, string> },
+	options: FcmSendOptions,
 	tokenOwnersByToken?: Map<string, Set<string>>,
 ): Promise<void> {
 	if (tokens.length === 0) return;
@@ -487,7 +543,7 @@ async function sendFcmToTokens(
 				payload: {
 					aps: {
 						sound: 'default',
-						badge: 1,
+						...(options.badge != null ? { badge: options.badge } : {}),
 					},
 				},
 			},
@@ -495,6 +551,7 @@ async function sendFcmToTokens(
 				priority: 'high',
 				notification: {
 					sound: 'default',
+					tag: options.androidTag,
 				},
 			},
 		});
@@ -899,6 +956,7 @@ export const sendAppNotification = onDocumentCreated('notifications/{notificatio
 
 	const notification = snap.data() as AppNotification;
 	const payload = buildFcmPayload(notification);
+	const androidTag = buildAndroidTag(payload.data, notification.id || snap.id);
 
 	if (notification.target.type === 'user') {
 		// ── Single-user target ─────────────────────────────────────────────
@@ -929,7 +987,8 @@ export const sendAppNotification = onDocumentCreated('notifications/{notificatio
 				return;
 			}
 		}
-		await sendFcmToTokens(tokens, payload, tokenOwnersByToken);
+		const badge = await getBadgeForRecipient(targetUserId);
+		await sendFcmToTokens(tokens, payload, { badge, androidTag }, tokenOwnersByToken);
 	} else if (notification.target.type === 'channel_tier') {
 		// ── Channel-tier target: fan-out to all channel subscribers ────────
 		const channelSnap = await db.collection('channels').doc(notification.target.channelId).get();
@@ -963,10 +1022,6 @@ export const sendAppNotification = onDocumentCreated('notifications/{notificatio
 			}),
 		);
 
-		const allTokens = enabledRecipients.flatMap(({ settings }) => {
-				return getTokensFromSettings(settings);
-			});
-
 		const tokenOwnersByToken = new Map<string, Set<string>>();
 		enabledRecipients.forEach(({ recipientId, settings }) => {
 			const recipientTokens = getTokensFromSettings(settings);
@@ -977,7 +1032,17 @@ export const sendAppNotification = onDocumentCreated('notifications/{notificatio
 			});
 		});
 
-		await sendFcmToTokens(allTokens, payload, tokenOwnersByToken);
+		// One send per recipient: each push carries that person's own unread count as the badge.
+		await Promise.all(
+			enabledRecipients.map(async ({ recipientId, settings }) => {
+				const recipientTokens = getTokensFromSettings(settings);
+				if (recipientTokens.length === 0) {
+					return;
+				}
+				const badge = await getBadgeForRecipient(recipientId);
+				await sendFcmToTokens(recipientTokens, payload, { badge, androidTag }, tokenOwnersByToken);
+			}),
+		);
 	} else {
 		// `thread` targets and any future unrecognized target types are not yet
 		// supported.  Fall through to deletion so the document is cleaned up.

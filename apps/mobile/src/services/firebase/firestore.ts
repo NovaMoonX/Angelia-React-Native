@@ -1893,9 +1893,18 @@ const isUserInboxItemUnread = (item: UserInboxItem): boolean => {
   return item.readAt == null;
 };
 
+/**
+ * Listens to the newest 100 inbox items. `callback` gets the unread ones, and every item
+ * (read ones included) as its second argument.
+ *
+ * An error does NOT call `callback`: an empty list here would read as "loaded, nothing
+ * unread" and zero the app icon badge and clear the tray. The caller keeps what it had
+ * (`null` if nothing yet) and can react through `onError`.
+ */
 export function subscribeToUserInbox(
   userId: string,
-  callback: (items: UserInboxItem[]) => void,
+  callback: (items: UserInboxItem[], allItems: UserInboxItem[]) => void,
+  onError?: (error: unknown) => void,
 ): () => void {
   return onSnapshot(
     query(
@@ -1908,10 +1917,10 @@ export function subscribeToUserInbox(
         return d.data() as UserInboxItem;
       });
       const unreadItems = allItems.filter(isUserInboxItemUnread);
-      callback(unreadItems);
+      callback(unreadItems, allItems);
     },
-    (_error) => {
-      callback([]);
+    (error) => {
+      onError?.(error);
     },
   );
 }

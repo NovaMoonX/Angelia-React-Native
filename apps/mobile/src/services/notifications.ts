@@ -3,9 +3,16 @@ import * as Device from 'expo-device';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMessaging, requestPermission, getToken, deleteToken, AuthorizationStatus } from '@react-native-firebase/messaging';
 import { Platform } from 'react-native';
-import type { FcmTokenEntry, NotificationSettings } from '@/models/types';
+import type { FcmTokenEntry, NotificationSettings, UserInboxItem, UserInboxSurface } from '@/models/types';
 import { DEFAULT_WIND_DOWN_PROMPT } from '@/models/constants';
 import { generateId } from '@/utils/generateId';
+import {
+  extractPresentedPushData,
+  getPushIdentifiersForSurface,
+  getReadPushIdentifiers,
+  matchesDataFilter,
+  type PresentedPush,
+} from '@/lib/notification/presentedNotifications';
 
 // ---- Constants ----
 
@@ -383,7 +390,8 @@ export async function dismissDailyPromptNotifications(): Promise<void> {
     const presented = await Notifications.getPresentedNotificationsAsync();
     const toRemove = presented.filter((n) => {
       const type = (n.request.content.data as Record<string, unknown>)?.type;
-      return type === 'daily' || type === 'winddown';
+      // Scheduled with `type: 'midday'` ('daily' kept for anything scheduled before that name).
+      return type === 'midday' || type === 'daily' || type === 'winddown';
     });
     await Promise.allSettled(
       toRemove.map((n) => { return Notifications.dismissNotificationAsync(n.request.identifier); }),
@@ -391,6 +399,31 @@ export async function dismissDailyPromptNotifications(): Promise<void> {
   } catch {
     // Best-effort — never block the user's action on a dismiss failure
   }
+}
+
+/**
+ * The notifications currently in the system tray, with the custom data each carries
+ * (see `extractPresentedPushData` for where that lives per platform).
+ */
+export async function getPresentedPushes(): Promise<PresentedPush[]> {
+  const presented = await Notifications.getPresentedNotificationsAsync();
+  return presented.map((notification) => {
+    return {
+      identifier: notification.request.identifier,
+      data: extractPresentedPushData(notification),
+      date: notification.date,
+    };
+  });
+}
+
+/** Removes the given notifications from the tray. Best-effort. */
+export async function dismissPresentedNotifications(identifiers: string[]): Promise<void> {
+  if (identifiers.length === 0) {
+    return;
+  }
+  await Promise.allSettled(
+    identifiers.map((identifier) => { return Notifications.dismissNotificationAsync(identifier); }),
+  );
 }
 
 /**
@@ -402,54 +435,71 @@ export async function dismissDailyPromptNotifications(): Promise<void> {
 export async function dismissNotificationsByData(
   filter: Record<string, string>,
 ): Promise<void> {
-  const toStringRecord = (value: unknown): Record<string, string> | undefined => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return undefined;
-    }
-
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (typeof v === 'string') {
-        out[k] = v;
-      } else if (typeof v === 'number' || typeof v === 'boolean') {
-        out[k] = String(v);
-      }
-    }
-
-    return Object.keys(out).length > 0 ? out : undefined;
-  };
-
-  const extractNotificationData = (notification: Notifications.Notification): Record<string, string> => {
-    const contentData = toStringRecord(notification.request.content.data);
-    if (contentData && Object.keys(contentData).length > 0) {
-      return contentData;
-    }
-
-    const triggerAny = notification.request.trigger as unknown as { payload?: unknown } | null;
-    const payload = triggerAny?.payload;
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      return {};
-    }
-
-    const payloadRecord = payload as Record<string, unknown>;
-    const nestedData = toStringRecord(payloadRecord.data);
-    if (nestedData && Object.keys(nestedData).length > 0) {
-      return nestedData;
-    }
-
-    return toStringRecord(payloadRecord) ?? {};
-  };
-
   try {
-    const presented = await Notifications.getPresentedNotificationsAsync();
-    const toRemove = presented.filter((n) => {
-      const data = extractNotificationData(n);
-      return Object.entries(filter).every(([k, v]) => { return data[k] === v; });
-    });
-    await Promise.allSettled(
-      toRemove.map((n) => { return Notifications.dismissNotificationAsync(n.request.identifier); }),
+    const presented = await getPresentedPushes();
+    await dismissPresentedNotifications(
+      presented
+        .filter((push) => { return matchesDataFilter(push.data, filter); })
+        .map((push) => { return push.identifier; }),
     );
   } catch {
     // Best-effort
   }
+}
+
+/**
+ * Sets the iOS app icon badge. iOS only: an Android launcher derives its badge from the
+ * notifications in the tray, so swiping them away already clears it there, and setting a
+ * number on launchers that support one would bring back the stuck-badge bug.
+ */
+export async function setAppIconBadgeCount(count: number): Promise<void> {
+  if (Platform.OS !== 'ios') {
+    return;
+  }
+  try {
+    await Notifications.setBadgeCountAsync(Math.max(0, count));
+  } catch {
+    // Best-effort — the next sync tries again.
+  }
+}
+
+/**
+ * Clears the tray pushes whose inbox items were all read after the push arrived (see
+ * `getReadPushIdentifiers`).
+ */
+export async function dismissReadPushes(recentItems: UserInboxItem[]): Promise<void> {
+  if (recentItems.length === 0) {
+    return;
+  }
+  try {
+    const presented = await getPresentedPushes();
+    await dismissPresentedNotifications(getReadPushIdentifiers(presented, recentItems));
+  } catch {
+    // Best-effort
+  }
+}
+
+/**
+ * Clears the tray pushes whose item an in-app screen (the bell or Post activity) is showing
+ * when that screen is opened: the person is looking at the same things in the app.
+ * `visibleItems` is `state.userInbox.items`, the unread items the app displays.
+ */
+export async function dismissPushesForInboxSurface(
+  surface: UserInboxSurface,
+  visibleItems: UserInboxItem[],
+): Promise<void> {
+  try {
+    const presented = await getPresentedPushes();
+    await dismissPresentedNotifications(getPushIdentifiersForSurface(presented, surface, visibleItems));
+  } catch {
+    // Best-effort
+  }
+}
+
+/** Clears every notification from the tray and the iOS badge (sign-out). Best-effort. */
+export async function clearAllPresentedNotifications(): Promise<void> {
+  await Promise.allSettled([
+    Notifications.dismissAllNotificationsAsync(),
+    setAppIconBadgeCount(0),
+  ]);
 }

@@ -4,6 +4,7 @@ import { useAppSelector } from '@/store/hooks';
 import {
   useDataListenerLifecycle,
   useDataListenerNotifications,
+  useDataListenerNotificationTray,
   useDataListenerRealtimeData,
 } from '@/hooks/dataListeners';
 
@@ -22,6 +23,7 @@ export function DataListenerWrapper({ children }: DataListenerWrapperProps) {
 
   useDataListenerRealtimeData();
   useDataListenerNotifications();
+  useDataListenerNotificationTray();
   useDataListenerLifecycle({
     currentUserId,
     hasFirebaseUser: Boolean(firebaseUser),
