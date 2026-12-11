@@ -222,9 +222,26 @@ export interface Message {
   text: string;
   timestamp: number;
   parentId: string | null;
+  /** Top-level thread anchor; null for root messages. Written by 1.0.10+. */
+  rootId?: string | null;
+  /** Original top-level comment when replying at depth 2. Written by 1.0.10+. */
+  grandparentId?: string | null;
+  /** Emoji -> ids of the users who reacted. Written by 1.0.10+; shown read-only here. */
   reactions: Record<string, string[]>;
   /** System messages (e.g. "joined with 🎉") have no real author interaction. */
   isSystem?: boolean;
+  /** Photos or GIFs attached by 1.0.10+ senders; `text` may be empty when there are images. */
+  images?: MessageImage[];
+}
+
+/** A photo or GIF attached to a conversation or private-note thread message (1.0.10+). */
+export interface MessageImage {
+  url: string;
+  storagePath: string;
+  width: number;
+  height: number;
+  /** e.g. `image/jpeg`, `image/gif`. */
+  mimeType: string;
 }
 
 export interface ChannelColorOption {

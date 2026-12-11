@@ -54,6 +54,20 @@ type ThreadedConversationRow = {
   continuationDepths: number[];
 };
 
+/**
+ * The id of the message a reply hangs under. When its parent was deleted the reply still shows:
+ * it attaches to the nearest ancestor that exists (1.0.10+ messages carry `grandparentId` and
+ * `rootId`), else it becomes a top-level message.
+ */
+function getVisibleParentId(message: Message, byId: Map<string, Message>): string | null {
+  if (message.parentId == null) return null;
+  const candidates = [message.parentId, message.grandparentId, message.rootId];
+  for (const id of candidates) {
+    if (id != null && id !== message.id && byId.has(id)) return id;
+  }
+  return null;
+}
+
 export default function ConversationScreen() {
   const { postId, from } = useLocalSearchParams<{ postId: string; from?: string }>();
   const dispatch = useAppDispatch();
@@ -164,11 +178,16 @@ export default function ConversationScreen() {
     });
   }, []);
 
-  const messageDepthById = useMemo(() => {
+  const messagesById = useMemo(() => {
     const byId = new Map<string, Message>();
     messages.forEach((message) => {
       byId.set(message.id, message);
     });
+    return byId;
+  }, [messages]);
+
+  const messageDepthById = useMemo(() => {
+    const byId = messagesById;
 
     const depthCache = new Map<string, number>();
 
@@ -176,12 +195,13 @@ export default function ConversationScreen() {
       if (depthCache.has(message.id)) {
         return depthCache.get(message.id) ?? 0;
       }
-      if (message.parentId == null) {
+      const visibleParentId = getVisibleParentId(message, byId);
+      if (visibleParentId == null) {
         depthCache.set(message.id, 0);
         return 0;
       }
 
-      const parent = byId.get(message.parentId);
+      const parent = byId.get(visibleParentId);
       if (!parent) {
         depthCache.set(message.id, 0);
         return 0;
@@ -197,24 +217,25 @@ export default function ConversationScreen() {
       result[message.id] = resolveDepth(message);
     });
     return result;
-  }, [messages]);
+  }, [messages, messagesById]);
 
   const messageIdsWithReplies = useMemo(() => {
     const ids = new Set<string>();
     messages.forEach((message) => {
-      if (message.parentId != null) {
-        ids.add(message.parentId);
+      const visibleParentId = getVisibleParentId(message, messagesById);
+      if (visibleParentId != null) {
+        ids.add(visibleParentId);
       }
     });
     return ids;
-  }, [messages]);
+  }, [messages, messagesById]);
 
   // Build threaded display to 2 levels: root -> reply -> reply-to-reply.
   const threadedMessages = useMemo(() => {
     const childrenByParent = new Map<string | null, Message[]>();
 
     messages.forEach((message) => {
-      const key = message.parentId ?? null;
+      const key = getVisibleParentId(message, messagesById);
       const siblings = childrenByParent.get(key) ?? [];
       siblings.push(message);
       childrenByParent.set(key, siblings);
@@ -267,7 +288,7 @@ export default function ConversationScreen() {
         continuationDepths,
       };
     });
-  }, [messages]);
+  }, [messages, messagesById]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -404,7 +425,7 @@ export default function ConversationScreen() {
   const renderMessage = useCallback(
     ({ item }: { item: ThreadedConversationRow }) => {
       const parentMsg = item.message.parentId
-        ? messages.find((m) => { return m.id === item.message.parentId; })
+        ? messagesById.get(item.message.parentId)
         : null;
       const depth = messageDepthById[item.message.id] ?? 0;
       const canEditMessage =
@@ -416,7 +437,7 @@ export default function ConversationScreen() {
           hasReplies={messageIdsWithReplies.has(item.message.id)}
           continuationDepths={item.continuationDepths}
           depth={depth}
-          parentText={parentMsg?.text ?? null}
+          parentText={parentMsg?.text || (parentMsg?.images?.length ? 'Photo' : null)}
           onSinglePress={() => {
             Keyboard.dismiss();
           }}
@@ -425,7 +446,7 @@ export default function ConversationScreen() {
         />
       );
     },
-    [currentUser?.id, handleReply, handleStartEdit, messages, messageDepthById, messageIdsWithReplies],
+    [currentUser?.id, handleReply, handleStartEdit, messagesById, messageDepthById, messageIdsWithReplies],
   );
 
   const keyExtractor = useCallback((item: ThreadedConversationRow) => item.message.id, []);
