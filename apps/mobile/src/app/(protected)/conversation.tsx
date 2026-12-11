@@ -619,7 +619,7 @@ export default function ConversationScreen() {
                     Replying to {replyAuthor?.firstName ?? 'someone'}
                   </Text>
                   <Text style={[styles.replyPreview, { color: theme.mutedForeground }]} numberOfLines={1}>
-                    “{replyingTo.text.length > 60 ? replyingTo.text.slice(0, 60) + '…' : replyingTo.text}”
+                    {replyingTo.text ? `“${replyingTo.text.length > 60 ? replyingTo.text.slice(0, 60) + '…' : replyingTo.text}”` : 'Photo'}
                   </Text>
                 </View>
                 <Pressable onPress={() => setReplyingTo(null)}>

@@ -58,11 +58,25 @@ export function ConversationMessage({
     );
   }
 
-  // Reactions (1.0.10+): emoji -> user ids; shown read-only, most-used first.
-  const reactionPills = Object.entries(message.reactions ?? {})
-    .map(([emoji, userIds]) => ({ emoji, count: Array.isArray(userIds) ? userIds.length : 0 }))
-    .filter((pill) => pill.count > 0)
-    .sort((a, b) => b.count - a.count);
+  // Reactions (1.0.10+): emoji -> user ids; shown read-only, most-used first. Skin tones of one emoji
+  // share a pill, as on 1.0.10 (👍 and 👍🏽 are one reaction); the pill shows the most-used tone.
+  const reactionPills = (() => {
+    const groups = new Map<string, { emoji: string; top: number; users: Set<string> }>();
+    Object.entries(message.reactions ?? {}).forEach(([emoji, userIds]) => {
+      if (!Array.isArray(userIds) || userIds.length === 0) return;
+      const key = emoji.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/\uFE0F/g, '');
+      const group = groups.get(key) ?? { emoji, top: 0, users: new Set<string>() };
+      userIds.forEach((id) => { group.users.add(String(id)); });
+      if (userIds.length > group.top) {
+        group.top = userIds.length;
+        group.emoji = emoji;
+      }
+      groups.set(key, group);
+    });
+    return Array.from(groups.values())
+      .map((group) => ({ emoji: group.emoji, count: group.users.size }))
+      .sort((a, b) => b.count - a.count);
+  })();
   const images = message.images ?? [];
 
   const clampedDepth = Math.min(Math.max(depth, 0), 2);

@@ -67,9 +67,9 @@ eas update --channel production --environment production --message "1.0.9 patch:
 
 Commands (confirm names with `eas update --help`; checked on eas-cli 18.6):
 
-- **Back to the previous 1.0.9 update:** find it with `eas update:list --branch production`, then
-  `eas update:republish --group <previous-group-id> --message "Roll back 1.0.9 patch"`. This republishes that older group as the
-  newest update on the channel (the branch is selected the same way with `--branch production`).
+- **Back to an earlier 1.0.9 update** (only if one was published before this patch): find its group with
+  `eas update:list --branch production`, then `eas update:republish --group <that group id> --message "Roll back 1.0.9 patch"`.
+- If this patch is the first update 1.0.9 ever received, there is no earlier update: use the next line.
 - **Back to the code embedded in the 1.0.9 binary:** `eas update:roll-back-to-embedded --channel production --runtime-version 1.0.9 --message "Roll back 1.0.9 patch"`.
 - Or fix forward: commit on this branch and run the publish command again.
 
