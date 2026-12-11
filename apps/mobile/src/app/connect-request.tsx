@@ -13,6 +13,7 @@ import { AngeliaLogo } from '@/components/AngeliaLogo';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
+import { VersionLine } from '@/components/VersionLine';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -129,149 +130,152 @@ export default function ConnectRequestScreen() {
     : 'Someone on Angelia';
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.background }}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 },
-      ]}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.logoRow}>
-        <AngeliaLogo size={40} />
-      </View>
-
-      {loadingHost ? (
-        <ActivityIndicator color={theme.primary} style={{ marginTop: 48 }} />
-      ) : !from ? (
-        <View style={styles.centered}>
-          <Text style={[styles.emoji]}>🤔</Text>
-          <Text style={[styles.heading, { color: theme.foreground }]}>Invalid link</Text>
-          <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
-            This connection link doesn't look right. Ask the person to share it again.
-          </Text>
+    <>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: theme.background }}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.logoRow}>
+          <AngeliaLogo size={40} />
         </View>
-      ) : (
-        <>
-          {/* Host card */}
-          <View style={[styles.hostCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Avatar user={hostUser} size="xl" showStatus={false} />
-            <Text style={[styles.hostName, { color: theme.foreground }]}>{hostName}</Text>
-            {hostUser?.funFact ? (
-              <Text style={[styles.hostFact, { color: theme.mutedForeground }]}>
-                "{hostUser.funFact}"
-              </Text>
-            ) : null}
+
+        {loadingHost ? (
+          <ActivityIndicator color={theme.primary} style={{ marginTop: 48 }} />
+        ) : !from ? (
+          <View style={styles.centered}>
+            <Text style={[styles.emoji]}>🤔</Text>
+            <Text style={[styles.heading, { color: theme.foreground }]}>Invalid link</Text>
+            <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
+              This connection link doesn't look right. Ask the person to share it again.
+            </Text>
           </View>
+        ) : (
+          <>
+            {/* Host card */}
+            <View style={[styles.hostCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <Avatar user={hostUser} size="xl" showStatus={false} />
+              <Text style={[styles.hostName, { color: theme.foreground }]}>{hostName}</Text>
+              {hostUser?.funFact ? (
+                <Text style={[styles.hostFact, { color: theme.mutedForeground }]}>
+                  "{hostUser.funFact}"
+                </Text>
+              ) : null}
+            </View>
 
-          {isSelf ? (
-            <>
-              <View style={[styles.statusCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  🙈 Whoops — that's your own link! You can't connect with yourself.
-                </Text>
-              </View>
-              <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
-                Share your link with friends so they can connect with you.
-              </Text>
-              <Button onPress={() => router.replace('/(protected)/my-people')} style={styles.cta}>
-                Go to My People
-              </Button>
-            </>
-          ) : alreadyConnected ? (
-            <>
-              <View style={[styles.statusCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  ✅ You're already connected with {hostUser?.firstName ?? 'this person'}!
-                </Text>
-              </View>
-              <Button onPress={() => router.replace('/(protected)/feed')} style={styles.cta}>
-                Go to Feed
-              </Button>
-            </>
-          ) : alreadyRequested ? (
-            <>
-              <View style={[styles.statusCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
-                <Text style={[styles.statusText, { color: theme.foreground }]}>
-                  🕐 Your connection request to {hostUser?.firstName ?? 'this person'} is pending their approval.
-                </Text>
-              </View>
-              <Button onPress={() => router.replace('/(protected)/feed')} style={styles.cta}>
-                Go to Feed
-              </Button>
-            </>
-          ) : (
-            <>
-              <Text style={[styles.headline, { color: theme.foreground }]}>
-                Connect with {hostUser?.firstName ?? 'this person'}?
-              </Text>
-              <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
-                When {hostUser?.firstName ?? 'they'} approves, you'll both see each other's{' '}
-                <Text style={{ fontWeight: '700', color: theme.primary }}>Daily Circle</Text>
-                {' '}— their everyday updates, just for the people they trust.
-              </Text>
-
-              {isSignedIn && (
-                <View style={styles.noteContainer}>
-                  <Text style={[styles.noteLabel, { color: theme.mutedForeground }]}>
-                    Add a note so they know who you are (optional)
+            {isSelf ? (
+              <>
+                <View style={[styles.statusCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    🙈 Whoops — that's your own link! You can't connect with yourself.
                   </Text>
-                  <Textarea
-                    value={note}
-                    onChangeText={setNote}
-                    placeholder="e.g. Hey! We're cousins 😄 or We met at Jake's party"
-                    maxLength={200}
-                    rows={3}
-                  />
                 </View>
-              )}
-
-              {isSignedIn ? (
-                <Button
-                  onPress={handleConnect}
-                  loading={sending}
-                  size="lg"
-                  style={styles.cta}
-                >
-                  Send Connection Request
+                <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
+                  Share your link with friends so they can connect with you.
+                </Text>
+                <Button onPress={() => router.replace('/(protected)/my-people')} style={styles.cta}>
+                  Go to My People
                 </Button>
-              ) : (
-                <>
-                  <View style={styles.authButtonRow}>
-                    <Button
-                      onPress={handleSignIn}
-                      variant="outline"
-                      size="lg"
-                      style={styles.authButton}
-                    >
-                      Sign In
-                    </Button>
-                    <Button
-                      onPress={handleSignUp}
-                      size="lg"
-                      style={styles.authButton}
-                    >
-                      Sign Up
-                    </Button>
-                  </View>
-                  <Text style={[styles.hint, { color: theme.mutedForeground }]}>
-                    Sign in or create a free account — your connection request will be sent automatically once you're in.
+              </>
+            ) : alreadyConnected ? (
+              <>
+                <View style={[styles.statusCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    ✅ You're already connected with {hostUser?.firstName ?? 'this person'}!
                   </Text>
-                </>
-              )}
+                </View>
+                <Button onPress={() => router.replace('/(protected)/feed')} style={styles.cta}>
+                  Go to Feed
+                </Button>
+              </>
+            ) : alreadyRequested ? (
+              <>
+                <View style={[styles.statusCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
+                  <Text style={[styles.statusText, { color: theme.foreground }]}>
+                    🕐 Your connection request to {hostUser?.firstName ?? 'this person'} is pending their approval.
+                  </Text>
+                </View>
+                <Button onPress={() => router.replace('/(protected)/feed')} style={styles.cta}>
+                  Go to Feed
+                </Button>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.headline, { color: theme.foreground }]}>
+                  Connect with {hostUser?.firstName ?? 'this person'}?
+                </Text>
+                <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
+                  When {hostUser?.firstName ?? 'they'} approves, you'll both see each other's{' '}
+                  <Text style={{ fontWeight: '700', color: theme.primary }}>Daily Circle</Text>
+                  {' '}— their everyday updates, just for the people they trust.
+                </Text>
 
-              <Button
-                variant="tertiary"
-                onPress={() => router.canGoBack() ? router.back() : router.replace('/auth')}
-                style={{ marginTop: 8 }}
-              >
-                Maybe later
-              </Button>
-            </>
-          )}
-        </>
-      )}
-    </ScrollView>
+                {isSignedIn && (
+                  <View style={styles.noteContainer}>
+                    <Text style={[styles.noteLabel, { color: theme.mutedForeground }]}>
+                      Add a note so they know who you are (optional)
+                    </Text>
+                    <Textarea
+                      value={note}
+                      onChangeText={setNote}
+                      placeholder="e.g. Hey! We're cousins 😄 or We met at Jake's party"
+                      maxLength={200}
+                      rows={3}
+                    />
+                  </View>
+                )}
+
+                {isSignedIn ? (
+                  <Button
+                    onPress={handleConnect}
+                    loading={sending}
+                    size="lg"
+                    style={styles.cta}
+                  >
+                    Send Connection Request
+                  </Button>
+                ) : (
+                  <>
+                    <View style={styles.authButtonRow}>
+                      <Button
+                        onPress={handleSignIn}
+                        variant="outline"
+                        size="lg"
+                        style={styles.authButton}
+                      >
+                        Sign In
+                      </Button>
+                      <Button
+                        onPress={handleSignUp}
+                        size="lg"
+                        style={styles.authButton}
+                      >
+                        Sign Up
+                      </Button>
+                    </View>
+                    <Text style={[styles.hint, { color: theme.mutedForeground }]}>
+                      Sign in or create a free account — your connection request will be sent automatically once you're in.
+                    </Text>
+                  </>
+                )}
+
+                <Button
+                  variant="tertiary"
+                  onPress={() => router.canGoBack() ? router.back() : router.replace('/auth')}
+                  style={{ marginTop: 8 }}
+                >
+                  Maybe later
+                </Button>
+              </>
+            )}
+          </>
+        )}
+      </ScrollView>
+      {(loadingHost || !from) && <VersionLine />}
+    </>
   );
 }
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { VersionLine } from '@/components/VersionLine';
 import { useTheme } from '@/hooks/useTheme';
 
 interface PrivateNoteScreenStateProps {
@@ -46,6 +47,7 @@ export function PrivateNoteScreenState({
           </>
         )}
       </View>
+      <VersionLine />
     </View>
   );
 }

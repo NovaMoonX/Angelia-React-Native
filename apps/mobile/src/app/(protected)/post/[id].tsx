@@ -14,6 +14,7 @@ import { Carousel } from '@/components/ui/Carousel';
 import { ReactionDisplay } from '@/components/ReactionDisplay';
 import { ReactionPill } from '@/components/ReactionPill';
 import { UserProfileModal } from '@/components/UserProfileModal';
+import { VersionLine } from '@/components/VersionLine';
 import { MediaGalleryViewer } from '@/components/media/MediaGalleryViewer';
 import { toGalleryItems } from '@/lib/media/galleryItems';
 import { PrivateNoteModal } from '@/components/PrivateNoteModal';
@@ -483,6 +484,7 @@ export default function PostDetailScreen() {
 				>
 					Back to Feed
 				</Button>
+				<VersionLine />
 			</View>
 		);
 	}

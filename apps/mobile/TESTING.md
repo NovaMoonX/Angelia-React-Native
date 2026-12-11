@@ -32,7 +32,13 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/message-images-gifs`** (test these before merge):
+**New in `feature/version-on-error-screens`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Root crash screen (instead of a blank screen) and the app version at the bottom of every failure / stuck-loading screen | [Feature 15](#feature-15-version-on-crash-and-failure-screens) |
+
+**From `feature/message-images-gifs`:**
 
 | # | Feature | Section |
 |---|---|---|
@@ -543,6 +549,38 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] New post → tap a draft attachment → the viewer opens on it and swipes through the whole draft, in the order shown in the strip; reordering then reopening follows the new order; editing a post, existing (already uploaded) attachments open too
 - [ ] Long-press on a post's attachment still opens the card menu / reactions as before; swiping the feed carousel does not open the viewer
 - [ ] Message photos still open in the viewer with Unsend on your own messages (no regression)
+
+---
+
+## Feature 15: Version on Crash and Failure Screens
+
+**Branch:** feature/version-on-error-screens. **Devices:** iPhone + Android (the version line sits above the home indicator / gesture bar; check both). Light and dark. No native rebuild needed.
+
+**Setup:** run against the emulators (`npm run start:emulators`), signed in as Alex. The version reads "Version 1.0.10" in dev (no update suffix in a development build); a build with an over-the-air update reads "Version 1.0.10 · Update N".
+
+**Force the root crash (dev only, do not commit):** add `throw new Error('Test crash');` as the first line of the `FeedScreen` component in `src/app/(protected)/feed.tsx` and reload. The throw happens while rendering, so the root error boundary catches it. Delete the line and save (fast refresh) before tapping "Try again", or it crashes again.
+
+- [ ] Force the crash → a "Something went wrong" screen, not a blank one: apology line, a "Try again" button, the error message ("Test crash") in small muted text under it, and "Version 1.0.10" centred at the very bottom, clear of the home indicator
+- [ ] Remove the throw, tap "Try again" → the app comes back to its normal start (feed if signed in)
+- [ ] Long-press the version line on the crash screen → no crash, nothing visible happens; paste somewhere → the version details were copied
+- [ ] Light and dark: text readable; the crash screen follows the system theme
+- [ ] Account still shows its own version row (unchanged)
+
+**Failure and stuck-loading screens** (each shows "Version ..." centred at the bottom, above the home indicator, without moving the content above it):
+- [ ] `error-fallback`: navigate to it (deep link it with `xcrun simctl openurl booted angelia:///error-fallback`, or `router.push` it from a temporary button)
+- [ ] Open a post that doesn't exist (`angelia:///post/does-not-exist`) → "This post is not available"
+- [ ] Open a conversation for a missing post → "This conversation is not available"
+- [ ] Open `circle-invite/nope`, `connection-request/nope`, `join-request/nope` → "Invite unavailable" / "Request unavailable"
+- [ ] Open a private note screen for a missing post → "This private note isn't available"; the loading state of the same screens also shows the version
+- [ ] Open an unknown route → "404 — Page Not Found" (redirects home after 2 seconds) shows the version
+- [ ] Open a Circle invite link with a wrong code → after dismissing the error modal the screen behind it shows the version; same while the preview loads
+- [ ] Open `angelia:///connect-request` with no `from` → "Invalid link" screen shows the version
+- [ ] Post upload failure (turn network off mid-upload, or emulator offline) → "Something went wrong" on the uploading screen shows the version
+- [ ] Cold start while auth resolves (throttle the network) → the spinner screen shows the version at the bottom
+
+**Edge cases**
+- [ ] Largest Dynamic Type / font scale: the crash screen's text wraps, the version line and button stay visible
+- [ ] A very long error message (several lines) is cut at four lines and doesn't push the button off screen
 
 ---
 
