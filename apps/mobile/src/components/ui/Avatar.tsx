@@ -115,7 +115,8 @@ export function Avatar({ user, preset, size = 'md', shape = 'circle', style, sta
             },
           ]}
         >
-          <Text style={{ fontSize }}>{PRESET_EMOJIS[resolvedPreset] || '🌙'}</Text>
+          {/* The circle is a fixed size, so its emoji doesn't scale with the text size setting. */}
+          <Text allowFontScaling={false} style={{ fontSize }}>{PRESET_EMOJIS[resolvedPreset] || '🌙'}</Text>
         </View>
       )}
       {resolvedStatusEmoji ? (
@@ -129,7 +130,7 @@ export function Avatar({ user, preset, size = 'md', shape = 'circle', style, sta
             },
           ]}
         >
-          <Text style={{ fontSize: badgeFontSize, lineHeight: badgeSize }}>{resolvedStatusEmoji}</Text>
+          <Text allowFontScaling={false} style={{ fontSize: badgeFontSize, lineHeight: badgeSize }}>{resolvedStatusEmoji}</Text>
         </View>
       ) : null}
     </View>

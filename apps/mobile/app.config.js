@@ -26,7 +26,7 @@ export default {
 		owner: 'novamoon',
 		name: 'Angelia',
 		slug: 'angelia',
-		version: '1.0.9',
+		version: '1.0.10',
 		orientation: 'portrait',
 		icon: './assets/images/icon.png',
 		scheme: 'angelia',
@@ -125,8 +125,12 @@ export default {
 		updates: {
 			url: 'https://u.expo.dev/966178ad-a43f-425c-9ca2-b31b4a367d7c',
 		},
+		// An over-the-air update only reaches builds with the same runtime version. 'fingerprint' hashes
+		// everything native (the app version, plugins, native dependencies, assets), so an update reaches
+		// exactly the builds it is compatible with and a native change can never ship as an update.
+		// What counts: fingerprint.config.js. How releases use it: docs/release-process.md ("Over-the-air updates").
 		runtimeVersion: {
-			policy: 'appVersion',
+			policy: 'fingerprint',
 		},
 	},
 };

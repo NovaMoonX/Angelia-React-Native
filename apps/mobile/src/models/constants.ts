@@ -12,7 +12,7 @@ export const CUSTOM_CHANNEL_LIMIT = 3;
  * Source-of-truth app version for runtime version-gating checks.
  * Keep this in sync with expo.version in app.config.js.
  */
-export const APP_VERSION = '1.0.9';
+export const APP_VERSION = '1.0.10';
 
 /** How long posts are retained before deletion. Must stay in sync with Cloud Functions. */
 export const DAILY_POST_RETENTION_DAYS = 14;   // Posts in a Daily Circle expire after 14 days.
@@ -30,7 +30,16 @@ export const MAX_VIDEO_SECONDS = 30;
 export const AUDIO_TITLE_MAX_LENGTH = 60;
 export const AUDIO_CAPTION_MAX_LENGTH = 300;
 
-export const COMMON_EMOJIS = ['❤️', '👀', '😊', '🎉', '😮', '😢', '😄', '🔥'];
+/** Default quick reactions for posts (feed pill, post detail). Shown in the user's skin tone where it applies. */
+export const COMMON_EMOJIS = ['❤️', '😂', '👀', '😊', '🎉', '😮', '😢', '😄', '🔥'];
+
+/**
+ * Default quick reactions for conversation and private-note messages: the familiar message
+ * tapbacks (love, laugh, thumbs up/down, emphasis) plus a few warm extras.
+ * Shown in the user's skin tone where it applies (👍 👎).
+ */
+// The menu shows up to 8, skipping ones you already used, so 🎉 appears once one of the others is taken.
+export const MESSAGE_QUICK_REACTIONS = ['❤️', '😂', '👍', '👎', '‼️', '❓', '😮', '😢', '🎉'];
 
 /** Default values for the wind-down prompt settings. */
 export const DEFAULT_WIND_DOWN_PROMPT: NotificationSettings['windDownPrompt'] = {
@@ -93,6 +102,11 @@ export const ALL_POST_TIERS: PostTier[] = POST_TIERS.map((t) => t.value);
 
 /** AsyncStorage key that persists the newest post timestamp the user has acknowledged on the feed. */
 export const FEED_LAST_SEEN_TIMESTAMP_KEY = '@angelia/feed_last_seen_timestamp';
+/**
+ * Ids of posts newer than FEED_LAST_SEEN_TIMESTAMP_KEY that have been on screen, so the
+ * new-posts pills don't count them again after a relaunch (device-only, pruned, capped).
+ */
+export const FEED_SEEN_POST_IDS_KEY = '@angelia/feed_seen_post_ids';
 export const POST_UPLOAD_QUEUE_KEY = '@angelia/post_upload_queue_v1';
 
 /** AsyncStorage key storing when the user last opened the app on this device. */
@@ -163,10 +177,13 @@ export const POST_DETAIL_UNREAD_LEAVE_WARNING_DISABLED_KEY = (userId: string) =>
 };
 
 /**
- * AsyncStorage key that records which beta update version the user has already dismissed.
- * When BETA_UPDATE_VERSION in BetaUpdateModal is bumped, the modal will show again automatically.
+ * The last per-device "What's new" modal that shipped (1.0.9) was remembered under this
+ * AsyncStorage key (`BETA_UPDATE_MODAL_SEEN_KEY(LEGACY_BETA_UPDATE_VERSION)`). It is now read
+ * only to migrate: a device that dismissed it counts as having seen 1.0.9 (see
+ * `resolveLastSeenWhatsNewVersion`).
+ * "What's new" itself is tracked per account, per app version: `usersSecret.lastSeenWhatsNewVersion`.
  */
-export const BETA_UPDATE_VERSION = '2026-06-09-beta-v1.0.9';
+export const LEGACY_BETA_UPDATE_VERSION = '2026-06-09-beta-v1.0.9';
 
 /**
  * Version for the one-time private-circles notice shown on the My Circles tab.
@@ -187,7 +204,7 @@ export const BETA_UPDATE_MODAL_SEEN_KEY = (version: string) => `@angelia/beta_up
  */
 export const NOTIFICATION_SETTINGS_NOTICE_VERSION = '2026-05-16-reactions-and-messages-notifications';
 
-/** Accent color for notification-settings release notice card and bell badge dot. */
+/** Accent color for the feed bell's release-notice dot (the notice card itself uses theme colours). */
 export const NOTIFICATION_SETTINGS_NOTICE_ACCENT = '#0EA5E9';
 
 /**
@@ -229,15 +246,14 @@ export const FEEDBACK_FORM_DISMISSED_URL_KEY = '@angelia/feedback_form_dismissed
 /** Sentinel timestamp used for statuses that stay active until manually cleared. */
 export const STATUS_INDEFINITE_EXPIRES_AT = 8_640_000_000_000;
 
-/**
- * AsyncStorage key used to track whether the current app session already
- * performed the cold-launch scroll-to-top. Cleared on each cold launch;
- * preserved during within-session navigation so scroll position is kept.
- */
-export const FEED_SESSION_SCROLLED_KEY = '@angelia/feed_session_scrolled';
 
 /** AsyncStorage key storing the in-progress post compose draft for a user. */
 export const POST_CREATE_DRAFT_KEY = (userId: string) => `@angelia/post_create_draft_${userId}`;
 
 /** AsyncStorage key storing which post-create composer hints the user has dismissed. */
 export const POST_CREATE_HINTS_DISMISSED_KEY = (userId: string) => `@angelia/post_create_hints_dismissed_${userId}`;
+
+/** Most photos or GIFs one message can carry. */
+export const MAX_MESSAGE_IMAGES = 5;
+/** Largest single message image upload, matching storage.rules. */
+export const MAX_MESSAGE_IMAGE_MB = 15;

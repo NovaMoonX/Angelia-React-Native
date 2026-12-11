@@ -1,0 +1,10 @@
+{
+  "Simulator Target Bundle": "com.angelia.app",
+  "aps": { "alert": { "title": "💬 Private Note Reply", "body": "Jamie: Thursday works 💛" }, "sound": "default" },
+  "type": "private_note_reply",
+  "postId": "fixture-post-alex-snow",
+  "noteId": "fixture-note-deleted",
+  "senderFirstName": "Jamie",
+  "senderLastName": "Chen",
+  "messagePreview": "Thursday works 💛"
+}

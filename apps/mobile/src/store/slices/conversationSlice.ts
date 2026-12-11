@@ -1,5 +1,6 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
-import type { Message } from '@/models/types';
+import { mergeSnapshotWithUploading } from '@/lib/message/pendingMessages';
+import type { Message, MessageImage } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -20,7 +21,8 @@ const conversationSlice = createSlice({
       state,
       action: PayloadAction<{ postId: string; messages: Message[] }>,
     ) {
-      state.messagesByPost[action.payload.postId] = action.payload.messages;
+      const { postId, messages } = action.payload;
+      state.messagesByPost[postId] = mergeSnapshotWithUploading(messages, state.messagesByPost[postId]);
     },
     addMessageOptimistic(
       state,
@@ -48,6 +50,46 @@ const conversationSlice = createSlice({
       if (!target) return;
       target.text = text;
     },
+    /** Swaps an optimistic message's local image URIs for the uploaded images. */
+    updateMessageImagesOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; messageId: string; images: MessageImage[] }>,
+    ) {
+      const { postId, messageId, images } = action.payload;
+      const target = state.messagesByPost[postId]?.find((message) => message.id === messageId);
+      if (!target) return;
+      target.images = images;
+    },
+    updateMessageReactionsOptimistic(
+      state,
+      action: PayloadAction<{
+        postId: string;
+        messageId: string;
+        reactions: Record<string, string[]>;
+      }>,
+    ) {
+      const { postId, messageId, reactions } = action.payload;
+      const messages = state.messagesByPost[postId];
+      if (!messages) {
+        return;
+      }
+      const target = messages.find((message) => message.id === messageId);
+      if (!target) {
+        return;
+      }
+      target.reactions = reactions;
+    },
+    removeMessageOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; messageId: string }>,
+    ) {
+      const { postId, messageId } = action.payload;
+      const messages = state.messagesByPost[postId];
+      if (!messages) {
+        return;
+      }
+      state.messagesByPost[postId] = messages.filter((message) => message.id !== messageId);
+    },
     clearConversation(state, action: PayloadAction<string>) {
       delete state.messagesByPost[action.payload];
     },
@@ -63,8 +105,16 @@ const conversationSlice = createSlice({
   },
 });
 
-export const { setMessages, addMessageOptimistic, updateMessageTextOptimistic, clearConversation, loadDemoMessages } =
-  conversationSlice.actions;
+export const {
+  setMessages,
+  addMessageOptimistic,
+  updateMessageTextOptimistic,
+  updateMessageImagesOptimistic,
+  updateMessageReactionsOptimistic,
+  removeMessageOptimistic,
+  clearConversation,
+  loadDemoMessages,
+} = conversationSlice.actions;
 
 // Selectors
 const EMPTY_MESSAGES: Message[] = [];

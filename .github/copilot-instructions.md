@@ -249,8 +249,9 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 ### App-specific docs (`apps/mobile/docs/`)
 
 `apps/mobile/docs/` holds mobile-app references that are not tied to a single feature date:
-- `release-process.md` — production release checklist
-- `ota-modals.md` — Firestore-driven feed modals
+- `release-process.md` — production release checklist, what happens on each PR event and merge, and how a change ships: pooled until a version bump, or as an over-the-air update (EAS Update) when its PR has the `ota` label (its notes go under "Shipped over the air" in `BETA_UPDATE_NOTES.txt`, not "Current branch highlights")
+- `ota-modals.md` — Firestore-driven feed modals (not EAS Update; that is in `release-process.md`)
+- `design-ux.md` — design rules (alignment first) that the design reviewer measures every visible PR against
 
 Update these when release workflow or modal behavior changes.
 
@@ -266,40 +267,25 @@ Update these when release workflow or modal behavior changes.
 
 Update the relevant section in the doc — the Firestore field table, behavior notes, and "To show / stop showing" instructions.
 
-### BetaUpdateModal (`src/components/BetaUpdateModal.tsx`)
+### What's new modal (`src/constants/whatsNew.ts`)
 
-`BetaUpdateModal` displays a one-time "what's new" modal to beta testers when a new update is pushed. **Update it whenever:**
+The "What's new" modal is driven by **app versions**, not by a constant to bump. `WHATS_NEW` in `apps/mobile/src/constants/whatsNew.ts` has one release per version, newest first: `{ version, date, showModal, entries }`. Each entry is `{ emoji, title, description? }`. The modal shows once per version, per account (`usersSecret.lastSeenWhatsNewVersion`); someone who skipped versions sees the unseen ones combined (newest 3 releases, dated within 90 days, 5 entries); new accounts skip it. Account has a "What's new" history listing every release.
 
-- A **user-visible bug fix, improvement, or new feature** ships that beta testers should be aware of.
-- Changes that are mostly internal (cleanup, refactors, behind-the-scenes reliability work) should usually be grouped into one general bug-fix line, not listed as separate highlights.
+**Add a release in the PR that bumps the version** (`app.config.js` and `APP_VERSION`), boiled down from `BETA_UPDATE_NOTES.txt`. The release workflow fails a new version with no release (`npm run release:check-whats-new`).
 
-**How to update:**
+- **Only what's new to people with this version.** Changes that already shipped over the air (listed under "Shipped over the air" in `BETA_UPDATE_NOTES.txt` by `ota`-labeled PRs) are left out.
+- **At most 5 entries per release, written as a product release.** Each entry is something new people can now do, described by what's new about it (not how to use the basics). Something that existed and now works properly is a fix: **fixes share one last entry**, `{ emoji: '🔧', title: 'Fixes', description: '...' }` (or `🐛`). Polish gets its own `✨` entry only when it's big enough to stand on its own.
+- Keep the tone warm and encouraging, like texting a friend about something cool. `title` is a short, friendly headline (max ~6 words); `description` is one optional sentence.
+- Set `showModal: false` for a version that shouldn't open the modal (after public launch, only `x.Y.0` releases show it; patches are `false`). It still appears in the Account history.
+- A change to *how* something is done also (or instead) gets a contextual tip at the point of use, like the "Hold a message or tap ⋯ to reply, react, edit, or delete" bar in the conversation screen: dismissed once, gone after a few weeks.
 
-1. **Bump `BETA_UPDATE_VERSION`** to a new string (e.g. `"1.1.0"` or a date like `"2026-06-01"`). This is the only thing required to make the modal show again for all users — the AsyncStorage key is derived from this version string.
-2. **Update `BETA_UPDATE_TITLE`** if a new headline fits better (optional).
-3. **Replace `BETA_UPDATE_CHANGES`** with the current list of changes. Each entry has:
-   - `emoji` — a single emoji that represents the change type
-   - `title` — a short, friendly headline (max ~6 words)
-   - `description` — (optional) one sentence elaborating on the change
-
-**Keep the list to 5 entries maximum.** Focus on the most impactful user-facing changes. Minor improvements and multiple bug fixes should be collapsed into a single `{ emoji: '🐛', title: 'Bug fixes & reliability', description: '...' }` entry rather than listed individually. If you have more than 5 things, cut the least impactful ones — users don't need to be told about every tweak.
-
-Only call out a bug or improvement as its own entry when users can clearly feel it in day-to-day use. If the work is mostly background behavior tuning, keep it under a single bug-fixes summary unless it was a serious incident users would care about directly.
-
-Keep the tone warm and encouraging — avoid dry or technical language. Write like you're texting a friend about something cool.
-
-```ts
-// Example entry
-{ emoji: '🐛', title: 'Bug fixes & stability', description: 'A few rough edges smoothed out.' }
-```
-
-**Never** show the modal in demo mode (`isDemo` guard is already in place).
+Full process: `apps/mobile/docs/release-process.md` → "Telling people what changed". **Never** show the modal in demo mode (`isDemo` guard is already in place).
 
 ### Beta update notes (`apps/mobile/BETA_UPDATE_NOTES.txt`)
 
 Keep `apps/mobile/BETA_UPDATE_NOTES.txt` current while working on feature branches that change user-facing behavior.
 
-Use it as the compact source of truth for the next beta update modal:
+Use it as the compact source of truth for the next version's "What's new" entry. Every PR adds its bullets here; the PR that bumps the version boils them down into that version's `WHATS_NEW` release in `apps/mobile/src/constants/whatsNew.ts` (see "What's new modal" above):
 - Keep it brief, but include the meaningful user-visible changes from the branch or PR.
 - Update it whenever a branch lands bug fixes, workflow changes, or new features that beta testers should know about.
 - Write the entries in the same warm, friendly tone used in the app modal copy.
@@ -321,22 +307,9 @@ Use it as the compact source of truth for the next beta update modal:
 
 If you forget to update the beta notes after making user-facing changes, the task is not complete. Add a bullet under "Current branch highlights" in plain, warm, friendly language that explains the benefit to users (not just what was changed).
 
-### Version release notes (`/versions`)
+### Version release notes
 
-Create plain text release note files in the repo root `versions/` folder for every production release. Name the file with the semantic version exactly as it appears in `app.config.js`, for example `versions/1.0.1.txt`.
-
-Each file should be simple text and list the release updates, improvements, and bug fixes as short bullets. This is the release-specific changelog for the version and is separate from `apps/mobile/BETA_UPDATE_NOTES.txt`, which is branch/beta-focused.
-
-Example:
-
-```
-Branch: release/1.0.1
-- Bug fixes & reliability improvements for Daily Circle feed sync
-- Updated release alert behavior
-- Minor onboarding copy polish
-```
-
-Keep the file and version name aligned with `app.config.js` and `src/models/constants.ts`.
+One record per version: the `WHATS_NEW` release in `apps/mobile/src/constants/whatsNew.ts`, written by the version-bump PR from `apps/mobile/BETA_UPDATE_NOTES.txt` (see `apps/mobile/docs/release-process.md` → "Telling people what changed"). `BETA_UPDATE_NOTES.txt` is the running list each PR adds to; the version-bump PR clears its highlights after writing the entry. The repo-root `versions/*.txt` files are history only; don't add new ones.
 
 ### Notifications release notice area (`src/app/(protected)/notifications.tsx`)
 

@@ -15,10 +15,22 @@
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "environment": "production"
+    },
+    "pr": {
+      "extends": "production",
+      "channel": "pr-builds"
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": {
+        "track": "internal"
+      }
+    },
+    "pr": {
+      "extends": "production"
+    }
   }
 }

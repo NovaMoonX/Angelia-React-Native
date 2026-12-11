@@ -134,6 +134,16 @@ export const {
 } = usersSlice.actions;
 
 // Selectors
+/** The signed-in user's emoji skin tone (`null` = default yellow). */
+export const selectEmojiSkinTone = (state: RootState) => {
+  return state.users.currentUser?.emojiSkinTone ?? null;
+};
+
+/** Highest app version whose "What's new" the signed-in user has seen (`null` = never recorded). */
+export const selectLastSeenWhatsNewVersion = (state: RootState) => {
+  return state.users.currentUser?.lastSeenWhatsNewVersion ?? null;
+};
+
 export const selectAllUsersMapById = createSelector(
   [(state: RootState) => state.users.users],
   (users) => {

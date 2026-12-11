@@ -1,40 +1,63 @@
 import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
+import { MessageImages } from '@/components/conversation/MessageImages';
+import { MessageReactionRow } from '@/components/conversation/MessageReactionRow';
 import { useAppSelector } from '@/store/hooks';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { useTheme } from '@/hooks/useTheme';
-import type { Message } from '@/models/types';
+import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
+import type { Message, MessageImage } from '@/models/types';
 
 interface ConversationMessageProps {
   message: Message;
   isThreaded: boolean;
   hasReplies?: boolean;
+  /**
+   * Continues the previous message as one burst from the same person: no avatar or name line,
+   * tighter spacing, the body still aligned with the messages around it.
+   */
+  isContinuation?: boolean;
+  /** The next message continues this one's burst: skip the lone add-reaction button (the burst's last message has it). */
+  isFollowedByContinuation?: boolean;
   continuationDepths?: number[];
   depth?: number;
-  parentText?: string | null;
+  currentUserId?: string | null;
+  showReactions?: boolean;
   onSinglePress?: () => void;
-  onLongPress?: () => void;
-  onDoublePress?: () => void;
-  onSwipeRight?: () => void;
+  onOpenActions?: () => void;
+  onAvatarPress?: () => void;
+  onToggleReaction?: (emoji: string) => void;
+  onOpenReactionPicker?: () => void;
+  /** Unsend one photo (author only; the viewer shows the button when set). */
+  onRemoveImage?: (image: MessageImage) => void;
+  /** Delete the whole message (already confirmed by the viewer). */
+  onDeleteMessage?: () => void;
 }
 
 export function ConversationMessage({
   message,
   isThreaded,
   hasReplies = false,
+  isContinuation = false,
+  isFollowedByContinuation = false,
   continuationDepths = [],
   depth = 0,
-  parentText,
+  currentUserId = null,
+  showReactions = true,
   onSinglePress,
-  onLongPress,
-  onDoublePress,
+  onOpenActions,
+  onAvatarPress,
+  onToggleReaction,
+  onOpenReactionPicker,
+  onRemoveImage,
+  onDeleteMessage,
 }: ConversationMessageProps) {
   const author = useAppSelector((state) =>
     state.users.users.find((u) => u.id === message.authorId),
   );
   const { theme } = useTheme();
-  const lastPressAtRef = useRef(0);
   const singlePressTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -46,10 +69,21 @@ export function ConversationMessage({
     };
   }, []);
 
+  const canOpenAuthorProfile =
+    Boolean(author && currentUserId && author.id !== currentUserId && onAvatarPress);
+
+  const avatarNode = (
+    <Avatar user={author} size="sm" style={styles.avatar} />
+  );
+
   if (message.isSystem) {
     return (
       <View style={styles.systemRow}>
-        <Avatar user={author} size="sm" />
+        {canOpenAuthorProfile ? (
+          <Pressable onPress={onAvatarPress} onLongPress={onOpenActions}>{avatarNode}</Pressable>
+        ) : (
+          avatarNode
+        )}
         <Text style={[styles.systemText, { color: theme.mutedForeground }]}>
           {author?.firstName ?? 'Someone'} {message.text}
         </Text>
@@ -62,34 +96,37 @@ export function ConversationMessage({
   const rowPaddingLeft = BASE_LEFT_PADDING + clampedDepth * INDENT;
   const avatarCenterX = BASE_LEFT_PADDING + clampedDepth * INDENT + AVATAR_SIZE / 2;
   const parentAvatarCenterX = BASE_LEFT_PADDING + parentDepth * INDENT + AVATAR_SIZE / 2;
+  const hasText = message.text.trim().length > 0;
+  const hasImages = (message.images?.length ?? 0) > 0;
+  const canInteract = Boolean(onOpenActions) && isPersistedMessage(message);
+  const canShowReactions =
+    showReactions &&
+    isPersistedMessage(message) &&
+    Boolean(onToggleReaction && onOpenReactionPicker);
 
   return (
     <Pressable
-      onLongPress={onLongPress}
+      onLongPress={onOpenActions}
+      accessibilityActions={canInteract ? [{ name: 'longpress', label: 'Message options' }] : undefined}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') {
+          onOpenActions?.();
+        }
+      }}
       onPress={() => {
-        if (!onSinglePress && !onDoublePress) return;
-        const now = Date.now();
-        if (now - lastPressAtRef.current < 280) {
-          if (singlePressTimeoutRef.current) {
-            clearTimeout(singlePressTimeoutRef.current);
-            singlePressTimeoutRef.current = null;
-          }
-          onDoublePress?.();
-          lastPressAtRef.current = 0;
+        if (!onSinglePress) {
           return;
         }
-        lastPressAtRef.current = now;
         if (singlePressTimeoutRef.current) {
           clearTimeout(singlePressTimeoutRef.current);
         }
         singlePressTimeoutRef.current = setTimeout(() => {
           singlePressTimeoutRef.current = null;
-          onSinglePress?.();
-        }, 320);
+          onSinglePress();
+        }, 0);
       }}
-      style={[styles.container, { paddingLeft: rowPaddingLeft }]}
+      style={[styles.container, { paddingLeft: rowPaddingLeft }, isContinuation ? styles.continuationContainer : null]}
     >
-      {/* Vertical stem from this message down toward its replies */}
       {hasReplies && (
         <View
           style={[
@@ -102,19 +139,16 @@ export function ConversationMessage({
         />
       )}
 
-      {/* Connector line for threaded replies */}
       {isThreaded && (
-        <>
-          <View
-            style={[
-              styles.connectorElbow,
-              {
-                borderColor: theme.border,
-                left: parentAvatarCenterX,
-              },
-            ]}
-          />
-        </>
+        <View
+          style={[
+            styles.connectorElbow,
+            {
+              borderColor: theme.border,
+              left: parentAvatarCenterX,
+            },
+          ]}
+        />
       )}
 
       {continuationDepths.map((continuationDepth) => {
@@ -133,15 +167,18 @@ export function ConversationMessage({
         );
       })}
 
-      {/* 36×36 Avatar anchor */}
-      <Avatar
-        user={author}
-        size="sm"
-        style={styles.avatar}
-      />
+      {isContinuation ? (
+        <View style={styles.avatarSpacer} />
+      ) : canOpenAuthorProfile ? (
+        <Pressable onPress={onAvatarPress} onLongPress={onOpenActions}>{avatarNode}</Pressable>
+      ) : (
+        avatarNode
+      )}
 
       <View style={styles.body}>
-        {/* Header: Name | Timestamp */}
+        {/* A burst's later messages skip the name line and its ⋯ (stacked ⋯ buttons read as
+            clutter); long-press opens their menu, and screen readers get the action below. */}
+        {isContinuation ? null : (
         <View style={styles.headerLine}>
           <Text style={[styles.displayName, { color: theme.foreground }]}>
             {author?.firstName ?? 'Unknown'}
@@ -149,19 +186,46 @@ export function ConversationMessage({
           <Text style={[styles.timestamp, { color: theme.mutedForeground }]}>
             {getRelativeTime(message.timestamp)}
           </Text>
+          {canInteract ? (
+            <Pressable
+              onPress={onOpenActions}
+              hitSlop={10}
+              style={styles.actionsButton}
+            >
+              <Feather name="more-horizontal" size={16} color={theme.mutedForeground} />
+            </Pressable>
+          ) : null}
         </View>
-
-        {/* Parent message quote (for replies) */}
-        {isThreaded && parentText != null && (
-          <Text style={[styles.parentQuote, { color: theme.mutedForeground, borderLeftColor: theme.border }]} numberOfLines={2}>
-            {parentText.length > 80 ? parentText.slice(0, 80) + '…' : parentText}
-          </Text>
         )}
 
-        {/* Message text */}
-        <Text style={[styles.messageText, { color: theme.foreground }]}>
-          {message.text}
-        </Text>
+        {hasText || !hasImages ? (
+          <Text style={[styles.messageText, { color: theme.foreground }]}>
+            {message.text}
+          </Text>
+        ) : null}
+
+        {hasImages ? (
+          <MessageImages
+            images={message.images!}
+            onOpenActions={onOpenActions}
+            style={hasText ? styles.images : styles.imagesAlone}
+            canRemoveImages={Boolean(onRemoveImage) && message.authorId === currentUserId}
+            onRemoveImage={onRemoveImage}
+            onDeleteMessage={onDeleteMessage}
+            isOnlyContent={!hasText && (message.images?.length ?? 0) === 1}
+          />
+        ) : null}
+
+        {canShowReactions ? (
+          <MessageReactionRow
+            reactions={message.reactions ?? {}}
+            currentUserId={currentUserId}
+            onToggleReaction={onToggleReaction!}
+            onOpenReactionPicker={onOpenReactionPicker!}
+            onLongPress={onOpenActions}
+            showAddWhenEmpty={!isFollowedByContinuation}
+          />
+        ) : null}
       </View>
     </Pressable>
   );
@@ -205,13 +269,20 @@ const styles = StyleSheet.create({
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
   },
+  avatarSpacer: {
+    width: AVATAR_SIZE,
+  },
+  // The previous row's bottom padding already separates the two; a burst sits close together.
+  continuationContainer: {
+    paddingTop: 0,
+  },
   body: {
     flex: 1,
     marginLeft: 10,
   },
   headerLine: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     gap: 6,
     marginBottom: 2,
   },
@@ -221,18 +292,20 @@ const styles = StyleSheet.create({
   },
   timestamp: {
     fontSize: 12,
+    flex: 1,
+  },
+  actionsButton: {
+    padding: 2,
   },
   messageText: {
     fontSize: 16,
     lineHeight: 22,
   },
-  parentQuote: {
-    fontSize: 13,
-    lineHeight: 18,
-    borderLeftWidth: 2,
-    paddingLeft: 8,
-    marginBottom: 4,
-    opacity: 0.7,
+  images: {
+    marginTop: 6,
+  },
+  imagesAlone: {
+    marginTop: 2,
   },
   systemRow: {
     flexDirection: 'row',

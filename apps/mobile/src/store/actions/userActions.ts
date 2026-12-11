@@ -5,10 +5,12 @@ import {
   updateAccountProgress as firestoreUpdateAccountProgress,
   updateUserProfile as firestoreUpdateUserProfile,
   updateUserStatus as firestoreUpdateUserStatus,
+  updateEmojiSkinTone as firestoreUpdateEmojiSkinTone,
+  updateLastSeenWhatsNewVersion as firestoreUpdateLastSeenWhatsNewVersion,
 } from '@/services/firebase/firestore';
 import { uploadUserAvatar } from '@/services/firebase/storage';
 import { setCurrentUser, updateCurrentUser, updateCurrentUserStatus } from '@/store/slices/usersSlice';
-import type { NewUser, UpdateUserProfileData, UserStatus, User } from '@/models/types';
+import type { EmojiSkinTone, NewUser, UpdateUserProfileData, UserStatus, User } from '@/models/types';
 import type { RootState } from '@/store';
 import { isDemoActive } from './globalActions';
 
@@ -95,6 +97,67 @@ export const saveStatus = createAsyncThunk(
       dispatch(updateCurrentUserStatus(status));
       return status;
     } catch (err) {
+      return rejectWithValue(err instanceof Error ? err.message : err);
+    }
+  },
+);
+
+/**
+ * Saves the user's emoji skin tone (`null` = default yellow). Applied optimistically so pickers
+ * re-tone immediately; rolled back if the write fails.
+ */
+export const saveEmojiSkinTone = createAsyncThunk(
+  'users/saveEmojiSkinTone',
+  async (
+    emojiSkinTone: EmojiSkinTone | null,
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) return rejectWithValue('User not authenticated');
+
+    const previous = user.emojiSkinTone ?? null;
+    dispatch(updateCurrentUser({ emojiSkinTone }));
+    if (isDemoActive(getState)) {
+      return emojiSkinTone;
+    }
+
+    try {
+      await firestoreUpdateEmojiSkinTone(user.id, emojiSkinTone);
+      return emojiSkinTone;
+    } catch (err) {
+      dispatch(updateCurrentUser({ emojiSkinTone: previous }));
+      return rejectWithValue(err instanceof Error ? err.message : err);
+    }
+  },
+);
+
+/**
+ * Records that the user has seen "What's new" up to `version` (the installed app version). Applied
+ * optimistically so the modal closes for good right away; rolled back if the write fails (it then
+ * shows again next launch). Demo mode keeps it local.
+ */
+export const saveLastSeenWhatsNewVersion = createAsyncThunk(
+  'users/saveLastSeenWhatsNewVersion',
+  async (
+    version: string,
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) return rejectWithValue('User not authenticated');
+
+    const previous = user.lastSeenWhatsNewVersion ?? null;
+    dispatch(updateCurrentUser({ lastSeenWhatsNewVersion: version }));
+    if (isDemoActive(getState)) {
+      return version;
+    }
+
+    try {
+      await firestoreUpdateLastSeenWhatsNewVersion(user.id, version);
+      return version;
+    } catch (err) {
+      dispatch(updateCurrentUser({ lastSeenWhatsNewVersion: previous }));
       return rejectWithValue(err instanceof Error ? err.message : err);
     }
   },

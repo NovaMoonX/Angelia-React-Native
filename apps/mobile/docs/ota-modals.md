@@ -1,5 +1,7 @@
 # OTA / Server-Side Feed Modals
 
+> "OTA" in this file means these Firestore-driven modals. Over-the-air **code** updates (EAS Update) are a different thing: see [release-process.md §4](./release-process.md#4-over-the-air-updates).
+
 These are the three modals that can be triggered remotely via Firestore without a new app release. They are all controlled by the `useFeedModals` hook (`src/hooks/useFeedModals.ts`) and rendered in `src/app/(protected)/feed.tsx`.
 
 ---
@@ -27,10 +29,12 @@ When more than one modal would trigger simultaneously, the hook shows only the h
 | Priority | Modal ID     | Condition |
 |----------|-------------|-----------|
 | 1        | `onboarding`  | New user has not completed the onboarding guide |
-| 2        | `betaUpdate`  | `BETA_UPDATE_VERSION` constant bumped and user hasn't seen it |
+| 2        | `whatsNew`    | The account hasn't seen a `showModal` release in `WHATS_NEW` (`src/constants/whatsNew.ts`) up to the installed app version (per account, in `usersSecret.lastSeenWhatsNewVersion`; see [release-process.md](./release-process.md#telling-people-what-changed)) |
 | 3        | `appVersion`  | Device version is behind `iosVersion` / `androidVersion` in Firestore |
 | 4        | `appMessage`  | `broadcastMessage.active === true` and user hasn't dismissed this `id` |
 | 5        | `feedbackForm`| `feedbackForm.active === true` and user hasn't dismissed this `url` |
+
+`whatsNew` is the one modal here that is **not** Firestore-driven: its content ships in the app (`WHATS_NEW`), and what an account has seen is stored on the account. It needs no `appConfig` document.
 
 ---
 
@@ -54,9 +58,11 @@ When more than one modal would trigger simultaneously, the hook shows only the h
 - On iOS the "Open TestFlight" button deep-links to the TestFlight app (`itms-beta://`) then falls back to the TestFlight web URL.
 - On Android the "Open Play Store" button opens `androidStoreUrl` (or the fallback constant).
 
-**To prompt users to update:**
-1. Set `iosVersion` or `androidVersion` to the new required version string.
+**To prompt users to update:** this is automatic. When a merge to `main` releases a new version, `.github/workflows/mobile-release.yml` waits until the TestFlight build has finished processing, then runs `npm run release:publish-version` to set both fields (see `docs/release-process.md`). By hand:
+1. Set `iosVersion` or `androidVersion` to the new required version string (or run `APP_VERSION=<version> npm run release:publish-version`).
 2. Leave `androidStoreUrl` populated with the current Play Store listing URL.
+
+**To stop prompting people onto a broken release:** lower the fields back to the last good version with `npm run release:rollback-version -- --from <broken> --to <last good> --dry-run` (then without `--dry-run`). See [rollback.md](./rollback.md#4-the-version-gate-appconfigmobile).
 
 ---
 

@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { FieldValue } from 'firebase-admin/firestore';
 
@@ -7,6 +8,13 @@ admin.initializeApp();
 
 const db = admin.firestore();
 const messaging = admin.messaging();
+
+/**
+ * The app's Storage bucket (google-services.json `storage_bucket`). Named explicitly: the
+ * Functions emulator's default bucket is `<project>.appspot.com`, so post-media cleanup there
+ * silently deleted from an empty bucket, and production shouldn't depend on the default either.
+ */
+const STORAGE_BUCKET = 'angelia-020726.firebasestorage.app';
 
 /** Mirrors DAILY_CHANNEL_SUFFIX in src/models/constants.ts — keep in sync. */
 const DAILY_CHANNEL_SUFFIX = '-daily';
@@ -257,6 +265,17 @@ interface Channel {
 	name: string;
 	description: string;
 	inviteCode: string | null;
+	markedForDeletionAt: number | null;
+}
+
+/** Mirrors PublicChannelInvitePreview in src/models/types.ts — keep in sync. */
+interface PublicChannelInvitePreview {
+	channelId: string;
+	inviteCode: string;
+	name: string;
+	description: string;
+	subscriberCount: number;
+	ownerId: string;
 	markedForDeletionAt: number | null;
 }
 
@@ -1287,8 +1306,9 @@ async function deleteUserInboxItemsForChannel(channelId: string): Promise<void> 
 
 /**
  * Triggered when a post document is updated. When the author marks a post for
- * deletion, remove all userInbox items tied to that post immediately rather than
- * waiting for the nightly hard-delete job.
+ * deletion, remove its userInbox items and its Storage files (post media and message photos)
+ * immediately rather than waiting for the nightly hard-delete job. Marking can't be undone, and
+ * the nightly job deletes the documents (and retries the files).
  */
 export const onPostMarkedForDeletion = onDocumentUpdated('posts/{postId}', async (event) => {
 	const before = event.data?.before.data() as { markedForDeletionAt?: number | null } | undefined;
@@ -1307,6 +1327,13 @@ export const onPostMarkedForDeletion = onDocumentUpdated('posts/{postId}', async
 	} catch (err) {
 		console.error(`onPostMarkedForDeletion: failed to remove inbox items for post ${postId}:`, err);
 	}
+	try {
+		await admin.storage().bucket(STORAGE_BUCKET).deleteFiles({ prefix: `posts/${postId}/` });
+		console.log(`onPostMarkedForDeletion: removed Storage files for post ${postId}`);
+	} catch (err) {
+		// The nightly deleteMarkedPosts job retries.
+		console.error(`onPostMarkedForDeletion: failed to remove Storage files for post ${postId}:`, err);
+	}
 });
 
 async function deletePostWithMedia(postRef: admin.firestore.DocumentReference, bucket: any): Promise<boolean> {
@@ -1314,12 +1341,13 @@ async function deletePostWithMedia(postRef: admin.firestore.DocumentReference, b
 	try {
 		await deleteUserInboxItemsForPost(postId);
 
-		// Delete Firebase Storage media files (best-effort).
+		// Delete Firebase Storage files (post media and message photos) first. If that fails, keep
+		// the documents so the next run retries: deleting them would orphan the files for good.
 		try {
 			await bucket.deleteFiles({ prefix: `posts/${postId}/` });
 		} catch (err) {
-			console.error(`deletePostWithMedia: failed to delete Storage files for post ${postId}:`, err);
-			// Continue with Firestore deletion even if Storage fails
+			console.error(`deletePostWithMedia: failed to delete Storage files for post ${postId}; will retry:`, err);
+			return false;
 		}
 
 		// Recursively delete the post document and all subcollections.
@@ -1363,7 +1391,7 @@ export const deleteMarkedChannels = onSchedule('every 24 hours', async () => {
 			// ── Step 1 & 2: Collect all posts and delete them with their media ────────
 			const postsSnap = await db.collection('posts').where('channelId', '==', channelId).get();
 
-			const bucket = admin.storage().bucket();
+			const bucket = admin.storage().bucket(STORAGE_BUCKET);
 			let deletedPostCount = 0;
 			for (const postDoc of postsSnap.docs) {
 				const success = await deletePostWithMedia(postDoc.ref, bucket);
@@ -1429,7 +1457,7 @@ export const deleteMarkedPosts = onSchedule('every 24 hours', async () => {
 
 	if (postsSnap.empty) return;
 
-	const bucket = admin.storage().bucket();
+	const bucket = admin.storage().bucket(STORAGE_BUCKET);
 	let deleteCount = 0;
 
 	for (const postDoc of postsSnap.docs) {
@@ -1487,7 +1515,7 @@ export const deleteExpiredPosts = onSchedule('every 24 hours', async () => {
 	}
 
 	// Delete all expired posts with their media.
-	const bucket = admin.storage().bucket();
+	const bucket = admin.storage().bucket(STORAGE_BUCKET);
 	let deleteCount = 0;
 	for (const postRef of toDelete) {
 		const success = await deletePostWithMedia(postRef, bucket);
@@ -1498,3 +1526,127 @@ export const deleteExpiredPosts = onSchedule('every 24 hours', async () => {
 		console.log(`deleteExpiredPosts: cleaned up ${deleteCount} expired post(s)`);
 	}
 });
+
+// ── One-time backfill: publicChannelInvites for existing custom circles ────
+
+/**
+ * Mirrors buildPublicChannelInvitePreview in src/services/firebase/firestore.ts.
+ * Admin SDK writes bypass client security rules.
+ */
+function buildPublicChannelInvitePreview(channel: Channel): PublicChannelInvitePreview | null {
+	if (channel.isDaily === true || !channel.inviteCode || channel.markedForDeletionAt != null) {
+		return null;
+	}
+	return {
+		channelId: channel.id,
+		inviteCode: channel.inviteCode.toUpperCase(),
+		name: channel.name,
+		description: channel.description,
+		subscriberCount: channel.subscribers.length,
+		ownerId: channel.ownerId,
+		markedForDeletionAt: channel.markedForDeletionAt,
+	};
+}
+
+const BACKFILL_BATCH_SIZE = 500;
+
+/**
+ * One-time HTTPS function to populate `publicChannelInvites/{inviteCode}` for
+ * every active custom circle that already has an invite code.
+ *
+ * Invoke once after deploying Section 1 join-link preview support, then leave
+ * deployed (harmless to re-run — overwrites with the same shape) or delete.
+ *
+ * Dry run:  POST ...?dryRun=true
+ * Write:    POST (no query params)
+ *
+ * Requires an IAM-authenticated caller (`invoker: private`). Example:
+ *   gcloud auth print-identity-token | xargs -I{} curl -X POST \
+ *     -H "Authorization: Bearer {}" \
+ *     "https://us-central1-<project>.cloudfunctions.net/backfillPublicChannelInvitePreviews"
+ */
+export const backfillPublicChannelInvitePreviews = onRequest(
+	{
+		invoker: 'private',
+		timeoutSeconds: 540,
+		memory: '512MiB',
+	},
+	async (req, res) => {
+		if (req.method !== 'POST') {
+			res.status(405).json({ error: 'Method Not Allowed — use POST' });
+			return;
+		}
+
+		const dryRun = req.query.dryRun === 'true';
+
+		try {
+			const channelsSnap = await db.collection('channels').get();
+			const previews: PublicChannelInvitePreview[] = [];
+			let skippedDaily = 0;
+			let skippedMarked = 0;
+			let skippedNoCode = 0;
+
+			for (const channelDoc of channelsSnap.docs) {
+				const data = channelDoc.data() as Omit<Channel, 'id'>;
+				const channel: Channel = { ...data, id: channelDoc.id };
+
+				if (channel.isDaily === true) {
+					skippedDaily++;
+					continue;
+				}
+				if (channel.markedForDeletionAt != null) {
+					skippedMarked++;
+					continue;
+				}
+				if (!channel.inviteCode) {
+					skippedNoCode++;
+					continue;
+				}
+
+				const preview = buildPublicChannelInvitePreview(channel);
+				if (preview) {
+					previews.push(preview);
+				}
+			}
+
+			if (dryRun) {
+				res.status(200).json({
+					dryRun: true,
+					totalChannels: channelsSnap.size,
+					previewCount: previews.length,
+					skippedDaily,
+					skippedMarked,
+					skippedNoCode,
+				});
+				return;
+			}
+
+			let written = 0;
+			for (let i = 0; i < previews.length; i += BACKFILL_BATCH_SIZE) {
+				const batch = db.batch();
+				for (const preview of previews.slice(i, i + BACKFILL_BATCH_SIZE)) {
+					batch.set(db.collection('publicChannelInvites').doc(preview.inviteCode), preview);
+				}
+				await batch.commit();
+				written += previews.slice(i, i + BACKFILL_BATCH_SIZE).length;
+			}
+
+			console.log(
+				`backfillPublicChannelInvitePreviews: wrote ${written} preview(s) ` +
+					`(skipped daily=${skippedDaily}, marked=${skippedMarked}, noCode=${skippedNoCode})`,
+			);
+
+			res.status(200).json({
+				dryRun: false,
+				totalChannels: channelsSnap.size,
+				written,
+				skippedDaily,
+				skippedMarked,
+				skippedNoCode,
+			});
+		} catch (err) {
+			console.error('backfillPublicChannelInvitePreviews: failed', err);
+			res.status(500).json({ error: 'Backfill failed — see function logs' });
+		}
+	},
+);

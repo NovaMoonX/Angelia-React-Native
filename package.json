@@ -10,7 +10,10 @@
     "mobile": "npm run --workspace=apps/mobile start",
     "web": "npm run --workspace=apps/web dev",
     "web:build": "npm run --workspace=apps/web build",
-    "web:preview": "npm run --workspace=apps/web preview"
+    "web:preview": "npm run --workspace=apps/web preview",
+    "release:setup": "bash apps/mobile/scripts/releaseSetup.sh",
+    "release:check": "bash apps/mobile/scripts/releaseSetup.sh --check",
+    "release:ota": "bash apps/mobile/scripts/releaseOta.sh"
   },
   "dependencies": {
     "@simform_solutions/react-native-audio-waveform": "^2.1.6",

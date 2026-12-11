@@ -1,5 +1,6 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
-import type { Message, PrivateNote } from '@/models/types';
+import { mergeSnapshotWithUploading } from '@/lib/message/pendingMessages';
+import type { Message, MessageImage, PrivateNote } from '@/models/types';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -74,7 +75,7 @@ const privateNotesSlice = createSlice({
       action: PayloadAction<{ postId: string; noteId: string; messages: Message[] }>,
     ) {
       const key = getPrivateNoteThreadKey(action.payload.postId, action.payload.noteId);
-      state.threadMessagesByKey[key] = action.payload.messages;
+      state.threadMessagesByKey[key] = mergeSnapshotWithUploading(action.payload.messages, state.threadMessagesByKey[key]);
     },
     addPrivateNoteThreadMessageOptimistic(
       state,
@@ -100,6 +101,53 @@ const privateNotesSlice = createSlice({
         return m.id !== action.payload.messageId;
       });
     },
+    /** Swaps an optimistic reply's local image URIs for the uploaded images. */
+    updatePrivateNoteThreadMessageImagesOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; noteId: string; messageId: string; images: MessageImage[] }>,
+    ) {
+      const key = getPrivateNoteThreadKey(action.payload.postId, action.payload.noteId);
+      const target = state.threadMessagesByKey[key]?.find((message) => message.id === action.payload.messageId);
+      if (!target) {
+        return;
+      }
+      target.images = action.payload.images;
+    },
+    updatePrivateNoteThreadMessageTextOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; noteId: string; messageId: string; text: string }>,
+    ) {
+      const key = getPrivateNoteThreadKey(action.payload.postId, action.payload.noteId);
+      const messages = state.threadMessagesByKey[key];
+      if (!messages) {
+        return;
+      }
+      const target = messages.find((message) => message.id === action.payload.messageId);
+      if (!target) {
+        return;
+      }
+      target.text = action.payload.text;
+    },
+    updatePrivateNoteThreadMessageReactionsOptimistic(
+      state,
+      action: PayloadAction<{
+        postId: string;
+        noteId: string;
+        messageId: string;
+        reactions: Record<string, string[]>;
+      }>,
+    ) {
+      const key = getPrivateNoteThreadKey(action.payload.postId, action.payload.noteId);
+      const messages = state.threadMessagesByKey[key];
+      if (!messages) {
+        return;
+      }
+      const target = messages.find((message) => message.id === action.payload.messageId);
+      if (!target) {
+        return;
+      }
+      target.reactions = action.payload.reactions;
+    },
   },
   extraReducers: (builder) => {
     builder.addCase(resetAllState, () => initialState);
@@ -117,6 +165,9 @@ export const {
   setPrivateNoteThreadMessages,
   addPrivateNoteThreadMessageOptimistic,
   removePrivateNoteThreadMessageOptimistic,
+  updatePrivateNoteThreadMessageTextOptimistic,
+  updatePrivateNoteThreadMessageImagesOptimistic,
+  updatePrivateNoteThreadMessageReactionsOptimistic,
 } = privateNotesSlice.actions;
 
 // Selectors

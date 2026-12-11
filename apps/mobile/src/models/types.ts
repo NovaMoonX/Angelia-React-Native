@@ -38,6 +38,8 @@ export interface UserPrivate {
  * Secret profile — readable only by the user themselves.
  * Stored at `usersSecret/{uid}`.
  */
+export type EmojiSkinTone = 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
+
 export interface UserSecret {
   accountProgress: {
     signUpComplete: boolean;
@@ -46,6 +48,33 @@ export interface UserSecret {
     onboardingComplete: boolean;
   };
   customChannelCount: number;
+  /** Preferred emoji skin tone for reactions and pickers; `null` = default yellow. Owner-only (usersSecret). */
+  emojiSkinTone: EmojiSkinTone | null;
+  /**
+   * Highest app version whose "What's new" the user has seen or skipped (e.g. "1.0.10").
+   * New accounts start at the version they signed up on; `null` = never recorded (existing accounts).
+   * Owner-only (usersSecret), so it follows the account across devices.
+   */
+  lastSeenWhatsNewVersion: string | null;
+}
+
+/** One line in a "What's new" release: keep titles short and friendly. */
+export interface WhatsNewEntry {
+  emoji: string;
+  title: string;
+  description?: string;
+}
+
+/** What shipped in one app version. See `src/constants/whatsNew.ts` for the rules. */
+export interface WhatsNewRelease {
+  /** Semantic version, matching `APP_VERSION` when it ships (e.g. "1.0.10"). */
+  version: string;
+  /** Release date, `YYYY-MM-DD`. Used for the 90-day cutoff on the combined modal. */
+  date: string;
+  /** Whether the "What's new" modal fires for this release. The Account history lists every release. */
+  showModal: boolean;
+  /** At most 5 entries; bug fixes get at most one combined "Fixes and polish" line. */
+  entries: WhatsNewEntry[];
 }
 
 /**
@@ -54,7 +83,7 @@ export interface UserSecret {
  */
 export interface User extends UserPublic, UserPrivate, UserSecret {}
 
-export type NewUser = Omit<User, 'joinedAt' | 'accountProgress' | 'customChannelCount' | 'status'>;
+export type NewUser = Omit<User, 'joinedAt' | 'accountProgress' | 'customChannelCount' | 'status' | 'emojiSkinTone' | 'lastSeenWhatsNewVersion'>;
 
 export interface FcmTokenEntry {
   /** Stable per-device ID stored locally in AsyncStorage. */
@@ -146,6 +175,17 @@ export interface Channel {
 
 export type NewChannel = Omit<Channel, 'id' | 'isDaily' | 'inviteCode' | 'createdAt' | 'markedForDeletionAt'>;
 
+/** Sanitized circle metadata for public invite links (readable without auth). */
+export interface PublicChannelInvitePreview {
+  channelId: string;
+  inviteCode: string;
+  name: string;
+  description: string;
+  subscriberCount: number;
+  ownerId: string;
+  markedForDeletionAt: number | null;
+}
+
 export interface MediaItem {
   type: 'image' | 'video' | 'audio';
   url: string;
@@ -222,9 +262,44 @@ export interface Message {
   text: string;
   timestamp: number;
   parentId: string | null;
+  /** Top-level thread anchor; null for root messages. */
+  rootId?: string | null;
+  /** Original top-level comment when replying at depth 2. */
+  grandparentId?: string | null;
   reactions: Record<string, string[]>;
   /** System messages (e.g. "joined with 🎉") have no real author interaction. */
   isSystem?: boolean;
+  /**
+   * Photos (or GIFs) attached to the message, in order; absent or empty for text-only messages.
+   * Stored under the post's Storage folder so they're deleted with the post. `text` may be empty
+   * when there are images.
+   */
+  images?: MessageImage[];
+}
+
+/** A photo or GIF attached to a conversation or private-note thread message. */
+export interface MessageImage {
+  /** Firebase Storage download URL (a local file URI only while an optimistic message is sending). */
+  url: string;
+  /**
+   * Storage path, used to delete the file with the message:
+   * - conversation: `posts/{postId}/messages/{uploaderId}/{fileName}`
+   * - private-note thread: `posts/{postId}/privateNotes/{noteId}/{uploaderId}/{fileName}`
+   */
+  storagePath: string;
+  width: number;
+  height: number;
+  /** e.g. `image/jpeg`, `image/gif`. */
+  mimeType: string;
+}
+
+/** A picked image waiting to be sent with a message (local file, not uploaded yet). */
+export interface PendingMessageImage {
+  uri: string;
+  width: number;
+  height: number;
+  mimeType: string;
+  fileName: string | null;
 }
 
 export interface ChannelColorOption {

@@ -10,6 +10,7 @@
   "scripts": {
     "start": "expo start",
     "start:clean": "expo start --clear",
+    "start:emulators": "EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true expo start",
     "android:devices": "adb kill-server && adb start-server && adb devices",
     "ios": "expo run:ios --device",
     "ios:clean": "expo run:ios --device --no-build-cache",
@@ -42,7 +43,18 @@
     "deploy:rules": "firebase deploy --only firestore:rules,storage",
     "deploy:indexes": "firebase deploy --only firestore:indexes",
     "deploy:functions": "cd functions && npm run build && firebase deploy --only functions",
-    "deploy:all": "cd functions && npm run build && cd .. && firebase deploy --only firestore:rules,firestore:indexes,storage,functions"
+    "deploy:all": "cd functions && npm run build && cd .. && firebase deploy --only firestore:rules,firestore:indexes,storage,functions",
+    "emulators": "npm --prefix functions run build && firebase emulators:start --project angelia-020726 --only auth,firestore,functions,storage",
+    "seed": "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9109 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9209 GCLOUD_PROJECT=angelia-020726 tsx scripts/seed.ts",
+    "seed:reset": "npm run seed -- --reset",
+    "release:publish-version": "tsx scripts/publishAppVersion.ts",
+    "release:wait-testflight": "tsx scripts/waitForTestFlight.ts",
+    "release:setup": "bash scripts/releaseSetup.sh",
+    "release:check": "bash scripts/releaseSetup.sh --check",
+    "release:check-access": "tsx scripts/checkReleaseAccess.ts",
+    "release:check-whats-new": "tsx scripts/checkWhatsNew.ts",
+    "release:ota": "bash scripts/releaseOta.sh",
+    "release:rollback-version": "tsx scripts/rollbackAppVersion.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -107,6 +119,8 @@
   "devDependencies": {
     "@types/react": "~19.2.2",
     "@types/uuid": "^10.0.0",
+    "firebase-admin": "^13.10.0",
+    "tsx": "^4.23.15",
     "typescript": "~5.9.2"
   },
   "overrides": {

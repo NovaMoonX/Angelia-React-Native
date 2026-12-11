@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
 	Animated,
+	AppState,
 	NativeSyntheticEvent,
 	NativeScrollEvent,
 	Platform,
@@ -28,13 +29,13 @@ import { SkeletonPostCard } from '@/components/SkeletonPostCard';
 import { isStatusActive } from '@/components/NowStatusBadge';
 import { NowStatusModal } from '@/components/NowStatusModal';
 import { OnboardingWelcomeModal } from '@/components/OnboardingWelcomeModal';
-import { BetaUpdateModal } from '@/components/BetaUpdateModal';
+import { WhatsNewModal } from '@/components/WhatsNewModal';
 import { AppVersionUpdateModal } from '@/components/AppVersionUpdateModal';
 import { AppMessageModal } from '@/components/AppMessageModal';
 import { FeedbackFormModal } from '@/components/FeedbackFormModal';
 import { FeedChannelFilterModal, type ChannelFilterState } from '@/components/FeedChannelFilterModal';
 import { EmojiPicker } from '@/components/EmojiPicker';
-import { NewPostsPill, type NewPostsPillRef } from '@/components/NewPostsPill';
+import { NewPostsPill } from '@/components/NewPostsPill';
 import { hasUserReactedToPost, isPostExpiringSoon } from '@/lib/post/post.utils';
 import { getSuggestedReactionEmojis } from '@/lib/reaction/reaction.utils';
 import { formatTimeRemaining } from '@/lib/timeUtils';
@@ -54,21 +55,28 @@ import { useAutoCompleteTasks } from '@/hooks/useAutoCompleteTasks';
 import { useAuthorPostActivity } from '../../hooks/useAuthorPostActivity';
 import { useFeedReactionHint } from '@/hooks/useFeedReactionHint';
 import { useFeedModals } from '@/hooks/useFeedModals';
+import { useNewPostsPills } from '@/hooks/useNewPostsPills';
 
 import {
 	BETA_FEEDBACK_FORM_URL,
-	FEED_SESSION_SCROLLED_KEY,
 	NOTIFICATION_SETTINGS_NOTICE_ACCENT,
 	NOTIFICATION_SETTINGS_NOTICE_BADGE_SEEN_KEY,
 	NOTIFICATION_SETTINGS_NOTICE_SEEN_KEY,
 	NOTIFICATION_SETTINGS_NOTICE_VERSION,
 	POST_TIERS,
 } from '@/models/constants';
+import { selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import type { Post, PostTier, Reaction, UserStatus } from '@/models/types';
 
 const INITIAL_PAGE = 10;
 const LOAD_MORE = 3;
 const FILTERING_INDICATOR_DURATION = 400;
+// Gap between the header (or the top of the list) and a post a new-posts pill scrolls to.
+const NEW_POST_SCROLL_GAP = 8;
+// The "new posts below" pill floats above the bottom controls: the scroll-to-top button's top
+// edge sits at insets.bottom + 130 (40pt button at +90), the help button's at +116, the FAB's at
+// +80 and Beta Feedback's at +64. 140 leaves 10pt over the tallest and centres clear of all four.
+const NEW_POSTS_BELOW_BOTTOM_OFFSET = 140;
 
 export default function FeedScreen() {
 	const router = useRouter();
@@ -81,6 +89,7 @@ export default function FeedScreen() {
 	const postsLoaded = useAppSelector((state) => state.posts.loaded);
 	const channels = useAppSelector(selectAllChannels);
 	const currentUser = useAppSelector((state) => state.users.currentUser);
+	const emojiSkinTone = useAppSelector(selectEmojiSkinTone);
 	const isDemo = useAppSelector((state) => state.demo.isActive);
 	const hasPendingActivity = useAppSelector(selectHasAnyPendingActivity);
 	const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
@@ -90,10 +99,6 @@ export default function FeedScreen() {
 
 	useFocusEffect(
 		useCallback(() => {
-			// If we're already at/near the top of the feed when focusing, notify
-			// the pill so it dismisses any new posts that are already visible.
-			newPostsPillRef.current?.notifyScrollY(prevScrollY.current);
-
 			let timeoutId: ReturnType<typeof setTimeout> | null = null;
 			let idleCallbackId: number | null = null;
 			const runRefresh = () => {};
@@ -141,7 +146,7 @@ export default function FeedScreen() {
 	const isAutoCompletingTasks = useAutoCompleteTasks();
 
 	// Centralized feed modal priority system.
-	const { activeModal, mobileConfig, deviceVersion, targetVersion, closeOnboarding, closeBetaUpdate, closeAppVersion, closeAppMessage, closeFeedbackForm } = useFeedModals();
+	const { activeModal, whatsNewEntries, mobileConfig, deviceVersion, targetVersion, closeOnboarding, closeWhatsNew, closeAppVersion, closeAppMessage, closeFeedbackForm } = useFeedModals();
 	const { showFeedReactionHint, dismissFeedReactionHint, markFeedReactionHintUsed } = useFeedReactionHint(currentUser?.id);
 
 	const [channelFilter, setChannelFilter] = useState<ChannelFilterState>({ mode: 'all', specificIds: [] });
@@ -162,24 +167,32 @@ export default function FeedScreen() {
 	const didRunColdLaunchInitRef = useRef(false);
 	const didRunFilterEffectRef = useRef(false);
 
-	// Cold-launch: scroll to top once per app session. Within-session navigation
-	// (e.g. going to notifications and back) preserves the user's scroll position.
-	useEffect(() => {
-		if (didRunColdLaunchInitRef.current) return;
-		didRunColdLaunchInitRef.current = true;
-		void AsyncStorage.getItem(FEED_SESSION_SCROLLED_KEY).then((value) => {
-			if (value === 'true') return null;
-			// Cold launch — scroll to top after posts are rendered
-			void AsyncStorage.setItem(FEED_SESSION_SCROLLED_KEY, 'true');
-			setTimeout(() => {
-				flatListRef.current?.scrollToIndex({ index: 0, animated: false });
-			}, 300);
-			return null;
-		});
-	}, []);
-
 	const reactionPickerOpenRef = useRef(false);
 	const flatListRef = useRef<FlashListRef<Post>>(null);
+
+	// Opening the app — a cold start, or coming back from the background — always starts at the
+	// top of the feed. Posts arrive one circle at a time while it loads, and FlashList keeps the
+	// visible post anchored when newer posts land above it, so one scroll isn't enough: hold the
+	// list at the top while posts keep arriving, until the person first touches it.
+	// Moving between screens within a session keeps the scroll position.
+	const pinToTopRef = useRef(true);
+	useEffect(() => {
+		let wasBackgrounded = false;
+		const subscription = AppState.addEventListener('change', (nextState) => {
+			if (nextState === 'background') {
+				wasBackgrounded = true;
+				return;
+			}
+			if (nextState === 'active' && wasBackgrounded) {
+				wasBackgrounded = false;
+				pinToTopRef.current = true;
+				flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+			}
+		});
+		return () => {
+			subscription.remove();
+		};
+	}, []);
 
 	// Animated dots for filtering indicator
 	const filteringOpacity = useRef(new Animated.Value(0)).current;
@@ -203,22 +216,6 @@ export default function FeedScreen() {
 	const headerVisible = useRef(true);
 	const headerAnimation = useRef<Animated.CompositeAnimation | null>(null);
 	const [scrolledPast, setScrolledPast] = useState(false);
-	const [firstFullyVisiblePostId, setFirstFullyVisiblePostId] = useState<string | null>(null);
-
-	// Ref to the new-posts pill so onScroll can notify it of the current Y position.
-	const newPostsPillRef = useRef<NewPostsPillRef>(null);
-	const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-		const firstVisibleToken = viewableItems.find((token) => {
-			return token.index === 0 && token.isViewable;
-		});
-		const firstVisibleTokenItem = firstVisibleToken?.item as { id?: string } | undefined;
-		const firstVisibleId = typeof firstVisibleTokenItem?.id === 'string' ? firstVisibleTokenItem.id : null;
-		setFirstFullyVisiblePostId((prev) => {
-			if (prev === firstVisibleId) return prev;
-			return firstVisibleId;
-		});
-	}).current;
-	const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 98 }).current;
 
 	const channelFilterLabel = useMemo(() => {
 		const expiringPrefix = expiringSoonMenuFilter ? '⏳ ' : '';
@@ -324,12 +321,69 @@ export default function FeedScreen() {
 		}).length;
 	}, [allowedChannelIds, currentUser, isPostExpiringInFeed, matchesPriorityFilter, posts]);
 
-	const filteredPosts = useMemo(() => {
-		const sorted = [...scopedFeedPosts].sort((a, b) => {
+	const sortedFeedPosts = useMemo(() => {
+		return [...scopedFeedPosts].sort((a, b) => {
 			return sortOrder === 'newest' ? b.timestamp - a.timestamp : a.timestamp - b.timestamp;
 		});
-		return sorted.slice(0, displayCount);
-	}, [displayCount, scopedFeedPosts, sortOrder]);
+	}, [scopedFeedPosts, sortOrder]);
+	const filteredPosts = useMemo(() => {
+		return sortedFeedPosts.slice(0, displayCount);
+	}, [displayCount, sortedFeedPosts]);
+
+	// The two new-posts pills (above / below what is on screen). They count the whole sorted feed,
+	// not just the loaded page, so "N new ↓" is the real total. A post is seen the moment it is
+	// viewable, so while the feed is pinned to the top the posts that load in on screen count as
+	// seen as they appear.
+	const isFeedFiltered =
+		channelFilter.mode !== 'all' || priorityFilter.length > 0 || expiringSoonMenuFilter || expiringUnreactedQuickFilter;
+	const newPostPills = useNewPostsPills(sortedFeedPosts, { canAdvanceLastSeen: !isFeedFiltered });
+	const { onViewableChange, markSeen } = newPostPills;
+	const viewabilityConfigCallbackPairs = useMemo(
+		() => [
+			{
+				// Half of a post on screen counts as seen. viewAreaCoveragePercentThreshold at a low value
+				// over-reported (posts below the fold came back viewable at launch and were marked seen).
+				viewabilityConfig: { itemVisiblePercentThreshold: 50, minimumViewTime: 250 },
+				onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+					onViewableChange(viewableItems);
+				},
+			},
+			{
+				// A post taller than two screens never shows half of itself; it counts as seen once it
+				// fills most of the screen.
+				viewabilityConfig: { viewAreaCoveragePercentThreshold: 90, minimumViewTime: 250 },
+				onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+					markSeen(viewableItems);
+				},
+			},
+		],
+		[markSeen, onViewableChange],
+	);
+
+	// FlashList only reports viewability when the set of visible indices changes. A post landing at
+	// index 0 while the list autoscrolls to show it leaves the same indices visible, so ask for a
+	// fresh report whenever the list changes or the pills could point at a post that is on screen.
+	useEffect(() => {
+		const frame = requestAnimationFrame(() => {
+			flatListRef.current?.recomputeViewableItems();
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+		};
+	}, [filteredPosts]);
+
+	// While pinned (see pinToTopRef), keep the list at the top as more posts load in.
+	useEffect(() => {
+		if (!pinToTopRef.current || filteredPosts.length === 0) {
+			return undefined;
+		}
+		const frame = requestAnimationFrame(() => {
+			flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+		};
+	}, [filteredPosts]);
 
 	const hasMore = useMemo(() => {
 		return displayCount < scopedFeedPosts.length;
@@ -540,6 +594,52 @@ export default function FeedScreen() {
 		[headerTranslateY],
 	);
 
+	// Tapping a pill scrolls to the nearest unseen post on its side; the post is marked seen as it
+	// appears (viewability), and the pill counts down. The top of the list scrolls to offset 0.
+	const handleNewPostsAbovePress = useCallback(() => {
+		const target = newPostPills.above[newPostPills.above.length - 1];
+		if (!target) return;
+		const index = sortedFeedPosts.findIndex((post) => post.id === target.id);
+		if (index < 0) return;
+		if (index === 0) {
+			flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+			return;
+		}
+		// Scrolling up reveals the header, so land the post under it.
+		if (!headerVisible.current) {
+			headerVisible.current = true;
+			animateHeader(0, 200);
+		}
+		flatListRef.current?.scrollToIndex({
+			index,
+			animated: true,
+			viewPosition: 0,
+			viewOffset: -(headerHeight + NEW_POST_SCROLL_GAP),
+		});
+	}, [animateHeader, headerHeight, newPostPills.above, sortedFeedPosts]);
+
+	const handleNewPostsBelowPress = useCallback(() => {
+		const target = newPostPills.below[0];
+		if (!target) return;
+		const index = sortedFeedPosts.findIndex((post) => post.id === target.id);
+		if (index < 0) return;
+		const scroll = () => {
+			flatListRef.current?.scrollToIndex({
+				index,
+				animated: true,
+				viewPosition: 0,
+				viewOffset: -((headerVisible.current ? headerHeight : 0) + NEW_POST_SCROLL_GAP),
+			});
+		};
+		if (index >= displayCount) {
+			// Not loaded yet: load through it (plus a little after), then scroll once it's laid out.
+			setDisplayCount(index + 3);
+			requestAnimationFrame(() => requestAnimationFrame(scroll));
+			return;
+		}
+		scroll();
+	}, [displayCount, headerHeight, newPostPills.below, sortedFeedPosts]);
+
 	const onScroll = useCallback(
 		(event: NativeSyntheticEvent<NativeScrollEvent>) => {
 			const currentY = event.nativeEvent.contentOffset.y;
@@ -547,7 +647,6 @@ export default function FeedScreen() {
 			if (!didPrimeScrollRef.current) {
 				didPrimeScrollRef.current = true;
 				prevScrollY.current = currentY;
-				newPostsPillRef.current?.notifyScrollY(currentY);
 				setScrolledPast(currentY > 100);
 				return;
 			}
@@ -559,11 +658,13 @@ export default function FeedScreen() {
 				setActiveReactionPeelPostId(null);
 			}
 
-			if (isUserScrollingRef.current) {
-				if (currentY <= 0 && !headerVisible.current) {
-					headerVisible.current = true;
-					animateHeader(0, 150);
-				} else if (delta > 5 && currentY > threshold && headerVisible.current) {
+			// At the very top the header always shows, however the list got there (a finger, the
+			// new-posts pill, or opening the app).
+			if (currentY <= 0 && !headerVisible.current) {
+				headerVisible.current = true;
+				animateHeader(0, 150);
+			} else if (isUserScrollingRef.current) {
+				if (delta > 5 && currentY > threshold && headerVisible.current) {
 					headerVisible.current = false;
 					animateHeader(-threshold, 200);
 				} else if (delta < -5 && !headerVisible.current) {
@@ -571,10 +672,6 @@ export default function FeedScreen() {
 					animateHeader(0, 200);
 				}
 			}
-
-			// Notify the new-posts pill of the current scroll position so it can
-			// auto-dismiss when the user scrolls back to the top.
-			newPostsPillRef.current?.notifyScrollY(currentY);
 
 			setScrolledPast(currentY > 100);
 			prevScrollY.current = currentY;
@@ -637,6 +734,7 @@ export default function FeedScreen() {
 				reactions: item.reactions,
 				currentUserId: currentUser?.id ?? null,
 				max: 10,
+				skinTone: emojiSkinTone,
 			});
 
 			return (
@@ -671,6 +769,7 @@ export default function FeedScreen() {
 			openFeedReactionPill,
 			openFeedReactionPicker,
 			router,
+			emojiSkinTone,
 		],
 	);
 
@@ -694,9 +793,14 @@ export default function FeedScreen() {
 					data={filteredPosts}
 					keyExtractor={(item) => item.id}
 					renderItem={renderPost}
-					onViewableItemsChanged={onViewableItemsChanged}
-					viewabilityConfig={viewabilityConfig}
+					viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs}
 					onScroll={onScroll}
+					onTouchStart={() => {
+						pinToTopRef.current = false;
+					}}
+					// When someone is already at the top, show posts that arrive above instead of
+					// keeping the old first post in place and hiding the new ones above the fold.
+					maintainVisibleContentPosition={{ autoscrollToTopThreshold: 48 }}
 					onScrollBeginDrag={() => {
 						isUserScrollingRef.current = true;
 					}}
@@ -775,13 +879,25 @@ export default function FeedScreen() {
 				<Animated.View style={[styles.filteringDot, { backgroundColor: theme.primary }, dot3AnimatedStyle]} />
 			</Animated.View>
 
-			{/* New-posts pill — always rendered; the component decides its own visibility */}
+			{/* New-posts pills — always rendered; each shows only while its side has unseen posts */}
 			<NewPostsPill
-				ref={newPostsPillRef}
-				topOffset={headerHeight + 10}
-				onRequestScrollToTop={scrollToTop}
-				firstPostId={filteredPosts[0]?.id ?? null}
-				firstFullyVisiblePostId={firstFullyVisiblePostId}
+				direction='above'
+				posts={newPostPills.above}
+				offset={headerHeight + 10}
+				// Follows the header as it slides away, ending just under the status bar.
+				followY={headerTranslateY.interpolate({
+					inputRange: [-Math.max(headerHeight, 1), 0],
+					outputRange: [insets.top - headerHeight, 0],
+					extrapolate: 'clamp',
+				})}
+				onPress={handleNewPostsAbovePress}
+			/>
+			<NewPostsPill
+				direction='below'
+				posts={newPostPills.below}
+				offset={insets.bottom + NEW_POSTS_BELOW_BOTTOM_OFFSET}
+				hidden={fabExpanded}
+				onPress={handleNewPostsBelowPress}
 			/>
 
 			{/* Animated header — absolute so it slides up without affecting FlashList layout */}
@@ -1161,9 +1277,10 @@ export default function FeedScreen() {
 				visible={activeModal === 'onboarding'}
 				onClose={closeOnboarding}
 			/>
-			<BetaUpdateModal
-				visible={activeModal === 'betaUpdate'}
-				onClose={closeBetaUpdate}
+			<WhatsNewModal
+				visible={activeModal === 'whatsNew'}
+				entries={whatsNewEntries}
+				onClose={closeWhatsNew}
 			/>
 			<AppVersionUpdateModal
 				visible={activeModal === 'appVersion'}

@@ -91,6 +91,16 @@ npm run env:pull     # writes .env.development
 | `npm run deploy:functions` | Build and deploy Cloud Functions to Firebase. Run after editing anything in `functions/src/`. |
 | `npm run deploy:all` | Build and deploy everything — Firestore rules, Storage rules, and Cloud Functions — in one command. |
 
+#### Releases
+
+| Script | When to run |
+|---|---|
+| `npm run release:setup` | **One-time release setup** (also from the repo root). Signs you in where needed, sets the GitHub secrets/variables, EAS credentials and the deploy account's roles, and walks you through the browser-only steps. Safe to re-run. See [docs/release-process.md](./docs/release-process.md). |
+| `npm run release:check` | Read-only check of everything the setup does, plus the release workflow's preflight. Add `EXPO_TOKEN=<token>` in front to check the EAS credentials too. |
+| `npm run release:ota -- --message "<what changed>" [--dry-run]` | Publish a JavaScript-only update to every production build with the same native code, in one command (also from the repo root). Refuses if native code changed. A merge to `main` already does this on its own when it can. See [docs/release-process.md](./docs/release-process.md#4-over-the-air-updates). |
+| `npm run release:rollback-version -- --from <x.y.z> --to <x.y.z> [--dry-run]` | Lower the `appConfig/mobile` version gate after a broken release. See [docs/rollback.md](./docs/rollback.md). |
+| `npm run release:publish-version` / `release:wait-testflight` / `release:check-access` | Used by `mobile-release.yml`; run by hand only as described in the release docs. |
+
 > **Before committing:** Run `npm run ts:check` and `npm run lint`. Both must pass cleanly.
 
 ---

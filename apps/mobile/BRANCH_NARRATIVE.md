@@ -180,7 +180,7 @@ Edit mode now hides Reset entirely, so the top bar stays focused on Cancel and S
 	Reworks the screen into a multi-record queue with 3-minute auto-stop, clip list management, playback preview, title/caption inputs, and explicit iOS audio-mode switching before and after capture.
 - File: [src/components/AudioAttachmentPlayer.tsx](src/components/AudioAttachmentPlayer.tsx)
 	Adds optional title rendering so named audio clips display consistently in feed/detail/full-view contexts.
-- File: [src/components/MediaViewerModal.tsx](src/components/MediaViewerModal.tsx)
+- File: src/components/MediaViewerModal.tsx (since replaced by [src/components/media/MediaGalleryViewer.tsx](src/components/media/MediaGalleryViewer.tsx))
 	Supports forwarding audio titles to the full-view audio player.
 - File: [src/components/PostCreateMediaUploader.tsx](src/components/PostCreateMediaUploader.tsx)
 	Extends draft media typing for audio title/duration metadata.
@@ -262,7 +262,7 @@ Edit mode now hides Reset entirely, so the top bar stays focused on Cancel and S
 | `src/models/types.ts` | Adds `Post.lastEditedAt` field |
 | `src/app/(protected)/audio-record.tsx` | Multi-clip audio recording flow with per-clip metadata editing |
 | `src/components/AudioAttachmentPlayer.tsx` | Audio title display support |
-| `src/components/MediaViewerModal.tsx` | Audio title plumbing for full-view playback |
+| `src/components/MediaViewerModal.tsx` (now `media/MediaGalleryViewer.tsx`) | Audio title plumbing for full-view playback |
 | `firestore.rules` | Prevents non-author update paths from mutating editable post content fields |
 | `src/hooks/useAuthorPostActivity.ts` | Correct unread separation across reaction/message/private-note activity |
 | `src/models/constants.ts` | Shared AsyncStorage keys and notification/draft versions |
@@ -351,3 +351,99 @@ A `userInbox` collection drives unread state from a single listener. Cloud Funct
 	Thin wrapper over inbox selectors (no AsyncStorage).
 
 ---
+
+## Feature: Message Actions + Message Reactions (v1.0.10)
+
+### The Problem
+
+Conversation message interactions were split across hidden gestures, and private note replies had no matching action model. Users could not react to individual replies, and message deletion support was missing.
+
+### The Solution
+
+Both Conversation and Private Note Thread screens now use one unified message action entry (long-press or ⋯ button). That action sheet supports reply/react/edit/delete based on context. Message-level emoji reactions now work inline with optimistic updates, and reaction chips show who reacted.
+
+### Technical Detail
+
+- File: [src/hooks/useMessageActions.ts](src/hooks/useMessageActions.ts)  
+	Shared action orchestration for conversation and private-note message flows.
+- File: [src/components/conversation/MessageActionSheet.tsx](src/components/conversation/MessageActionSheet.tsx)  
+	Unified action surface for Reply/React/Edit/Delete.
+- File: [src/components/conversation/MessageReactionRow.tsx](src/components/conversation/MessageReactionRow.tsx)  
+	Inline reaction chips showing counts and participant names.
+- File: [src/components/conversation/ConversationMessage.tsx](src/components/conversation/ConversationMessage.tsx)  
+	Adds ⋯ action button, avatar profile-open tap handling, and inline reactions.
+- File: [src/store/actions/conversationActions.ts](src/store/actions/conversationActions.ts)  
+	Adds optimistic message reaction toggles and delete thunk for conversation messages.
+- File: [src/store/actions/privateNoteThreadActions.ts](src/store/actions/privateNoteThreadActions.ts)  
+	Adds optimistic edit/reaction/delete thunks for private-note thread replies.
+- File: [src/store/slices/conversationSlice.ts](src/store/slices/conversationSlice.ts)  
+	Adds optimistic reducers for message reactions and deletes.
+- File: [src/store/slices/privateNotesSlice.ts](src/store/slices/privateNotesSlice.ts)  
+	Adds optimistic reducers for private-note thread edit/reaction updates.
+- File: [src/services/firebase/firestore.ts](src/services/firebase/firestore.ts)  
+	Adds message reaction toggle + delete operations for both conversation and private-note thread paths.
+- File: [firestore.rules](firestore.rules)  
+	Allows participant reaction updates and author-only (non-system) message deletes for both message subcollections.
+
+---
+
+## Feature: Circle Join Links (1.0.10 — `fix/section-1-core-bug-fixes`)
+
+### The Problem
+
+Circle invite links and QR codes could break or show nothing useful when opened before sign-in. Visitors had no way to preview the circle they were joining, and stale invite codes could still slip through join requests.
+
+### The Solution
+
+All invite entry points (web link, deep link, QR scan, manual code) route to one public **`circle-invite-link`** screen. Unauthenticated visitors see circle name, description, host, and member count; sign-in/sign-up remembers the invite via `pendingInvite`. Invalid or expired links show a shared **`CircleInviteErrorModal`** instead of a blank screen. Join requests now validate the invite code against the live channel document server-side.
+
+### Technical Detail
+
+- File: [src/app/circle-invite-link.tsx](src/app/circle-invite-link.tsx)
+	Public landing screen; loads `publicChannelInvites/{inviteCode}`; handles auth, pending invite, and join request.
+- File: [src/services/firebase/firestore.ts](src/services/firebase/firestore.ts)
+	`buildPublicChannelInvitePreview`, sync on create/update/delete/refresh, `getPublicChannelInvitePreview`, invite-code validation in `createJoinRequest`.
+- File: [firestore.rules](firestore.rules)
+	Public read on `publicChannelInvites`; host-only writes.
+- File: [src/app/scan-qr.tsx](src/app/scan-qr.tsx), [src/app/invite/[channelId]/[inviteCode].tsx](src/app/invite/[channelId]/[inviteCode].tsx)
+	Route QR and deep links to the unified screen.
+- File: [functions/src/index.ts](functions/src/index.ts)
+	`backfillPublicChannelInvitePreviews` — one-time HTTPS backfill for existing custom circles.
+- File: [docs/2026/06/11/CIRCLE_JOIN_LINKS.md](../../docs/2026/06/11/CIRCLE_JOIN_LINKS.md)
+	Durable feature reference, deploy steps, and backfill runbook.
+
+---
+
+---
+
+## Feature: Photos and GIFs in Messages
+
+### The Problem
+
+Conversations and private notes were text only, and GIFs posted to the feed froze on their first frame because every picked image was re-encoded as a JPEG.
+
+### The Solution
+
+Up to 5 photos or GIFs can go with any conversation message or private-note reply, shown as one photo or a grid, with full screen on tap. Messages one person sends back to back read as one burst. Photos live in the post's own Storage folder, so they go when the post is deleted (right away) or expires. GIFs skip compression everywhere.
+
+### Technical Detail
+
+- Feature doc: [docs/2026/12/02/MESSAGE_IMAGES.md](../../docs/2026/12/02/MESSAGE_IMAGES.md) (data model, rules, file map).
+- Testing: [TESTING.md → Feature 12](TESTING.md#feature-12-photos-and-gifs-in-messages).
+
+---
+
+## Feature: What's New, Once Per Version
+
+### The Problem
+
+The update modal showed whenever a constant changed, which with releases on every merge would mean one modal per PR, and someone who skipped a version never saw its notes.
+
+### The Solution
+
+Each app version ships up to 5 entries; the modal shows once per version, combines anything skipped (newest 3 releases within 90 days), remembers what you've seen on your account, never shows for new accounts, and keeps a history in Account. A release can't ship a new version without its entry.
+
+### Technical Detail
+
+- Feature doc: [docs/2026/12/02/WHATS_NEW_PER_VERSION.md](../../docs/2026/12/02/WHATS_NEW_PER_VERSION.md).
+

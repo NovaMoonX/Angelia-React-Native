@@ -27,7 +27,6 @@ import { respondToJoinRequest, respondToCircleInviteRequest } from '@/store/acti
 import { ScreenHeader } from '@/components/ScreenHeader';
 import type { UserInboxItem } from '@/models/types';
 import {
-  NOTIFICATION_SETTINGS_NOTICE_ACCENT,
   NOTIFICATION_SETTINGS_NOTICE_BADGE_SEEN_KEY,
   NOTIFICATION_SETTINGS_NOTICE_SEEN_KEY,
   NOTIFICATION_SETTINGS_NOTICE_VERSION,
@@ -53,9 +52,6 @@ export default function NotificationsScreen() {
   const pendingCircleInvites = incomingCircleInvites.filter((r) => r.status === 'pending');
   const pendingConnRequests = incomingConnRequests.filter((r) => r.status === 'pending');
   const [showSettingsReleaseNotice, setShowSettingsReleaseNotice] = useState(false);
-  const settingsNoticeAccent = NOTIFICATION_SETTINGS_NOTICE_ACCENT;
-  const settingsNoticeBackground = `${NOTIFICATION_SETTINGS_NOTICE_ACCENT}1F`;
-  const settingsNoticeBorder = `${NOTIFICATION_SETTINGS_NOTICE_ACCENT}66`;
 
   const refreshSettingsReleaseNotice = useCallback(() => {
     void AsyncStorage.getItem(
@@ -305,24 +301,28 @@ export default function NotificationsScreen() {
             style={({ pressed }) => [
               styles.settingsRow,
               {
-                backgroundColor: settingsNoticeBackground,
-                borderColor: settingsNoticeBorder,
+                // A plain card with theme text: tinted text on a same-hue tint read poorly.
+                backgroundColor: theme.card,
+                borderColor: theme.border,
                 opacity: pressed ? 0.8 : 1,
               },
             ]}
           >
             <View style={styles.settingsRowLeft}>
-              <Text style={[styles.settingsRowEmoji, { color: settingsNoticeAccent }]}>✨</Text>
+              {/* Solid circle: primary on its own pale tint measured 2.8:1, under 3:1 for icons. */}
+              <View style={[styles.settingsRowIcon, { backgroundColor: theme.primary }]}>
+                <Feather name="sliders" size={16} color={theme.primaryForeground} />
+              </View>
               <View style={styles.settingsRowTextWrap}>
-                <Text style={[styles.settingsRowTitle, { color: settingsNoticeAccent }]}> 
-                  New Notification Controls
+                <Text style={[styles.settingsRowTitle, { color: theme.foreground }]}>
+                  New notification controls
                 </Text>
-                <Text style={[styles.settingsRowSub, { color: settingsNoticeAccent }]}> 
-                  You can now whether new reactions or messages for your posts ping you. Both are enabled by default. 
+                <Text style={[styles.settingsRowSub, { color: theme.mutedForeground }]}>
+                  Choose whether new reactions and messages on your posts notify you. Both are on by default.
                 </Text>
               </View>
             </View>
-            <Feather name="chevron-right" size={18} color={settingsNoticeAccent} style={styles.settingsRowChevron} />
+            <Feather name="chevron-right" size={18} color={theme.mutedForeground} style={styles.settingsRowChevron} />
           </Pressable>
         )}
 
@@ -572,7 +572,8 @@ const styles = StyleSheet.create({
   },
   settingsRowLeft: {
     flexDirection: 'row',
-    alignItems: 'center',
+    // The icon sits on the title's line (design-ux: a leading icon sits on its text's first line).
+    alignItems: 'flex-start',
     gap: 12,
     flex: 1,
   },
@@ -580,11 +581,18 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingRight: 8,
   },
-  settingsRowEmoji: {
-    fontSize: 26,
+  // 32pt circle; the title's 20pt line starts 6pt down so its centre meets the circle's.
+  settingsRowIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   settingsRowTitle: {
     fontSize: 15,
+    lineHeight: 20,
+    marginTop: 6,
     fontWeight: '700',
   },
   settingsRowSub: {

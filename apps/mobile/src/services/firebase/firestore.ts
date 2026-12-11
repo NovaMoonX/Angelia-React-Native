@@ -6,6 +6,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  deleteDoc,
   runTransaction,
   onSnapshot,
   query,
@@ -16,14 +17,17 @@ import {
   arrayRemove,
 } from '@react-native-firebase/firestore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
-import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem } from '@/models/types';
+import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone } from '@/models/types';
 import {
+  APP_VERSION,
   DAILY_CHANNEL_SUFFIX,
   DEFAULT_WIND_DOWN_PROMPT,
   DEFAULT_POST_ACTIVITY_NOTIFICATION_SETTINGS,
   createDefaultCirclePostNotificationSettings,
 } from '@/models/constants';
 import { generateId } from '@/utils/generateId';
+import { normalizeMessageList } from '@/lib/conversation/threadLineage';
+import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 
 // const db = getFirestore();
 const getDb = () => getFirestore();
@@ -53,6 +57,8 @@ const DEFAULT_USER_SECRET: UserSecret = {
     onboardingComplete: false,
   },
   customChannelCount: 0,
+  emojiSkinTone: null,
+  lastSeenWhatsNewVersion: null,
 };
 
 /** Merges the three user sub-documents into a single User object. */
@@ -67,6 +73,10 @@ function mergeUserDocs(
     funFact: priv?.funFact ?? '',
     status: priv?.status ?? null,
     ...(secret ?? DEFAULT_USER_SECRET),
+    // Accounts created before skin tones existed have no field: default to yellow.
+    emojiSkinTone: secret?.emojiSkinTone ?? null,
+    // Accounts created before "What's new" followed the account have no field.
+    lastSeenWhatsNewVersion: secret?.lastSeenWhatsNewVersion ?? null,
   };
 }
 
@@ -130,6 +140,9 @@ export async function createUserProfile(userData: NewUser): Promise<void> {
       onboardingComplete: false,
     },
     customChannelCount: 0,
+    emojiSkinTone: null,
+    // A brand-new account has nothing to catch up on: start it at the version it signed up on.
+    lastSeenWhatsNewVersion: APP_VERSION,
   };
   await Promise.all([
     setDoc(doc(getDb(), 'usersPublic', userData.id), publicData),
@@ -140,6 +153,16 @@ export async function createUserProfile(userData: NewUser): Promise<void> {
 
 export async function savePublicProfile(uid: string, data: Pick<UserPublic, 'id' | 'firstName' | 'lastName' | 'avatar' | 'avatarUrl'>): Promise<void> {
   await setDoc(doc(getDb(), 'usersPublic', uid), { ...data, joinedAt: Date.now() }, { merge: true });
+}
+
+/** Saves the user's preferred emoji skin tone (`null` = default yellow) on their owner-only secret doc. */
+export async function updateEmojiSkinTone(uid: string, emojiSkinTone: EmojiSkinTone | null): Promise<void> {
+  await updateDoc(doc(getDb(), 'usersSecret', uid), { emojiSkinTone });
+}
+
+/** Records the highest app version whose "What's new" the user has seen, on their owner-only secret doc. */
+export async function updateLastSeenWhatsNewVersion(uid: string, version: string): Promise<void> {
+  await updateDoc(doc(getDb(), 'usersSecret', uid), { lastSeenWhatsNewVersion: version });
 }
 
 export async function updateUserProfile(uid: string, data: UpdateUserProfileData): Promise<void> {
@@ -550,6 +573,56 @@ export function subscribeToMobileAppConfig(
 
 // ---- Channel Operations ----
 
+function buildPublicChannelInvitePreview(channel: Channel): PublicChannelInvitePreview | null {
+  if (channel.isDaily === true || !channel.inviteCode || channel.markedForDeletionAt != null) {
+    return null;
+  }
+  return {
+    channelId: channel.id,
+    inviteCode: channel.inviteCode.toUpperCase(),
+    name: channel.name,
+    description: channel.description,
+    subscriberCount: channel.subscribers.length,
+    ownerId: channel.ownerId,
+    markedForDeletionAt: channel.markedForDeletionAt,
+  };
+}
+
+async function setPublicChannelInvitePreview(channel: Channel): Promise<void> {
+  const preview = buildPublicChannelInvitePreview(channel);
+  if (!preview) {
+    return;
+  }
+  await setDoc(doc(getDb(), 'publicChannelInvites', preview.inviteCode), preview);
+}
+
+async function deletePublicChannelInvitePreview(inviteCode: string): Promise<void> {
+  const normalized = inviteCode.toUpperCase();
+  try {
+    await deleteDoc(doc(getDb(), 'publicChannelInvites', normalized));
+  } catch {
+    // ignore missing doc
+  }
+}
+
+export async function getPublicChannelInvitePreview(
+  inviteCode: string,
+): Promise<PublicChannelInvitePreview | null> {
+  const normalized = inviteCode.trim().toUpperCase();
+  if (normalized.length < 8) {
+    return null;
+  }
+  const snap = await getDoc(doc(getDb(), 'publicChannelInvites', normalized));
+  if (!snap.exists) {
+    return null;
+  }
+  const data = snap.data() as PublicChannelInvitePreview;
+  if (data.markedForDeletionAt != null) {
+    return null;
+  }
+  return data;
+}
+
 export async function getChannel(channelId: string): Promise<Channel | null> {
   const snap = await getDoc(doc(getDb(), 'channels', channelId));
   return snap.exists ? (snap.data() as Channel) : null;
@@ -635,6 +708,7 @@ export async function createCustomChannel(channelData: NewChannel): Promise<Chan
     });
   });
 
+  await setPublicChannelInvitePreview(channel);
   return channel;
 }
 
@@ -644,9 +718,15 @@ export async function updateCustomChannel(channel: Channel): Promise<void> {
   void isDaily;
   void createdAt;
   await updateDoc(doc(getDb(), 'channels', id), updateData);
+  await setPublicChannelInvitePreview(channel);
 }
 
 export async function deleteCustomChannel(channelId: string, ownerId: string): Promise<void> {
+  const channelSnap = await getDoc(doc(getDb(), 'channels', channelId));
+  const oldInviteCode = channelSnap.exists
+    ? (channelSnap.data() as Channel).inviteCode
+    : null;
+
   await runTransaction(getDb(), async (transaction) => {
     const secretRef = doc(getDb(), 'usersSecret', ownerId);
     const secretSnap = await transaction.get(secretRef);
@@ -660,16 +740,33 @@ export async function deleteCustomChannel(channelId: string, ownerId: string): P
       customChannelCount: Math.max(0, secretData.customChannelCount - 1),
     });
   });
+
+  if (oldInviteCode) {
+    await deletePublicChannelInvitePreview(oldInviteCode);
+  }
 }
 
 export async function refreshChannelInviteCode(channelId: string): Promise<string> {
   const newCode = generateId('nano').substring(0, 8).toUpperCase();
+  let oldInviteCode: string | null = null;
+  let updatedChannel: Channel | null = null;
+
   await runTransaction(getDb(), async (transaction) => {
     const channelRef = doc(getDb(), 'channels', channelId);
     const channelSnap = await transaction.get(channelRef);
     if (!channelSnap.exists) throw new Error('Channel not found');
+    const channel = channelSnap.data() as Channel;
+    oldInviteCode = channel.inviteCode;
     transaction.update(channelRef, { inviteCode: newCode });
+    updatedChannel = { ...channel, inviteCode: newCode };
   });
+
+  if (oldInviteCode) {
+    await deletePublicChannelInvitePreview(oldInviteCode);
+  }
+  if (updatedChannel) {
+    await setPublicChannelInvitePreview(updatedChannel);
+  }
   return newCode;
 }
 
@@ -701,8 +798,18 @@ export async function createJoinRequest(
     throw new Error('You cannot request to join your own Circle.');
   }
 
+  const channel = await getChannel(channelId);
+  if (!channel || channel.markedForDeletionAt != null) {
+    throw new Error('This Circle could not be found. The invite link may have expired or the Circle might no longer exist.');
+  }
+  if (!channel.inviteCode || channel.inviteCode.toUpperCase() !== inviteCode.trim().toUpperCase()) {
+    throw new Error('This invite code has expired or is invalid.');
+  }
+  if (channel.ownerId !== channelOwnerId) {
+    throw new Error('Invalid circle host for this invite.');
+  }
+
   const id = generateId('nano');
-  void inviteCode;
   const request: ChannelJoinRequest = {
     id,
     channelId,
@@ -1255,6 +1362,58 @@ export async function updateMessageText(
   });
 }
 
+export async function toggleMessageReaction(
+  postId: string,
+  messageId: string,
+  userId: string,
+  emoji: string,
+): Promise<void> {
+  await runTransaction(getDb(), async (transaction) => {
+    const messageRef = doc(getDb(), 'posts', postId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return;
+    }
+
+    const message = messageSnap.data() as Message;
+    const reactions = toggleMessageReactionMap(message.reactions ?? {}, userId, emoji);
+    transaction.update(messageRef, { reactions });
+  });
+}
+
+/**
+ * Removes one photo/GIF (matched by `storagePath`) from a message, keeping the rest in order.
+ * Throws if it would leave a message with no text and no images (delete the message instead).
+ */
+export async function removeMessageImage(
+  postId: string,
+  messageId: string,
+  storagePath: string,
+): Promise<void> {
+  await runTransaction(getDb(), async (transaction) => {
+    const messageRef = doc(getDb(), 'posts', postId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return;
+    }
+
+    const message = messageSnap.data() as Message;
+    const images = message.images ?? [];
+    const remaining = images.filter((image) => image.storagePath !== storagePath);
+    if (remaining.length === images.length) {
+      return;
+    }
+    if (remaining.length === 0 && message.text.trim() === '') {
+      throw new Error('A message needs text or a photo');
+    }
+    transaction.update(messageRef, { images: remaining });
+  });
+}
+
+export async function deleteMessage(postId: string, messageId: string): Promise<void> {
+  await deleteDoc(doc(getDb(), 'posts', postId, 'messages', messageId));
+}
+
 export function subscribeToMessages(
   postId: string,
   callback: (messages: Message[]) => void,
@@ -1266,7 +1425,7 @@ export function subscribeToMessages(
     ),
     (snap) => {
       const messages = snap?.docs?.map((d) => d.data() as Message) ?? [];
-      callback(messages);
+      callback(normalizeMessageList(messages));
     },
     (_error) => {
       // Firestore subscription error — return empty to avoid crash
@@ -1516,6 +1675,33 @@ export function subscribeToPrivateNotesForPost(
 
 
 /**
+ * Subscribes to a single private note document at
+ * `posts/{postId}/privateNotes/{noteId}`.
+ *
+ * Used by the thread screen so it can open straight from a push notification or
+ * inbox item without first visiting the post's notes list. The callback receives
+ * `null` when the note does not exist or the caller is not allowed to read it
+ * (Firestore rules limit reads to the Host and the note's author).
+ */
+export function subscribeToPrivateNote(
+  postId: string,
+  noteId: string,
+  callback: (note: PrivateNote | null) => void,
+  onError?: () => void,
+): () => void {
+  return onSnapshot(
+    doc(getDb(), 'posts', postId, 'privateNotes', noteId),
+    (snap) => {
+      if (!snap) return;
+      callback(snap.exists ? (snap.data() as PrivateNote) : null);
+    },
+    (_error) => {
+      onError?.();
+    },
+  );
+}
+
+/**
  * Writes a reply in a private note thread.
  * Stored at `posts/{postId}/privateNotes/{noteId}/messages/{messageId}`.
  */
@@ -1527,6 +1713,75 @@ export async function addPrivateNoteThreadMessage(
   await setDoc(
     doc(getDb(), 'posts', postId, 'privateNotes', noteId, 'messages', message.id),
     message,
+  );
+}
+
+export async function updatePrivateNoteThreadMessageText(
+  postId: string,
+  noteId: string,
+  messageId: string,
+  text: string,
+): Promise<void> {
+  await updateDoc(
+    doc(getDb(), 'posts', postId, 'privateNotes', noteId, 'messages', messageId),
+    { text },
+  );
+}
+
+export async function togglePrivateNoteThreadMessageReaction(
+  postId: string,
+  noteId: string,
+  messageId: string,
+  userId: string,
+  emoji: string,
+): Promise<void> {
+  await runTransaction(getDb(), async (transaction) => {
+    const messageRef = doc(getDb(), 'posts', postId, 'privateNotes', noteId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return;
+    }
+
+    const message = messageSnap.data() as Message;
+    const reactions = toggleMessageReactionMap(message.reactions ?? {}, userId, emoji);
+    transaction.update(messageRef, { reactions });
+  });
+}
+
+/** Removes one photo/GIF (by `storagePath`) from a private-note reply; see removeMessageImage. */
+export async function removePrivateNoteThreadMessageImage(
+  postId: string,
+  noteId: string,
+  messageId: string,
+  storagePath: string,
+): Promise<void> {
+  await runTransaction(getDb(), async (transaction) => {
+    const messageRef = doc(getDb(), 'posts', postId, 'privateNotes', noteId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return;
+    }
+
+    const message = messageSnap.data() as Message;
+    const images = message.images ?? [];
+    const remaining = images.filter((image) => image.storagePath !== storagePath);
+    if (remaining.length === images.length) {
+      return;
+    }
+    if (remaining.length === 0 && message.text.trim() === '') {
+      throw new Error('A message needs text or a photo');
+    }
+    transaction.update(messageRef, { images: remaining });
+  });
+}
+
+export async function deletePrivateNoteThreadMessage(
+  postId: string,
+  noteId: string,
+  messageId: string,
+): Promise<void> {
+  await deleteDoc(
+    doc(getDb(), 'posts', postId, 'privateNotes', noteId, 'messages', messageId),
   );
 }
 

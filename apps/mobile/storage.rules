@@ -34,6 +34,32 @@ service firebase.storage {
         );
     }
 
+    // Who may read a post's conversation messages (mirrors canReadConversationMessage in
+    // firestore.rules, plus the post author): channel members, connections of the post author,
+    // and the post author.
+    function canReadPostConversation(postId) {
+      let post = getPost(postId);
+      return post != null && (
+        post.data.authorId == request.auth.uid
+        || isChannelMember(postId)
+        || firestore.exists(/databases/(default)/documents/connections/$(post.data.authorId)/people/$(request.auth.uid))
+      );
+    }
+    // Participants of a private note: the post's author (the Host, read from the post as the
+    // Firestore rules do, not from the note's own hostId) and the note's author.
+    function isPrivateNoteParticipant(postId, noteId) {
+      let notePath = /databases/(default)/documents/posts/$(postId)/privateNotes/$(noteId);
+      let post = getPost(postId);
+      return firestore.exists(notePath) && post != null && (
+        post.data.authorId == request.auth.uid
+        || firestore.get(notePath).data.authorId == request.auth.uid
+      );
+    }
+    function isMessageImageUpload() {
+      return request.resource.size < 15 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     // Allow users to upload/read their own profile avatar.
     // Path: avatars/{userId}/avatar.jpg
     match /avatars/{userId}/{fileName} {
@@ -56,6 +82,29 @@ service firebase.storage {
       allow write: if isSignedIn() && getPost(postId) != null && isAuthor(postId);
       // Only allow deleting if user is author (regardless of status)
       allow delete: if isSignedIn() && isAuthor(postId);
+    }
+
+    // Photos and GIFs attached to conversation messages.
+    // Path: posts/{postId}/messages/{uploaderId}/{fileName}
+    // Lives under the post folder, so the post's deletion Cloud Function removes it too.
+    match /posts/{postId}/messages/{uploaderId}/{fileName} {
+      allow read: if isSignedIn() && canReadPostConversation(postId);
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uploaderId
+        && canReadPostConversation(postId)
+        && isMessageImageUpload();
+      allow delete: if isSignedIn() && request.auth.uid == uploaderId;
+    }
+
+    // Photos and GIFs attached to private-note thread messages.
+    // Path: posts/{postId}/privateNotes/{noteId}/{uploaderId}/{fileName}
+    match /posts/{postId}/privateNotes/{noteId}/{uploaderId}/{fileName} {
+      allow read: if isSignedIn() && isPrivateNoteParticipant(postId, noteId);
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uploaderId
+        && isPrivateNoteParticipant(postId, noteId)
+        && isMessageImageUpload();
+      allow delete: if isSignedIn() && request.auth.uid == uploaderId;
     }
 
     // Deny all other access
