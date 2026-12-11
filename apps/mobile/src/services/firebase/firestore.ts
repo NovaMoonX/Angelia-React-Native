@@ -1893,9 +1893,13 @@ const isUserInboxItemUnread = (item: UserInboxItem): boolean => {
   return item.readAt == null;
 };
 
+/**
+ * Listens to the newest 100 inbox items. `callback` gets the unread ones, and every item
+ * (read ones included) as its second argument.
+ */
 export function subscribeToUserInbox(
   userId: string,
-  callback: (items: UserInboxItem[]) => void,
+  callback: (items: UserInboxItem[], allItems: UserInboxItem[]) => void,
 ): () => void {
   return onSnapshot(
     query(
@@ -1908,10 +1912,10 @@ export function subscribeToUserInbox(
         return d.data() as UserInboxItem;
       });
       const unreadItems = allItems.filter(isUserInboxItemUnread);
-      callback(unreadItems);
+      callback(unreadItems, allItems);
     },
     (_error) => {
-      callback([]);
+      callback([], []);
     },
   );
 }
