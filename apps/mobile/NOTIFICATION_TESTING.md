@@ -417,6 +417,25 @@ persists, check the Cloud Function logs in Firebase Console → Functions → Lo
 
 ---
 
+## Badge and clearing pushes from the tray
+
+What to expect after any scenario above:
+
+| What | When |
+|---|---|
+| **iOS badge** | Every push sets `aps.badge` to the recipient's unread inbox count (`userInbox/{uid}/items` with `readAt == null`, at least 1). While Angelia runs it re-sets the badge to the unread items it shows (bell + Post activity) whenever that changes and on every return to the foreground. Signing out clears it. Android sends no number: the launcher's dot follows the tray. |
+| **A push leaves the tray** | When you open what it's about in the app (post, conversation, private note, request), when its inbox item is read anywhere (this phone, another device, "Mark all seen"), on opening the bell (pushes for what it lists) or Post activity (reactions, messages, private notes on your posts), and on sign-out. |
+| **Can't be done** | Swiping a push away in Notification Center doesn't tell the app, so the item stays unread in the bell and in the badge until it's opened or marked seen. Reading on another device clears this phone's tray the next time Angelia is open here. |
+
+**Check a payload:** the Functions emulator log or `messaging.sendEachForMulticast` input should show
+`apns.payload.aps.badge: <n>` and `android.notification.tag: "angelia:type=<type>&postId=…&n=<notification id>"`.
+The tag is how the app finds an Android push the FCM SDK posted in the background, which doesn't expose its data.
+
+**iOS simulator:** `xcrun simctl push booted com.angelia.app .maestro/push/stale-badge.apns` sets the badge to 7
+(a stale value); bring Angelia to the foreground and back to the home screen → the badge shows the real unread count.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Likely cause |

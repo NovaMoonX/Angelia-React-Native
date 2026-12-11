@@ -17,3 +17,4 @@ it's done, and delete ticked items after the next release. One-time scripts: [do
 - [ ] **#88** Force-quit Angelia, have someone reply in a private-note thread with you, tap the push: the conversation opens (no blank screen).
 - [ ] **#89** With unread activity on a connection's Daily Circle post, force-quit and reopen a few times: the bell and activity dots stay until you open the item.
 - [ ] **#91** Scroll down the feed, leave the app for a while, come back: you're at the top with the newest posts.
+- [ ] **fix/ios-badge-and-dismissal** (iPhone) Read everything in the bell and Post activity, go to the home screen: no badge on Angelia's icon. Get a push, open its post from inside the app (not the push): the push leaves Notification Center.
