@@ -47,6 +47,7 @@ import { EmojiPicker } from '@/components/EmojiPicker';
 import { MediaReactionRow } from '@/components/gif/MediaReactionRow';
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
 import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { buildMediaReactionKey, getMediaReactionGroups, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
 import { KEYBOARD_VERTICAL_OFFSET, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -117,6 +118,7 @@ export default function PostDetailScreen() {
 	const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
 	// The `mediaReactions` key of the GIF reaction whose full-size preview is open.
 	const [mediaPreviewKey, setMediaPreviewKey] = useState<string | null>(null);
+	const fixtureGifsAllowed = useAreFixtureGifsAllowed();
 	const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
 	const [profileModalOpen, setProfileModalOpen] = useState(false);
 	const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -557,13 +559,13 @@ export default function PostDetailScreen() {
 	const handleSelectGif = (gif: GifResult) => {
 		setEmojiPickerVisible(false);
 		const key = buildMediaReactionKey(gif.source, gif.providerId);
-		if (post.mediaReactions?.[key]?.userIds.includes(currentUser.id)) return;
+		if (post.mediaReactions?.[currentUser.id]?.[key]) return;
 		void handleToggleMediaReaction(toMediaReactionChoice(gif));
 	};
 
-	const mediaReactionGroups = getMediaReactionGroups(post.mediaReactions, currentUser.id);
+	const mediaReactionGroups = getMediaReactionGroups(post.mediaReactions, currentUser.id, fixtureGifsAllowed);
 	const previewedMediaReaction = mediaPreviewKey
-		? mediaReactionGroups.find((group) => group.key === mediaPreviewKey)?.reaction ?? null
+		? mediaReactionGroups.find((group) => group.key === mediaPreviewKey) ?? null
 		: null;
 
 	const handleReactionGroupPress = async (group: ReactionPill) => {
@@ -736,10 +738,7 @@ export default function PostDetailScreen() {
 					<MediaReactionRow
 						reactions={post.mediaReactions}
 						currentUserId={currentUser.id}
-						onToggle={(key) => {
-							const reaction = post.mediaReactions?.[key];
-							if (reaction) void handleToggleMediaReaction(reaction);
-						}}
+						onToggle={handleToggleMediaReaction}
 						onOpenPreview={setMediaPreviewKey}
 						style={styles.mediaReactionRow}
 					/>
@@ -918,11 +917,11 @@ export default function PostDetailScreen() {
 
 			<MediaReactionSheet
 				visible={previewedMediaReaction != null}
-				reaction={previewedMediaReaction}
+				group={previewedMediaReaction}
 				currentUserId={currentUser.id}
 				onClose={() => setMediaPreviewKey(null)}
 				onToggle={() => {
-					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction);
+					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction);
 				}}
 			/>
 

@@ -1,17 +1,19 @@
-import React from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GifImage } from '@/components/gif/GifImage';
+import { useAreFixtureGifsAllowed, useResolvedGifs } from '@/hooks/useResolvedGifs';
 import { useTheme } from '@/hooks/useTheme';
 import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
-import type { MediaReactions } from '@/models/types';
+import type { MediaReaction, MediaReactions } from '@/models/types';
 
 interface MediaReactionRowProps {
   reactions: MediaReactions | undefined;
   currentUserId: string | null;
   /** Tap: adds your reaction with this GIF, or takes it back. */
-  onToggle: (key: string) => void;
-  /** Long-press: the full-size preview with who reacted. */
+  onToggle: (reaction: MediaReaction) => void;
+  /** Long-press: the full-size preview with who reacted (the GIF's `klipy:<id>` key). */
   onOpenPreview: (key: string) => void;
   /** Spacing overrides, so the row matches the gap of the emoji chips beside it. */
   style?: ViewStyle;
@@ -21,25 +23,73 @@ interface MediaReactionRowProps {
 const THUMB_SIZE = 36;
 
 /**
+ * Only this many thumbnails in a row animate; the rest show a still frame until pressed. Keeps a
+ * post with many GIF reactions from decoding dozens of animations at once.
+ */
+export const MAX_AUTOPLAY_THUMBNAILS = 6;
+
+interface ThumbProps {
+  uri: string | null;
+  autoplay: boolean;
+  backgroundColor: string;
+  iconColor: string;
+}
+
+/**
+ * The GIF's thumbnail. When its file isn't there (KLIPY no longer returns it, the link no longer
+ * loads, or it is still loading) a neutral placeholder stays in its place, so the reaction still
+ * counts and can still be tapped.
+ */
+function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor }: ThumbProps) {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const showImage = uri != null && failedUri !== uri;
+  return (
+    <View style={[styles.thumb, { backgroundColor }]}>
+      {showImage ? (
+        <GifImage uri={uri} autoplay={autoplay} onError={() => { setFailedUri(uri); }} style={StyleSheet.absoluteFill} />
+      ) : (
+        <View style={styles.placeholder}>
+          <Feather name="image" size={16} color={iconColor} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
  * The GIF reactions of a post or message, under its emoji chips: a row of larger thumbnails, each
  * with how many people reacted and an outline in the accent colour when you're one of them.
  * Renders nothing when there are none.
  */
-export function MediaReactionRow({ reactions, currentUserId, onToggle, onOpenPreview, style }: MediaReactionRowProps) {
+function MediaReactionRowComponent({ reactions, currentUserId, onToggle, onOpenPreview, style }: MediaReactionRowProps) {
   const { theme } = useTheme();
-  const groups = getMediaReactionGroups(reactions, currentUserId);
+  const allowFixtures = useAreFixtureGifsAllowed();
+  const groups = useMemo(
+    () => getMediaReactionGroups(reactions, currentUserId, allowFixtures),
+    [reactions, currentUserId, allowFixtures],
+  );
+  const slugs = useMemo(() => groups.map((group) => group.reaction.slug), [groups]);
+  const gifs = useResolvedGifs(slugs);
+  // Thumbnails past the autoplay limit start playing once pressed.
+  const [pressedKeys, setPressedKeys] = useState<ReadonlySet<string>>(() => new Set());
+
   if (groups.length === 0) {
     return null;
   }
 
   return (
     <View style={[styles.row, style]}>
-      {groups.map((group) => (
+      {groups.map((group, index) => (
         <Pressable
           key={group.key}
+          onPressIn={() => {
+            if (index >= MAX_AUTOPLAY_THUMBNAILS && !pressedKeys.has(group.key)) {
+              setPressedKeys((prev) => new Set(prev).add(group.key));
+            }
+          }}
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onToggle(group.key);
+            onToggle(group.reaction);
           }}
           onLongPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -58,9 +108,12 @@ export function MediaReactionRow({ reactions, currentUserId, onToggle, onOpenPre
             },
           ]}
         >
-          <View style={[styles.thumb, { backgroundColor: theme.muted }]}>
-            <GifImage uri={group.reaction.previewUrl} style={StyleSheet.absoluteFill} />
-          </View>
+          <MediaReactionThumb
+            uri={gifs.get(group.reaction.slug)?.previewUrl ?? null}
+            autoplay={index < MAX_AUTOPLAY_THUMBNAILS || pressedKeys.has(group.key)}
+            backgroundColor={theme.muted}
+            iconColor={theme.mutedForeground}
+          />
           <Text
             style={[
               styles.count,
@@ -77,6 +130,8 @@ export function MediaReactionRow({ reactions, currentUserId, onToggle, onOpenPre
     </View>
   );
 }
+
+export const MediaReactionRow = memo(MediaReactionRowComponent);
 
 const styles = StyleSheet.create({
   row: {
@@ -100,6 +155,11 @@ const styles = StyleSheet.create({
     height: THUMB_SIZE,
     borderRadius: 10,
     overflow: 'hidden',
+  },
+  placeholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   count: {
     fontSize: 13,

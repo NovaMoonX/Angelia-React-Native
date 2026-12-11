@@ -322,16 +322,23 @@ service cloud.firestore {
         && request.resource.data.conversationEnrollees.hasAny([request.auth.uid]);
 
       // GIF reactions: a member (or a connection, on a Daily Circle post) who could react may change
-      // `mediaReactions` and nothing else, and it holds at most 20 different GIFs. Rules can't loop
-      // over a map, so what each entry says (and whose name is in it) is not checked here; the app
-      // shows only entries with KLIPY URLs.
-      function isValidMediaReactionsMap(value) {
-        return value is map && value.size() <= 20;
+      // `mediaReactions` and nothing else. The field is keyed by user id (`mediaReactions[uid][gifKey]`),
+      // so a writer may touch only their own key: nobody can rewrite or erase another person's GIFs.
+      // Each person holds at most 10 GIFs and at most 100 people can hold any. Rules can't loop over
+      // a map, so what an entry says is not checked here; the app shows only entries with KLIPY URLs.
+      function isOwnMediaReactionsChange() {
+        let incoming = request.resource.data.get('mediaReactions', null);
+        let own = incoming is map ? incoming.get(request.auth.uid, {}) : null;
+        return incoming is map
+          && incoming.size() <= 100
+          && own is map
+          && own.size() <= 10
+          && incoming.diff(resource.data.get('mediaReactions', {})).affectedKeys().hasOnly([request.auth.uid]);
       }
       allow update: if isSignedIn()
         && (isChannelMember(resource.data.channelId) || isConnectedToAuthorDailyChannel())
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
-        && isValidMediaReactionsMap(request.resource.data.mediaReactions);
+        && isOwnMediaReactionsChange();
 
       // Only the author can delete their post
       allow delete: if isAuthor();
@@ -412,12 +419,12 @@ service cloud.firestore {
           && optionalFieldUnchanged('mediaReactions')
           && optionalFieldUnchanged('images');
 
-        // GIF reactions on a message: a conversation participant may change `mediaReactions` and
-        // nothing else, and it holds at most 20 different GIFs (see the post rule above).
+        // GIF reactions on a message: a conversation participant may change only their own key of
+        // `mediaReactions` (see the post rule above).
         allow update: if isSignedIn()
           && canReadConversationMessage()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
-          && isValidMediaReactionsMap(request.resource.data.mediaReactions);
+          && isOwnMediaReactionsChange();
 
         allow delete: if isSignedIn()
           && request.auth.uid == resource.data.authorId

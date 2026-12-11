@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   KLIPY_CONTENT_FILTER,
+  KLIPY_ITEMS_BATCH_SIZE,
+  buildKlipyItemsUrl,
   buildKlipyListUrl,
   buildKlipyShareUrl,
+  isGifPlaceholder,
   mapKlipyItem,
   mapKlipyResponse,
   regionFromLocale,
   toMediaReactionChoice,
 } from '../klipy';
-import { FIXTURE_GIFS, searchFixtureGifs } from '../klipyFixtures';
+import { FIXTURE_GIFS, getFixtureGifBySlug, searchFixtureGifs } from '../klipyFixtures';
 import { isDisplayableMediaReaction } from '../../reaction/mediaReaction';
 
 function files(prefix: string, width: number, height: number) {
@@ -54,11 +57,13 @@ describe('mapKlipyItem', () => {
     });
   });
 
-  it('skips an ad or any non-GIF item', () => {
+  it('is null for an ad or any non-GIF item', () => {
     assert.equal(mapKlipyItem(klipyItem(1, { type: 'ad' })), null);
   });
 
-  it('skips an item without a WebP rendition, an id, or a trusted host', () => {
+  it('is null for an item without a WebP rendition, an id, a slug, or a trusted host', () => {
+    assert.equal(mapKlipyItem(klipyItem(1, { slug: undefined })), null);
+    assert.equal(mapKlipyItem(klipyItem(1, { slug: '' })), null);
     assert.equal(mapKlipyItem(klipyItem(1, { file: { sm: { gif: files('x', 1, 1).gif } } })), null);
     assert.equal(mapKlipyItem(klipyItem(undefined as unknown as number)), null);
     const elsewhere = klipyItem(1);
@@ -74,12 +79,12 @@ describe('mapKlipyItem', () => {
     assert.equal(gif?.previewUrl, 'https://static.klipy.com/ii/1-xs.webp');
   });
 
-  it('gives a reaction the app will display', () => {
+  it('gives a reaction the app will display, with no media URL in it', () => {
     const gif = mapKlipyItem(klipyItem(7));
     assert.ok(gif);
     const choice = toMediaReactionChoice(gif);
-    assert.deepEqual(Object.keys(choice).sort(), ['fullUrl', 'height', 'previewUrl', 'providerId', 'source', 'width']);
-    assert.ok(isDisplayableMediaReaction({ ...choice, kind: 'gif', userIds: ['a'], reactedAt: { a: 1 } }));
+    assert.deepEqual(Object.keys(choice).sort(), ['height', 'providerId', 'slug', 'source', 'width']);
+    assert.ok(isDisplayableMediaReaction({ ...choice, kind: 'gif', reactedAt: 1 }));
   });
 });
 
@@ -95,18 +100,30 @@ describe('mapKlipyResponse', () => {
       },
     });
     assert.ok(page);
-    assert.deepEqual(page.results.map((gif) => gif.providerId), ['3', '1', '2']);
+    assert.deepEqual(page.results.map((gif) => (isGifPlaceholder(gif) ? null : gif.providerId)), ['3', '1', '2']);
     assert.equal(page.page, 2);
     assert.equal(page.hasNext, true);
   });
 
-  it('skips items it cannot show without reordering the rest', () => {
+  it('keeps an ad (or any item it cannot show) in its place as a placeholder, and logs it', () => {
+    const logged: string[] = [];
     const page = mapKlipyResponse({
       result: true,
       data: { data: [klipyItem(1), klipyItem(2, { type: 'ad' }), klipyItem(3)], current_page: 1, has_next: false },
-    });
-    assert.deepEqual(page?.results.map((gif) => gif.providerId), ['1', '3']);
+    }, (message) => { logged.push(message); });
+    assert.equal(page?.results.length, 3);
+    assert.deepEqual(page?.results.map((item) => isGifPlaceholder(item)), [false, true, false]);
     assert.equal(page?.hasNext, false);
+    assert.equal(logged.length, 1);
+    assert.match(logged[0], /ad/);
+  });
+
+  it('does not reorder, drop or filter anything when every item is fine', () => {
+    const page = mapKlipyResponse({
+      result: true,
+      data: { data: [klipyItem(5), klipyItem(4)], current_page: 1, has_next: false },
+    }, () => assert.fail('nothing should be logged'));
+    assert.deepEqual(page?.results.map((item) => (isGifPlaceholder(item) ? null : item.providerId)), ['5', '4']);
   });
 
   it('is null for an error or an unexpected body', () => {
@@ -145,6 +162,14 @@ describe('buildKlipyListUrl', () => {
     assert.equal(url.searchParams.has('q'), false);
   });
 
+  it('builds the Items API request from slugs, comma-separated', () => {
+    const url = new URL(buildKlipyItemsUrl('KEY', ['hello-hi-662', 'other_1']));
+    assert.equal(url.origin, 'https://api.klipy.com');
+    assert.equal(url.pathname, '/api/v1/KEY/gifs/items');
+    assert.equal(url.searchParams.get('slugs'), 'hello-hi-662,other_1');
+    assert.ok(KLIPY_ITEMS_BATCH_SIZE > 0);
+  });
+
   it('builds the share-trigger URL from the slug', () => {
     assert.equal(buildKlipyShareUrl('KEY', 'hello-hi-662'), 'https://api.klipy.com/api/v1/KEY/gifs/share/hello-hi-662');
   });
@@ -161,12 +186,14 @@ describe('regionFromLocale', () => {
 });
 
 describe('built-in fixtures', () => {
-  it('are displayable reactions with distinct ids', () => {
+  it('are displayable reactions (with fixtures allowed) with distinct ids', () => {
     const ids = new Set(FIXTURE_GIFS.map((gif) => gif.providerId));
     assert.equal(ids.size, FIXTURE_GIFS.length);
     FIXTURE_GIFS.forEach((gif) => {
-      const choice = toMediaReactionChoice(gif);
-      assert.ok(isDisplayableMediaReaction({ ...choice, kind: 'gif', userIds: ['a'], reactedAt: { a: 1 } }), gif.providerId);
+      const reaction = { ...toMediaReactionChoice(gif), kind: 'gif', reactedAt: 1 };
+      assert.ok(isDisplayableMediaReaction(reaction, undefined, true), gif.providerId);
+      assert.equal(isDisplayableMediaReaction(reaction, undefined, false), false, gif.providerId);
+      assert.equal(getFixtureGifBySlug(gif.slug)?.providerId, gif.providerId);
     });
   });
 

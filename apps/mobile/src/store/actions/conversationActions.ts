@@ -21,7 +21,7 @@ import {
   updateMessageTextOptimistic,
   updateMessageImagesOptimistic,
   updateMessageReactionsOptimistic,
-  updateMessageMediaReactionsOptimistic,
+  updateMessageMediaReactionOptimistic,
   removeMessageOptimistic,
   setMessages,
 } from '@/store/slices/conversationSlice';
@@ -29,7 +29,7 @@ import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 import {
   MEDIA_REACTION_LIMIT_MESSAGE,
   buildMediaReactionKey,
-  toggleMediaReactionMap,
+  toggleOwnMediaReactions,
   type MediaReactionChoice,
 } from '@/lib/reaction/mediaReaction';
 import { generateId } from '@/utils/generateId';
@@ -353,7 +353,7 @@ const pendingMessageMediaReactionKeys = new Set<string>();
 
 /**
  * Reacts to a conversation message with a GIF, or takes the person's reaction with that GIF back.
- * Writes only `mediaReactions`. No notification (message emoji reactions don't send one either).
+ * Writes only their own key of `mediaReactions`. No notification (message emoji reactions don't send one either).
  */
 export const toggleConversationMessageMediaReaction = createAsyncThunk(
   'conversation/toggleMessageMediaReaction',
@@ -379,14 +379,19 @@ export const toggleConversationMessageMediaReaction = createAsyncThunk(
       return rejectWithValue('Reaction already in progress');
     }
 
-    const previous = targetMessage.mediaReactions;
-    const toggled = toggleMediaReactionMap(previous, user.id, gif, Date.now());
+    const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);
+    // Only this one key is put back if the write fails, so a quick toggle on another GIF isn't undone.
+    const previousEntry = targetMessage.mediaReactions?.[user.id]?.[mediaKey] ?? null;
+    const toggled = toggleOwnMediaReactions(targetMessage.mediaReactions?.[user.id], gif, Date.now());
     if (!toggled.ok) {
       return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
     }
+    const rollBack = () => {
+      dispatch(updateMessageMediaReactionOptimistic({ postId, messageId, userId: user.id, key: mediaKey, entry: previousEntry }));
+    };
 
     pendingMessageMediaReactionKeys.add(pendingKey);
-    dispatch(updateMessageMediaReactionsOptimistic({ postId, messageId, mediaReactions: toggled.next }));
+    dispatch(updateMessageMediaReactionOptimistic({ postId, messageId, userId: user.id, key: mediaKey, entry: toggled.entry }));
 
     if (isDemoActive(getState)) {
       pendingMessageMediaReactionKeys.delete(pendingKey);
@@ -396,12 +401,12 @@ export const toggleConversationMessageMediaReaction = createAsyncThunk(
     try {
       const result = await firestoreToggleMessageMediaReaction(postId, messageId, user.id, gif);
       if (!result.ok) {
-        dispatch(updateMessageMediaReactionsOptimistic({ postId, messageId, mediaReactions: previous }));
+        rollBack();
         return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
       }
       return { postId, messageId };
     } catch (err) {
-      dispatch(updateMessageMediaReactionsOptimistic({ postId, messageId, mediaReactions: previous }));
+      rollBack();
       return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
     } finally {
       pendingMessageMediaReactionKeys.delete(pendingKey);

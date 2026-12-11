@@ -204,28 +204,34 @@ export interface Reaction {
 }
 
 /**
- * A reaction with a picture instead of an emoji: a GIF from KLIPY. Stored apart from `reactions`
- * (version 1.0.10 would read an unknown key there as text), under `mediaReactions[mediaReactionKey]`.
- * Only the provider id and URLs are kept: the GIF files stay on KLIPY's servers.
+ * One person's reaction with a picture instead of an emoji: a GIF from KLIPY. Stored apart from
+ * `reactions` (version 1.0.10 would read an unknown key there as text), under
+ * `mediaReactions[userId][mediaReactionKey]`. Only KLIPY's id and slug are kept, never a media URL:
+ * KLIPY's rules say its files and URLs are loaded fresh from its API, not stored or copied (the
+ * app asks the Items API for the current URLs of the GIFs on screen).
  */
 export interface MediaReaction {
   kind: 'gif';
   source: 'klipy';
-  /** KLIPY's id for the GIF, as a string. */
+  /** KLIPY's id for the GIF, as a string; the key is `klipy:<providerId>`. */
   providerId: string;
-  /** Small WebP for the thumbnails (the reaction row, the picker grid). */
-  previewUrl: string;
-  /** Larger WebP for the full-size preview. */
-  fullUrl: string;
+  /** KLIPY's slug for the GIF: what its Items API looks it up by. */
+  slug: string;
+  /** Size of the GIF, so a thumbnail keeps its shape before (or without) the image. */
   width: number;
   height: number;
-  userIds: string[];
-  /** When each person reacted (ms), keyed by user id. */
-  reactedAt: Record<string, number>;
+  /** When this person reacted (ms). */
+  reactedAt: number;
 }
 
-/** Media reactions on a post or a conversation message, keyed by `klipy:<providerId>`. */
-export type MediaReactions = Record<string, MediaReaction>;
+/** One person's media reactions, keyed by `klipy:<providerId>`. */
+export type UserMediaReactions = Record<string, MediaReaction>;
+
+/**
+ * Media reactions on a post or a conversation message, keyed by user id so Firestore rules can
+ * let each person write only their own key.
+ */
+export type MediaReactions = Record<string, UserMediaReactions>;
 
 export interface Comment {
   id: string;

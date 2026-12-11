@@ -14,7 +14,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector } from '@/store/hooks';
 import { fetchGifs, getGifProvider, reportGifShared } from '@/lib/gif/klipyClient';
 import { isFixtureGif } from '@/lib/gif/klipyFixtures';
-import type { GifResult, KlipyListKind } from '@/lib/gif/klipy';
+import { isGifPlaceholder, type GifListItem, type GifResult, type KlipyListKind } from '@/lib/gif/klipy';
 
 /** Left and right inset of the panel's content, the same as the emoji picker's search box. */
 const PANEL_INSET = 16;
@@ -29,7 +29,7 @@ interface GifPickerPanelProps {
 }
 
 interface ListState {
-  items: GifResult[];
+  items: GifListItem[];
   page: number;
   hasNext: boolean;
   loading: boolean;
@@ -134,7 +134,15 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   const tileSize = gridWidth > 0 ? Math.floor((gridWidth - TILE_GAP * (COLUMNS - 1)) / COLUMNS) : 0;
   const searching = activeQuery.length > 0;
 
-  const renderItem = ({ item }: { item: GifResult }) => (
+  // An item the app can't show (an ad, or one without a usable file) keeps its place as an empty,
+  // non-tappable cell: KLIPY's results are never removed or reordered.
+  const renderItem = ({ item }: { item: GifListItem }) => isGifPlaceholder(item) ? (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.tile, { width: tileSize, height: tileSize, backgroundColor: theme.muted }]}
+    />
+  ) : (
     <Pressable
       onPress={() => { handlePick(item); }}
       accessibilityRole="button"
@@ -249,7 +257,7 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
           <FlatList
             data={list.items}
             renderItem={renderItem}
-            keyExtractor={(item, index) => `${item.providerId}-${index}`}
+            keyExtractor={(item, index) => `${isGifPlaceholder(item) ? 'placeholder' : item.providerId}-${index}`}
             numColumns={COLUMNS}
             columnWrapperStyle={styles.columnWrapper}
             contentContainerStyle={styles.listContent}

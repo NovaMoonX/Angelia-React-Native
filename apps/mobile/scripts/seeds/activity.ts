@@ -5,23 +5,24 @@ import { FIXTURE_USERS, HOUR, MINUTE, type SeedContext, type SeedResult } from '
 const { alex, jamie, sam } = FIXTURE_USERS;
 
 /**
- * A GIF reaction the way the app writes it. The URLs are the example GIF from KLIPY's API docs
- * (only the id and URLs are stored; the files stay on KLIPY's servers). `variant` gives a second,
- * distinct entry from the same files so a post can show several GIFs.
+ * `mediaReactions` the way the app writes it: keyed by person, then by `klipy:<id>`. A reaction
+ * stores only KLIPY's id and slug (never a media URL), and the app asks KLIPY for the files. The
+ * seeds use the app's built-in swatch GIFs (`fixture-` slugs, shown on the emulators without any
+ * key or network); react with a real KLIPY GIF from the picker to try the Items API path.
  */
-function gifReaction(variant: 'hello' | 'hello-again', reactedAt: Record<string, number>) {
-  const providerId = variant === 'hello' ? '8041071659142944' : '8041071659142945';
-  return [`klipy:${providerId}`, {
-    kind: 'gif',
-    source: 'klipy',
-    providerId,
-    previewUrl: 'https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/14/af/SE72470w.webp',
-    fullUrl: 'https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/14/af/JUYsGsrc.webp',
-    width: 498,
-    height: 498,
-    userIds: Object.keys(reactedAt),
-    reactedAt,
-  }] as const;
+function gifReactions(byUser: Record<string, Array<['fixture-party' | 'fixture-hug', number]>>) {
+  return Object.fromEntries(Object.entries(byUser).map(([uid, gifs]) => [
+    uid,
+    Object.fromEntries(gifs.map(([slug, reactedAt]) => [`klipy:${slug}`, {
+      kind: 'gif',
+      source: 'klipy',
+      providerId: slug,
+      slug,
+      width: 1,
+      height: 1,
+      reactedAt,
+    }])),
+  ]));
 }
 
 export const FIXTURE_IDS = {
@@ -64,11 +65,12 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
         { emoji: '❤️', userId: jamie.uid, timestamp: at(2.9 * HOUR) },
         { emoji: '😍', userId: sam.uid, timestamp: at(1.6 * HOUR) },
       ],
-      // Two GIF reactions: one from two people (Alex's own is in it), one from Jamie.
-      mediaReactions: Object.fromEntries([
-        gifReaction('hello', { [jamie.uid]: at(2.8 * HOUR), [alex.uid]: at(2.7 * HOUR) }),
-        gifReaction('hello-again', { [sam.uid]: at(1.5 * HOUR) }),
-      ]),
+      // Two GIFs: one from Jamie and Alex (Alex's own is in it), one from Sam.
+      mediaReactions: gifReactions({
+        [jamie.uid]: [['fixture-party', at(2.8 * HOUR)]],
+        [alex.uid]: [['fixture-party', at(2.7 * HOUR)]],
+        [sam.uid]: [['fixture-hug', at(1.5 * HOUR)]],
+      }),
       conversationEnrollees: [alex.uid, jamie.uid, sam.uid],
       tier: 'everyday',
     },
@@ -125,7 +127,7 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       grandparentId: null,
       reactions: { '😂': [alex.uid], '❤️': [sam.uid] },
       // A GIF reaction from Sam, under the emoji chips.
-      mediaReactions: Object.fromEntries([gifReaction('hello', { [sam.uid]: at(2.4 * HOUR) })]),
+      mediaReactions: gifReactions({ [sam.uid]: [['fixture-party', at(2.4 * HOUR)]] }),
     },
     {
       id: 'fixture-msg-alex-1',

@@ -8,8 +8,9 @@ import { useAppSelector } from '@/store/hooks';
 import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { getMessageReactionDisplayGroups } from '@/lib/message/messageReaction.utils';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
-import type { MediaReactions } from '@/models/types';
+import type { MediaReaction, MediaReactions } from '@/models/types';
 
 interface MessageReactionRowProps {
   reactions: Record<string, string[]>;
@@ -20,7 +21,7 @@ interface MessageReactionRowProps {
   /** The add-reaction button: opens the quick reactions (they lead to the full picker). */
   onAddReaction: () => void;
   /** Tap on a GIF reaction: adds yours or takes it back. */
-  onToggleMediaReaction?: (key: string) => void;
+  onToggleMediaReaction?: (reaction: MediaReaction) => void;
   /** Long-press on a GIF reaction: the full-size preview with who reacted. */
   onOpenMediaReaction?: (key: string) => void;
   /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
@@ -55,7 +56,8 @@ export function MessageReactionRow({
   const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId, skinTone);
   const compact = groups.length >= COMPACT_CHIP_THRESHOLD;
 
-  const hasMediaReactions = getMediaReactionGroups(mediaReactions, currentUserId).length > 0
+  const fixturesAllowed = useAreFixtureGifsAllowed();
+  const hasMediaReactions = getMediaReactionGroups(mediaReactions, currentUserId, fixturesAllowed).length > 0
     && Boolean(onToggleMediaReaction && onOpenMediaReaction);
   const mediaRow = hasMediaReactions ? (
     <MediaReactionRow

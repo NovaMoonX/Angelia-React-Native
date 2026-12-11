@@ -58,7 +58,7 @@ The seeded download URLs point at `127.0.0.1:9209`. That works on the iOS simula
 
 ## GIF reactions
 
-The activity seed writes `mediaReactions` on `fixture-post-alex-snow` (two GIFs) and on the message `fixture-msg-jamie-1` (one), using the example GIF from KLIPY's API docs. Only the id and URLs are stored, and the thumbnails load from `static.klipy.com`, so the simulator needs internet to show them. Without `EXPO_PUBLIC_KLIPY_API_KEY` the GIF tab in the picker lists a small built-in set of colour swatches ("Sample GIFs for testing") on the emulators and in the demo, so the flow can be tried offline; with a key set it uses KLIPY.
+The activity seed writes `mediaReactions` on `fixture-post-alex-snow` (two GIFs, from Jamie, Alex and Sam) and on the message `fixture-msg-jamie-1` (one, from Sam). The field is keyed by person (`mediaReactions[uid]['klipy:<id>']`) so the rules let each person write only their own key, and an entry stores only KLIPY's id and slug, never a media URL. The seeds use the app's built-in swatch GIFs (`fixture-` slugs), which the app shows on the emulators, in the demo and in dev builds only, so they need no key and no network. Without `EXPO_PUBLIC_KLIPY_API_KEY` the GIF tab in the picker lists the same swatches ("Sample GIFs for testing"); with a key set it uses KLIPY, and a GIF you react with from it is loaded back from KLIPY's Items API when shown.
 
 ## Ports
 

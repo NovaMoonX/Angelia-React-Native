@@ -19,7 +19,6 @@ import {
   joinConversation as firestoreJoinConversation,
   addReactionToPost,
   togglePostMediaReaction as firestoreTogglePostMediaReaction,
-  removeReactionsFromPostByUser,
   removeReactionFromPostByUserAndEmoji,
   addComment,
   createAppNotification,
@@ -31,10 +30,9 @@ import { generateId } from '@/utils/generateId';
 import {
   addPost,
   updateReactionsOptimistic,
-  removeReactionsByUserOptimistic,
   removeReactionByUserAndEmojiOptimistic,
   revertReactionsOptimistic,
-  setPostMediaReactionsOptimistic,
+  setPostMediaReactionOptimistic,
   addConversationEnrollee,
   removeConversationEnrollee,
   removePost,
@@ -57,7 +55,7 @@ import {
   MEDIA_REACTION_FALLBACK_EMOJI,
   MEDIA_REACTION_LIMIT_MESSAGE,
   buildMediaReactionKey,
-  toggleMediaReactionMap,
+  toggleOwnMediaReactions,
   type MediaReactionChoice,
 } from '@/lib/reaction/mediaReaction';
 import { isDemoActive } from './globalActions';
@@ -578,7 +576,7 @@ const pendingMediaReactionKeys = new Set<string>();
 
 /**
  * Reacts to a post with a GIF, or takes the person's reaction with that GIF back (tap again).
- * A person may react with several GIFs. Writes only `mediaReactions`; when a GIF is added to
+ * A person may react with several GIFs. Writes only their own key of `mediaReactions`; when a GIF is added to
  * someone else's post the Host gets the usual reaction notification with the 🖼️ fallback emoji
  * and `mediaKind: 'gif'`.
  */
@@ -600,14 +598,19 @@ export const togglePostMediaReaction = createAsyncThunk(
       return rejectWithValue('Reaction already in progress');
     }
 
-    const previous = post.mediaReactions;
-    const toggled = toggleMediaReactionMap(previous, currentUser.id, gif, Date.now());
+    const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);
+    // Only this one key is put back if the write fails, so a quick toggle on another GIF isn't undone.
+    const previousEntry = post.mediaReactions?.[currentUser.id]?.[mediaKey] ?? null;
+    const toggled = toggleOwnMediaReactions(post.mediaReactions?.[currentUser.id], gif, Date.now());
     if (!toggled.ok) {
       return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
     }
+    const rollBack = () => {
+      dispatch(setPostMediaReactionOptimistic({ postId, userId: currentUser.id, key: mediaKey, entry: previousEntry }));
+    };
 
     pendingMediaReactionKeys.add(pendingKey);
-    dispatch(setPostMediaReactionsOptimistic({ postId, mediaReactions: toggled.next }));
+    dispatch(setPostMediaReactionOptimistic({ postId, userId: currentUser.id, key: mediaKey, entry: toggled.entry }));
     if (isDemoActive(getState)) {
       pendingMediaReactionKeys.delete(pendingKey);
       return { postId, added: toggled.added };
@@ -616,7 +619,7 @@ export const togglePostMediaReaction = createAsyncThunk(
     try {
       const result = await firestoreTogglePostMediaReaction(postId, currentUser.id, gif);
       if (!result.ok) {
-        dispatch(setPostMediaReactionsOptimistic({ postId, mediaReactions: previous }));
+        rollBack();
         return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
       }
 
@@ -638,30 +641,10 @@ export const togglePostMediaReaction = createAsyncThunk(
 
       return { postId, added: result.added };
     } catch (err) {
-      dispatch(setPostMediaReactionsOptimistic({ postId, mediaReactions: previous }));
+      rollBack();
       return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
     } finally {
       pendingMediaReactionKeys.delete(pendingKey);
-    }
-  },
-);
-
-export const removeAllPostReactionsForUser = createAsyncThunk(
-  'posts/removeAllPostReactionsForUser',
-  async (
-    { postId, userId }: { postId: string; userId: string },
-    { getState, dispatch, rejectWithValue },
-  ) => {
-    dispatch(removeReactionsByUserOptimistic({ postId, userId }));
-    if (isDemoActive(getState)) {
-      return { postId, userId };
-    }
-    try {
-      await removeReactionsFromPostByUser(postId, userId);
-      return { postId, userId };
-    } catch (err) {
-      dispatch(revertReactionsOptimistic({ postId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
     }
   },
 );

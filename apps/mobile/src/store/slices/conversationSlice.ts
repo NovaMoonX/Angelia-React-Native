@@ -1,6 +1,7 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit';
 import { mergeSnapshotWithUploading } from '@/lib/message/pendingMessages';
-import type { MediaReactions, Message, MessageImage } from '@/models/types';
+import type { MediaReaction, Message, MessageImage } from '@/models/types';
+import { setUserMediaReaction } from '@/lib/reaction/mediaReaction';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -79,20 +80,23 @@ const conversationSlice = createSlice({
       }
       target.reactions = reactions;
     },
-    updateMessageMediaReactionsOptimistic(
+    /** Sets (an entry) or removes (`null`) one person's GIF reaction on a message; a rollback puts back only that key. */
+    updateMessageMediaReactionOptimistic(
       state,
       action: PayloadAction<{
         postId: string;
         messageId: string;
-        mediaReactions: MediaReactions | undefined;
+        userId: string;
+        key: string;
+        entry: MediaReaction | null;
       }>,
     ) {
-      const { postId, messageId, mediaReactions } = action.payload;
+      const { postId, messageId, userId, key, entry } = action.payload;
       const target = state.messagesByPost[postId]?.find((message) => message.id === messageId);
       if (!target) {
         return;
       }
-      target.mediaReactions = mediaReactions;
+      target.mediaReactions = setUserMediaReaction(target.mediaReactions, userId, key, entry);
     },
     removeMessageOptimistic(
       state,
@@ -126,7 +130,7 @@ export const {
   updateMessageTextOptimistic,
   updateMessageImagesOptimistic,
   updateMessageReactionsOptimistic,
-  updateMessageMediaReactionsOptimistic,
+  updateMessageMediaReactionOptimistic,
   removeMessageOptimistic,
   clearConversation,
   loadDemoMessages,

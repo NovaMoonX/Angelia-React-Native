@@ -15,6 +15,7 @@ import {
   orderBy,
   arrayUnion,
   arrayRemove,
+  deleteField,
 } from '@react-native-firebase/firestore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone } from '@/models/types';
@@ -28,7 +29,7 @@ import {
 import { generateId } from '@/utils/generateId';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
-import { toggleMediaReactionMap, type MediaReactionChoice, type ToggleMediaReactionResult } from '@/lib/reaction/mediaReaction';
+import { buildMediaReactionKey, toggleOwnMediaReactions, type MediaReactionChoice, type ToggleMediaReactionResult } from '@/lib/reaction/mediaReaction';
 
 // const db = getFirestore();
 const getDb = () => getFirestore();
@@ -985,23 +986,6 @@ export async function addReactionToPost(postId: string, reaction: Reaction): Pro
   });
 }
 
-export async function removeReactionsFromPostByUser(postId: string, userId: string): Promise<void> {
-  await runTransaction(getDb(), async (transaction) => {
-    const postRef = doc(getDb(), 'posts', postId);
-    const postSnap = await transaction.get(postRef);
-    if (!postSnap.exists) return;
-
-    const post = postSnap.data() as Post;
-    const nextReactions = (post.reactions ?? []).filter((item) => {
-      return item.userId !== userId;
-    });
-
-    transaction.update(postRef, {
-      reactions: nextReactions,
-    });
-  });
-}
-
 export async function removeReactionFromPostByUserAndEmoji(postId: string, userId: string, emoji: string): Promise<void> {
   await runTransaction(getDb(), async (transaction) => {
     const postRef = doc(getDb(), 'posts', postId);
@@ -1020,8 +1004,10 @@ export async function removeReactionFromPostByUserAndEmoji(postId: string, userI
 }
 
 /**
- * Adds or removes `userId`'s GIF reaction on a post. Writes only `mediaReactions` (never the
- * whole post), so versions that don't know the field are untouched by it and it by them.
+ * Adds or removes `userId`'s GIF reaction on a post. Writes only that person's own key of
+ * `mediaReactions` (`mediaReactions.<uid>`, a field-path update: never the whole map or post), so
+ * nobody else's reactions are read into the write, and versions that don't know the field are
+ * untouched by it and it by them. A person left with none has their key deleted.
  */
 export async function togglePostMediaReaction(
   postId: string,
@@ -1032,12 +1018,12 @@ export async function togglePostMediaReaction(
     const postRef = doc(getDb(), 'posts', postId);
     const postSnap = await transaction.get(postRef);
     if (!postSnap.exists) {
-      return { ok: true, next: {}, added: false };
+      return { ok: true, next: {}, added: false, key: buildMediaReactionKey(gif.source, gif.providerId), entry: null };
     }
     const post = postSnap.data() as Post;
-    const result = toggleMediaReactionMap(post.mediaReactions, userId, gif, Date.now());
+    const result = toggleOwnMediaReactions(post.mediaReactions?.[userId], gif, Date.now());
     if (result.ok) {
-      transaction.update(postRef, { mediaReactions: result.next });
+      transaction.update(postRef, `mediaReactions.${userId}`, Object.keys(result.next).length > 0 ? result.next : deleteField());
     }
     return result;
   });
@@ -1406,7 +1392,7 @@ export async function toggleMessageReaction(
   });
 }
 
-/** Adds or removes `userId`'s GIF reaction on a conversation message; writes only `mediaReactions`. */
+/** Adds or removes `userId`'s GIF reaction on a conversation message; writes only their own key (`mediaReactions.<uid>`). */
 export async function toggleMessageMediaReaction(
   postId: string,
   messageId: string,
@@ -1417,12 +1403,12 @@ export async function toggleMessageMediaReaction(
     const messageRef = doc(getDb(), 'posts', postId, 'messages', messageId);
     const messageSnap = await transaction.get(messageRef);
     if (!messageSnap.exists) {
-      return { ok: true, next: {}, added: false };
+      return { ok: true, next: {}, added: false, key: buildMediaReactionKey(gif.source, gif.providerId), entry: null };
     }
     const message = messageSnap.data() as Message;
-    const result = toggleMediaReactionMap(message.mediaReactions, userId, gif, Date.now());
+    const result = toggleOwnMediaReactions(message.mediaReactions?.[userId], gif, Date.now());
     if (result.ok) {
-      transaction.update(messageRef, { mediaReactions: result.next });
+      transaction.update(messageRef, `mediaReactions.${userId}`, Object.keys(result.next).length > 0 ? result.next : deleteField());
     }
     return result;
   });

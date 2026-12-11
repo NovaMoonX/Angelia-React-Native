@@ -508,7 +508,7 @@ export default function FeedScreen() {
 			return;
 		}
 		const key = buildMediaReactionKey(gif.source, gif.providerId);
-		if (targetPost.mediaReactions?.[key]?.userIds.includes(userId)) return;
+		if (targetPost.mediaReactions?.[userId]?.[key]) return;
 
 		try {
 			await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: toMediaReactionChoice(gif) })).unwrap();

@@ -5,9 +5,12 @@ import { isTrustedMediaUrl, type MediaReactionChoice } from '../reaction/mediaRe
  * Docs: https://docs.klipy.com (GIF Search, Trending, Recent Items, Share Trigger). The calls
  * themselves, with the key and the person's id, are in `klipyClient.ts`.
  *
- * KLIPY's integration rules this follows: requests go straight from the phone to KLIPY (never
- * through our servers), results are shown in the order KLIPY returns them, and the GIF files are
- * never stored or copied (a reaction keeps only the id and the URLs).
+ * KLIPY's integration rules this follows (https://docs.klipy.com/integration-requirements):
+ * requests go straight from the phone to KLIPY (never through our servers); results are shown in
+ * the order and make-up KLIPY returns them, with nothing removed, reordered or filtered by the app
+ * (filtering belongs in KLIPY's Partner Panel, and ads must stay off for our key there); and media
+ * URLs are used as the API gave them and never stored (a reaction keeps only the id and slug, and
+ * the Items API gives the current URLs back).
  */
 
 export const KLIPY_API_ORIGIN = 'https://api.klipy.com';
@@ -19,15 +22,36 @@ export const KLIPY_PAGE_SIZE = 24;
 /** The recent-items endpoint allows at most 32 per page. */
 export const KLIPY_RECENT_PAGE_SIZE = 24;
 
-/** A GIF as the picker lists it. */
+/**
+ * A GIF as the API returns it: the choice a reaction stores (id, slug, size) plus the URLs to show
+ * it with, which are used as given and never stored. The slug also tells KLIPY the GIF was shared
+ * (it feeds the person's recents).
+ */
 export interface GifResult extends MediaReactionChoice {
-  /** KLIPY's slug, needed to tell KLIPY the GIF was shared (it feeds the person's recents). */
-  slug: string;
   title: string;
+  /** Small WebP for thumbnails (the reaction row, the picker grid). */
+  previewUrl: string;
+  /** Larger WebP for the full-size preview. */
+  fullUrl: string;
+}
+
+/**
+ * Something in a result list that isn't a GIF the app can show (an advertisement, or an item
+ * without a usable WebP). It keeps its place in the list as a neutral, non-tappable cell: results
+ * are never removed or reordered.
+ */
+export interface GifPlaceholder {
+  placeholder: true;
+}
+
+export type GifListItem = GifResult | GifPlaceholder;
+
+export function isGifPlaceholder(item: GifListItem): item is GifPlaceholder {
+  return 'placeholder' in item;
 }
 
 export interface GifPage {
-  results: GifResult[];
+  results: GifListItem[];
   page: number;
   hasNext: boolean;
 }
@@ -53,8 +77,9 @@ function readFile(value: unknown): { url: string; width: number; height: number 
 type KlipyFileSet = Record<string, Record<string, unknown> | undefined>;
 
 /**
- * One item of KLIPY's `data.data` list, or null when it isn't a GIF we can show (an ad, or one
- * without a WebP rendition on KLIPY's servers). Small WebP for thumbnails, medium for full view.
+ * One item of KLIPY's `data.data` list as a GIF, or null when it isn't one the app can show (an
+ * ad, or one without an id, slug or WebP rendition on KLIPY's servers). Small WebP for thumbnails,
+ * medium for full view.
  */
 export function mapKlipyItem(item: unknown): GifResult | null {
   if (!item || typeof item !== 'object') {
@@ -65,7 +90,7 @@ export function mapKlipyItem(item: unknown): GifResult | null {
     return null;
   }
   const idValue = typeof raw.id === 'number' || typeof raw.id === 'string' ? String(raw.id) : '';
-  if (!idValue || !raw.file) {
+  if (!idValue || !raw.file || typeof raw.slug !== 'string' || !raw.slug) {
     return null;
   }
   const preview = readFile(raw.file.sm?.webp) ?? readFile(raw.file.xs?.webp) ?? readFile(raw.file.md?.webp);
@@ -73,7 +98,7 @@ export function mapKlipyItem(item: unknown): GifResult | null {
   if (!preview || !full) {
     return null;
   }
-  if (!isTrustedMediaUrl(preview.url, idValue) || !isTrustedMediaUrl(full.url, idValue)) {
+  if (!isTrustedMediaUrl(preview.url) || !isTrustedMediaUrl(full.url)) {
     return null;
   }
   const width = full.width || preview.width;
@@ -84,7 +109,7 @@ export function mapKlipyItem(item: unknown): GifResult | null {
   return {
     source: 'klipy',
     providerId: idValue,
-    slug: typeof raw.slug === 'string' ? raw.slug : '',
+    slug: raw.slug,
     title: typeof raw.title === 'string' ? raw.title : '',
     previewUrl: preview.url,
     fullUrl: full.url,
@@ -95,19 +120,25 @@ export function mapKlipyItem(item: unknown): GifResult | null {
 
 /**
  * KLIPY's list response (`{ result, data: { data: [...], current_page, has_next } }`) as a page.
- * Results keep KLIPY's order: items that can't be shown are skipped, nothing is reordered.
+ * Every item keeps its place: one the app can't show (an ad, which should be off for our key in the
+ * Partner Panel, or an item without a usable WebP) becomes a `GifPlaceholder`, never dropped.
+ * `log` is told about each (default `console.warn`).
  */
-export function mapKlipyResponse(json: unknown): GifPage | null {
+export function mapKlipyResponse(json: unknown, log: (message: string) => void = console.warn): GifPage | null {
   const body = json as { result?: unknown; data?: { data?: unknown; current_page?: unknown; has_next?: unknown } } | null;
   if (!body || body.result === false || !body.data || !Array.isArray(body.data.data)) {
     return null;
   }
-  const results: GifResult[] = [];
-  body.data.data.forEach((item) => {
+  const results: GifListItem[] = body.data.data.map((item) => {
     const mapped = mapKlipyItem(item);
     if (mapped) {
-      results.push(mapped);
+      return mapped;
     }
+    const type = (item as { type?: unknown } | null)?.type;
+    log(type === 'ad'
+      ? '[klipy] An ad came back in the results: turn ads off for this API key in the KLIPY Partner Panel. Showing an empty cell in its place.'
+      : '[klipy] An item without a usable GIF came back in the results. Showing an empty cell in its place.');
+    return { placeholder: true };
   });
   return {
     results,
@@ -153,18 +184,28 @@ export function buildKlipyListUrl({ apiKey, kind, customerId, query, page = 1, l
   return `${KLIPY_API_ORIGIN}/api/v1/${key}/gifs/${kind}?${params.toString()}`;
 }
 
+/** How many slugs one Items API request carries (they go in the query string). */
+export const KLIPY_ITEMS_BATCH_SIZE = 24;
+
+/**
+ * The GET URL for the current files of specific GIFs, by slug (Items API, comma-separated; up to
+ * `KLIPY_ITEMS_BATCH_SIZE`). Slugs are plain characters (`isDisplayableMediaReaction` checks).
+ */
+export function buildKlipyItemsUrl(apiKey: string, slugs: string[]): string {
+  return `${KLIPY_API_ORIGIN}/api/v1/${encodeURIComponent(apiKey)}/gifs/items?slugs=${slugs.map(encodeURIComponent).join(',')}`;
+}
+
 /** The POST URL that tells KLIPY a GIF was shared. */
 export function buildKlipyShareUrl(apiKey: string, slug: string): string {
   return `${KLIPY_API_ORIGIN}/api/v1/${encodeURIComponent(apiKey)}/gifs/share/${encodeURIComponent(slug)}`;
 }
 
-/** What a person picked, as the reaction stores it (the id and URLs only). */
+/** What a person picked, as the reaction stores it (the id, slug and size: no URLs). */
 export function toMediaReactionChoice(gif: GifResult): MediaReactionChoice {
   return {
     source: gif.source,
     providerId: gif.providerId,
-    previewUrl: gif.previewUrl,
-    fullUrl: gif.fullUrl,
+    slug: gif.slug,
     width: gif.width,
     height: gif.height,
   };

@@ -25,6 +25,8 @@ import { ConversationEmptyState } from '@/components/conversation/ConversationEm
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
 import { QuickReactionSheet } from '@/components/conversation/QuickReactionSheet';
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { findMediaReactionGroup } from '@/lib/reaction/mediaReaction';
 import { hasUserReactedToPost } from '@/lib/post/post.utils';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
@@ -415,15 +417,18 @@ export default function ConversationScreen() {
     canReplyToMessage: (message) => (messageDepthById[message.id] ?? 0) < 2,
   });
 
+  const fixtureGifsAllowed = useAreFixtureGifsAllowed();
   // The GIF reaction whose preview is open, read from the live message so it stays current.
   const previewedMediaReaction = useMemo(() => {
     if (!messageActions.mediaPreview) {
       return null;
     }
     const message = threadedMessages.find((row) => row.message.id === messageActions.mediaPreview?.messageId)?.message;
-    const reaction = message?.mediaReactions?.[messageActions.mediaPreview.key];
-    return message && reaction ? { message, reaction } : null;
-  }, [messageActions.mediaPreview, threadedMessages]);
+    const group = message
+      ? findMediaReactionGroup(message.mediaReactions, currentUser?.id ?? null, messageActions.mediaPreview.key, fixtureGifsAllowed)
+      : null;
+    return message && group ? { message, group } : null;
+  }, [messageActions.mediaPreview, threadedMessages, currentUser?.id, fixtureGifsAllowed]);
 
   const renderMessage = useCallback(
     ({ item, index }: { item: ThreadedConversationRow; index: number }) => {
@@ -464,11 +469,8 @@ export default function ConversationScreen() {
             void messageActions.toggleReaction(item.message, emoji);
           }}
           onAddReaction={() => messageActions.openQuickReactions(item.message)}
-          onToggleMediaReaction={(key) => {
-            const reaction = item.message.mediaReactions?.[key];
-            if (reaction) {
-              void messageActions.toggleMediaReaction(item.message, reaction);
-            }
+          onToggleMediaReaction={(reaction) => {
+            void messageActions.toggleMediaReaction(item.message, reaction);
           }}
           onOpenMediaReaction={(key) => messageActions.openMediaReactionPreview(item.message, key)}
           onRemoveImage={(image) => {
@@ -776,12 +778,12 @@ export default function ConversationScreen() {
 
       <MediaReactionSheet
         visible={previewedMediaReaction != null}
-        reaction={previewedMediaReaction?.reaction ?? null}
+        group={previewedMediaReaction?.group ?? null}
         currentUserId={currentUser?.id ?? null}
         onClose={messageActions.closeMediaReactionPreview}
         onToggle={() => {
           if (previewedMediaReaction) {
-            void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.reaction);
+            void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);
           }
         }}
       />

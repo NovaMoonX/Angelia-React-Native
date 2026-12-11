@@ -1,7 +1,10 @@
-import type { MediaReaction, MediaReactions } from '../../models/types';
+import type { MediaReaction, MediaReactions, UserMediaReactions } from '../../models/types';
 
-/** Distinct media reactions (GIFs) one post or message holds. Firestore rules enforce the same cap. */
-export const MAX_MEDIA_REACTIONS = 20;
+/** Different GIFs one person may react with on one post or message. Firestore rules enforce the same cap. */
+export const MAX_MEDIA_REACTIONS_PER_USER = 10;
+
+/** People who may hold GIF reactions on one post or message (the rules bound the map the same way). */
+export const MAX_MEDIA_REACTORS = 100;
 
 /**
  * What versions without GIF reactions show where they expect an emoji (the post-reaction push and
@@ -9,15 +12,17 @@ export const MAX_MEDIA_REACTIONS = 20;
  */
 export const MEDIA_REACTION_FALLBACK_EMOJI = '🖼️';
 
-/** Shown when a post or message already holds `MAX_MEDIA_REACTIONS` different GIFs. */
-export const MEDIA_REACTION_LIMIT_MESSAGE = `This already has ${MAX_MEDIA_REACTIONS} different GIFs, the most it can hold.`;
+/** Shown when a person already holds `MAX_MEDIA_REACTIONS_PER_USER` GIF reactions on a post or message. */
+export const MEDIA_REACTION_LIMIT_MESSAGE = `You can react with up to ${MAX_MEDIA_REACTIONS_PER_USER} different GIFs on one post or message.`;
 
-/** The GIF a person picked: everything a media reaction stores about it. */
+/**
+ * The GIF a person picked: everything a media reaction stores about it. No media URL: KLIPY's
+ * files are loaded from the URLs its API returns, never stored (see `MediaReaction`).
+ */
 export interface MediaReactionChoice {
   source: 'klipy';
   providerId: string;
-  previewUrl: string;
-  fullUrl: string;
+  slug: string;
   width: number;
   height: number;
 }
@@ -28,75 +33,77 @@ export function buildMediaReactionKey(source: MediaReactionChoice['source'], pro
 }
 
 export type ToggleMediaReactionResult =
-  | { ok: true; next: MediaReactions; added: boolean }
+  | {
+      ok: true;
+      /** The person's whole submap after the toggle (what `mediaReactions.<uid>` is written with). */
+      next: UserMediaReactions;
+      added: boolean;
+      /** The `klipy:<providerId>` key that was toggled. */
+      key: string;
+      /** The entry now stored under `key` for the person; `null` when it was taken back. */
+      entry: MediaReaction | null;
+    }
   | { ok: false; reason: 'limit' };
 
 /**
- * Toggles `userId`'s reaction with `gif`: reacting again with the same GIF removes it, a GIF nobody
- * has used yet becomes a new entry (unless the item already holds `MAX_MEDIA_REACTIONS` different
- * ones). A person may hold several media reactions. An entry nobody reacted with any more is dropped.
- * Never changes `current`.
+ * Toggles one person's reaction with `gif`, working on that person's own submap only (other people's
+ * reactions are never read or written): reacting again with the same GIF removes it, a new GIF is
+ * added unless the person already holds `MAX_MEDIA_REACTIONS_PER_USER`. Never changes `own`.
  */
-export function toggleMediaReactionMap(
-  current: MediaReactions | undefined,
-  userId: string,
+export function toggleOwnMediaReactions(
+  own: UserMediaReactions | undefined,
   gif: MediaReactionChoice,
   now: number,
 ): ToggleMediaReactionResult {
-  const reactions = current ?? {};
+  const current = own ?? {};
   const key = buildMediaReactionKey(gif.source, gif.providerId);
-  const existing = reactions[key];
 
-  if (existing && existing.userIds.includes(userId)) {
-    const next: MediaReactions = { ...reactions };
-    const userIds = existing.userIds.filter((id) => id !== userId);
-    if (userIds.length === 0) {
-      delete next[key];
-    } else {
-      const reactedAt = { ...existing.reactedAt };
-      delete reactedAt[userId];
-      next[key] = { ...existing, userIds, reactedAt };
-    }
-    return { ok: true, next, added: false };
+  if (current[key]) {
+    const next = { ...current };
+    delete next[key];
+    return { ok: true, next, added: false, key, entry: null };
   }
 
-  if (existing) {
-    return {
-      ok: true,
-      added: true,
-      next: {
-        ...reactions,
-        [key]: {
-          ...existing,
-          userIds: [...existing.userIds, userId],
-          reactedAt: { ...existing.reactedAt, [userId]: now },
-        },
-      },
-    };
-  }
-
-  if (Object.keys(reactions).length >= MAX_MEDIA_REACTIONS) {
+  if (Object.keys(current).length >= MAX_MEDIA_REACTIONS_PER_USER) {
     return { ok: false, reason: 'limit' };
   }
 
-  return {
-    ok: true,
-    added: true,
-    next: {
-      ...reactions,
-      [key]: {
-        kind: 'gif',
-        source: gif.source,
-        providerId: gif.providerId,
-        previewUrl: gif.previewUrl,
-        fullUrl: gif.fullUrl,
-        width: gif.width,
-        height: gif.height,
-        userIds: [userId],
-        reactedAt: { [userId]: now },
-      },
-    },
+  const entry: MediaReaction = {
+    kind: 'gif',
+    source: gif.source,
+    providerId: gif.providerId,
+    slug: gif.slug,
+    width: gif.width,
+    height: gif.height,
+    reactedAt: now,
   };
+  return { ok: true, next: { ...current, [key]: entry }, added: true, key, entry };
+}
+
+/**
+ * `reactions` with one person's reaction for `key` set (an entry) or removed (`null`): the
+ * optimistic update, and its rollback, touch only that one key. A person left with none disappears.
+ * Never changes `reactions`.
+ */
+export function setUserMediaReaction(
+  reactions: MediaReactions | undefined,
+  userId: string,
+  key: string,
+  entry: MediaReaction | null,
+): MediaReactions {
+  const next: MediaReactions = { ...(reactions ?? {}) };
+  const own: UserMediaReactions = { ...(next[userId] ?? {}) };
+  if (entry) {
+    own[key] = entry;
+  } else {
+    delete own[key];
+  }
+  if (Object.keys(own).length === 0) {
+    delete next[userId];
+  } else {
+    next[userId] = own;
+  }
+  return next;
 }
 
 /** Whether `userId` reacted with any GIF. */
@@ -104,20 +111,18 @@ export function hasUserMediaReaction(reactions: MediaReactions | undefined, user
   if (!reactions || !userId) {
     return false;
   }
-  return Object.values(reactions).some((reaction) => reaction.userIds.includes(userId));
+  const own = reactions[userId];
+  return Boolean(own) && typeof own === 'object' && Object.keys(own).length > 0;
 }
 
 /**
- * A GIF is only shown when it comes from KLIPY's own servers (or is a built-in fixture): the rules
- * can't check what a client wrote, so a hand-made reaction can't make everyone's phone load an
- * address of its choosing.
+ * A GIF file is only loaded when KLIPY's API gave an https URL on KLIPY's own servers. Applied to
+ * what the API returns (a stored reaction holds no URL), so a surprise in a response can't make a
+ * phone fetch an address of its choosing.
  */
-export function isTrustedMediaUrl(url: unknown, providerId: string): boolean {
+export function isTrustedMediaUrl(url: unknown): boolean {
   if (typeof url !== 'string') {
     return false;
-  }
-  if (providerId.startsWith('fixture-')) {
-    return url.startsWith('data:image/gif;base64,');
   }
   const match = /^https:\/\/([a-z0-9.-]+)(?::443)?\//i.exec(url);
   if (!match) {
@@ -127,8 +132,19 @@ export function isTrustedMediaUrl(url: unknown, providerId: string): boolean {
   return host === 'klipy.com' || host.endsWith('.klipy.com');
 }
 
-/** A usable media reaction: the shape this version writes, with trusted URLs and at least one person. */
-export function isDisplayableMediaReaction(value: unknown): value is MediaReaction {
+/** Built-in swatch GIFs (demo, emulators, dev builds) have slugs that start with this. */
+export const FIXTURE_GIF_ID_PREFIX = 'fixture-';
+
+/** What a slug may look like: it goes into a comma-separated Items API request, so no commas or other punctuation. */
+const SAFE_SLUG = /^[A-Za-z0-9_-]{1,200}$/;
+
+/**
+ * A usable media reaction: the shape this version writes. When `key` is given it must be the
+ * entry's own `klipy:<providerId>`, so an entry can't sit under another GIF's key. The slug must
+ * be plain (it is sent to KLIPY), and a built-in swatch only counts with `allowFixtures`
+ * (fixture ids are shown only in the demo, on the emulators and in dev builds).
+ */
+export function isDisplayableMediaReaction(value: unknown, key?: string, allowFixtures = false): value is MediaReaction {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -137,61 +153,85 @@ export function isDisplayableMediaReaction(value: unknown): value is MediaReacti
     && reaction.source === 'klipy'
     && typeof reaction.providerId === 'string'
     && reaction.providerId.length > 0
-    && isTrustedMediaUrl(reaction.previewUrl, reaction.providerId)
-    && isTrustedMediaUrl(reaction.fullUrl, reaction.providerId)
+    && (key === undefined || key === buildMediaReactionKey(reaction.source, reaction.providerId))
+    && typeof reaction.slug === 'string'
+    && SAFE_SLUG.test(reaction.slug)
+    && (allowFixtures || !reaction.slug.startsWith(FIXTURE_GIF_ID_PREFIX))
     && typeof reaction.width === 'number'
     && typeof reaction.height === 'number'
-    && Array.isArray(reaction.userIds)
-    && reaction.userIds.length > 0
-    && reaction.userIds.every((id) => typeof id === 'string')
-    && Boolean(reaction.reactedAt)
-    && typeof reaction.reactedAt === 'object';
+    && typeof reaction.reactedAt === 'number';
 }
 
 export interface MediaReactionGroup {
   /** `klipy:<providerId>`: the identity of the GIF. */
   key: string;
+  /** The GIF's details, from the person who reacted with it first. */
   reaction: MediaReaction;
+  /** The people who reacted with it, earliest first. */
+  userIds: string[];
   count: number;
   currentUserReacted: boolean;
 }
 
 /**
- * The GIFs to show, most reactions first, then the one reacted to earliest, then by key so every
- * device shows the same order (Firestore maps have no order). Entries that aren't displayable are left out.
+ * The GIFs to show, grouped from the per-person map: most people first, then the one reacted to
+ * earliest, then by key so every device shows the same order (Firestore maps have no order).
+ * Entries that aren't displayable are left out.
  */
 export function getMediaReactionGroups(
   reactions: MediaReactions | undefined,
   currentUserId: string | null,
+  allowFixtures = false,
 ): MediaReactionGroup[] {
-  if (!reactions) {
+  if (!reactions || typeof reactions !== 'object') {
     return [];
   }
-  const oldestReactionAt = (reaction: MediaReaction) => {
-    const times = Object.values(reaction.reactedAt).filter((time): time is number => typeof time === 'number');
-    return times.length > 0 ? Math.min(...times) : 0;
-  };
-  return Object.entries(reactions)
-    .filter(([, reaction]) => isDisplayableMediaReaction(reaction))
-    .map(([key, reaction]) => ({
+  const byKey = new Map<string, { userId: string; reaction: MediaReaction }[]>();
+  for (const [userId, own] of Object.entries(reactions)) {
+    if (!own || typeof own !== 'object') {
+      continue;
+    }
+    for (const [key, reaction] of Object.entries(own)) {
+      if (!isDisplayableMediaReaction(reaction, key, allowFixtures)) {
+        continue;
+      }
+      const list = byKey.get(key) ?? [];
+      list.push({ userId, reaction });
+      byKey.set(key, list);
+    }
+  }
+
+  const groups: MediaReactionGroup[] = [];
+  byKey.forEach((people, key) => {
+    people.sort((a, b) => (a.reaction.reactedAt - b.reaction.reactedAt) || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
+    const userIds = people.map((person) => person.userId);
+    groups.push({
       key,
-      reaction,
-      count: reaction.userIds.length,
-      currentUserReacted: currentUserId != null && reaction.userIds.includes(currentUserId),
-    }))
-    .sort((a, b) => {
-      if (b.count !== a.count) {
-        return b.count - a.count;
-      }
-      const timeDelta = oldestReactionAt(a.reaction) - oldestReactionAt(b.reaction);
-      if (timeDelta !== 0) {
-        return timeDelta;
-      }
-      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+      reaction: people[0].reaction,
+      userIds,
+      count: userIds.length,
+      currentUserReacted: currentUserId != null && userIds.includes(currentUserId),
     });
+  });
+
+  return groups.sort((a, b) => {
+    if (b.count !== a.count) {
+      return b.count - a.count;
+    }
+    const timeDelta = a.reaction.reactedAt - b.reaction.reactedAt;
+    if (timeDelta !== 0) {
+      return timeDelta;
+    }
+    return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+  });
 }
 
-/** The people who reacted with a GIF, in the order they did (earliest first). */
-export function getMediaReactionUserIds(reaction: MediaReaction): string[] {
-  return [...reaction.userIds].sort((a, b) => (reaction.reactedAt[a] ?? 0) - (reaction.reactedAt[b] ?? 0));
+/** The group for `key`, or `null` (it was taken back, or isn't displayable). */
+export function findMediaReactionGroup(
+  reactions: MediaReactions | undefined,
+  currentUserId: string | null,
+  key: string,
+  allowFixtures = false,
+): MediaReactionGroup | null {
+  return getMediaReactionGroups(reactions, currentUserId, allowFixtures).find((group) => group.key === key) ?? null;
 }

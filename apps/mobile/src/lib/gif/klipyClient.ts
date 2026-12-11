@@ -1,8 +1,11 @@
 import * as Crypto from 'expo-crypto';
 import { USE_FIREBASE_EMULATORS } from '@/services/firebase/emulators';
 import {
+  KLIPY_ITEMS_BATCH_SIZE,
+  buildKlipyItemsUrl,
   buildKlipyListUrl,
   buildKlipyShareUrl,
+  isGifPlaceholder,
   mapKlipyResponse,
   regionFromLocale,
   type GifPage,
@@ -30,6 +33,14 @@ export function getGifProvider(isDemo: boolean): GifProvider {
     return 'klipy';
   }
   return USE_FIREBASE_EMULATORS ? 'fixtures' : 'unavailable';
+}
+
+/**
+ * Whether the built-in swatch GIFs (`fixture-` slugs) may be shown: only in the demo, on the
+ * emulators and in dev builds, never in a production build, where only KLIPY's own GIFs appear.
+ */
+export function areFixtureGifsAllowed(isDemo: boolean): boolean {
+  return isDemo || USE_FIREBASE_EMULATORS || __DEV__;
 }
 
 export class GifProviderError extends Error {
@@ -95,6 +106,35 @@ export async function fetchGifs({ provider, kind, uid, query, page = 1, signal }
     throw new GifProviderError('KLIPY sent something unexpected');
   }
   return mapped;
+}
+
+/**
+ * The current files of GIFs, by slug, from KLIPY's Items API (a reaction stores no URL). One
+ * request per batch, straight from the phone. A slug KLIPY doesn't return is left out of the
+ * answer: the GIF is gone and shows the neutral placeholder. Throws on a network or API error.
+ */
+export async function fetchGifsBySlug(slugs: string[], signal?: AbortSignal): Promise<GifResult[]> {
+  if (!KLIPY_API_KEY || slugs.length === 0) {
+    return [];
+  }
+  const found: GifResult[] = [];
+  for (let start = 0; start < slugs.length; start += KLIPY_ITEMS_BATCH_SIZE) {
+    const batch = slugs.slice(start, start + KLIPY_ITEMS_BATCH_SIZE);
+    const response = await fetch(buildKlipyItemsUrl(KLIPY_API_KEY, batch), { signal, headers: { Accept: 'application/json' } });
+    if (!response.ok) {
+      throw new GifProviderError(`KLIPY answered ${response.status}`);
+    }
+    const mapped = mapKlipyResponse(await response.json());
+    if (!mapped) {
+      throw new GifProviderError('KLIPY sent something unexpected');
+    }
+    mapped.results.forEach((item) => {
+      if (!isGifPlaceholder(item) && batch.includes(item.slug)) {
+        found.push(item);
+      }
+    });
+  }
+  return found;
 }
 
 /**

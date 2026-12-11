@@ -1,9 +1,11 @@
+import { FIXTURE_GIF_ID_PREFIX } from '../reaction/mediaReaction';
 import type { GifResult } from './klipy';
 
 /**
  * A small built-in list for the demo and the local emulators, so the GIF tab can be tried without
  * a KLIPY key or a network. Each "GIF" is a one-pixel colour swatch (stretched to a tile); the
- * picker writes its title over it. Ids start with `fixture-` (see `isTrustedMediaUrl`).
+ * picker writes its title over it. Ids and slugs start with `fixture-` (`FIXTURE_GIF_ID_PREFIX`);
+ * a stored reaction with one is shown only where `areFixtureGifsAllowed` (demo, emulators, dev).
  */
 function swatch(base64: string): string {
   return `data:image/gif;base64,${base64}`;
@@ -42,5 +44,10 @@ export function searchFixtureGifs(query: string): GifResult[] {
 }
 
 export function isFixtureGif(providerId: string): boolean {
-  return providerId.startsWith('fixture-');
+  return providerId.startsWith(FIXTURE_GIF_ID_PREFIX);
+}
+
+/** A built-in swatch by its slug, for showing a stored fixture reaction (which keeps no URL). */
+export function getFixtureGifBySlug(slug: string): GifResult | null {
+  return FIXTURE_GIFS.find((gif) => gif.slug === slug) ?? null;
 }

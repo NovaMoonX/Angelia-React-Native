@@ -155,7 +155,7 @@ export function useMessageActions({
       return;
     }
     const key = buildMediaReactionKey(gif.source, gif.providerId);
-    if (target.mediaReactions?.[key]?.userIds.includes(currentUserId)) {
+    if (target.mediaReactions?.[currentUserId]?.[key]) {
       return;
     }
     void toggleMediaReaction(target, toMediaReactionChoice(gif));
