@@ -8,6 +8,10 @@ interface ReactionPillProps {
   emojis: string[];
   onSelect: (emoji: string) => void;
   onOpenPicker?: () => void;
+  /** Spoken label for each emoji button (screen readers). */
+  getEmojiLabel?: (emoji: string) => string;
+  /** Spoken label for the button that opens the full picker. */
+  openPickerLabel?: string;
   highlighted?: boolean;
   size?: 'default' | 'compact';
   style?: ViewStyle;
@@ -17,6 +21,8 @@ export function ReactionPill({
   emojis,
   onSelect,
   onOpenPicker,
+  getEmojiLabel,
+  openPickerLabel,
   highlighted = false,
   size = 'default',
   style,
@@ -78,6 +84,8 @@ export function ReactionPill({
           return (
             <Pressable
               key={emoji}
+              accessibilityRole="button"
+              accessibilityLabel={getEmojiLabel?.(emoji)}
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onSelect(emoji); }}
               style={[
                 styles.emojiButton,
@@ -95,6 +103,8 @@ export function ReactionPill({
         {onOpenPicker ? (
           <Pressable
             onPress={onOpenPicker}
+            accessibilityRole="button"
+            accessibilityLabel={openPickerLabel}
             style={[styles.emojiButton, styles.addButton, { borderColor: theme.border, width: buttonSize, height: buttonSize, borderRadius: buttonSize / 2 }]}
           >
             <AddReactionIcon size={isCompact ? 22 : 26} color={theme.mutedForeground} />

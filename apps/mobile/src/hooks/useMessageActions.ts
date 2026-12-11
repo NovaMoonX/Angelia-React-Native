@@ -42,6 +42,8 @@ export function useMessageActions({
 
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [emojiPickerMessage, setEmojiPickerMessage] = useState<Message | null>(null);
+  // The quick-reaction sheet opened by the add-reaction button beside a message's reaction chips.
+  const [quickReactionMessage, setQuickReactionMessage] = useState<Message | null>(null);
 
   const openActions = useCallback((message: Message) => {
     if (message.isSystem || !isPersistedMessage(message)) {
@@ -63,6 +65,17 @@ export function useMessageActions({
 
   const closeReactionPicker = useCallback(() => {
     setEmojiPickerMessage(null);
+  }, []);
+
+  const openQuickReactions = useCallback((message: Message) => {
+    if (message.isSystem || !isPersistedMessage(message)) {
+      return;
+    }
+    setQuickReactionMessage(message);
+  }, []);
+
+  const closeQuickReactions = useCallback(() => {
+    setQuickReactionMessage(null);
   }, []);
 
   const toggleReaction = useCallback(async (message: Message, emoji: string) => {
@@ -109,6 +122,19 @@ export function useMessageActions({
     void toggleReaction(target, emoji);
     setEmojiPickerMessage(null);
   }, [actionMessage, emojiPickerMessage, toggleReaction]);
+
+  const handleSelectQuickReaction = useCallback((emoji: string) => {
+    if (quickReactionMessage) {
+      void toggleReaction(quickReactionMessage, emoji);
+    }
+  }, [quickReactionMessage, toggleReaction]);
+
+  /** "More" on the quick-reaction sheet: the full picker for the same message. */
+  const openFullPickerFromQuickReactions = useCallback(() => {
+    if (quickReactionMessage) {
+      openReactionPicker(quickReactionMessage);
+    }
+  }, [openReactionPicker, quickReactionMessage]);
 
   const handleDelete = useCallback(async (
     message: Message,
@@ -263,11 +289,16 @@ export function useMessageActions({
   return {
     actionMessage,
     emojiPickerMessage,
+    quickReactionMessage,
     actionOptions,
     openActions,
     closeActions,
     openReactionPicker,
     closeReactionPicker,
+    openQuickReactions,
+    closeQuickReactions,
+    handleSelectQuickReaction,
+    openFullPickerFromQuickReactions,
     toggleReaction,
     handleSelectAction,
     handleSelectReaction,

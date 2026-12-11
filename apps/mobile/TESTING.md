@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
-**Last updated:** December 2, 2026
+**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/quick-reaction-picker  
+**Last updated:** December 11, 2026
 
 ---
 
@@ -38,6 +38,12 @@ Use the iPhone when:
 |---|---|---|
 | 1 | Photos and GIFs in conversation and private-note messages; bursts grouped; GIF posts stay animated | [Feature 12](#feature-12-photos-and-gifs-in-messages) |
 | 2 | Post attachments (photos, GIFs, videos, audio) open in the swipeable viewer | [Feature 14](#feature-14-post-attachments-in-the-viewer) |
+
+**From `feature/quick-reaction-picker`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | The add-reaction button opens a quick row of reactions (with "more" for the full picker), like Slack | [Feature 11](#feature-11-emoji-reactions-skin-tones-and-scaling) |
 
 **From `feature/emoji-reactions-skin-tones`:**
 
@@ -470,6 +476,21 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Message menu → Reactions list: counts right-aligned and on the same line as the first line of names
 - [ ] Long-press the message, a reaction chip, or the add-reaction button → the message menu opens; its Reactions list shows every emoji with everyone's full names
 - [ ] Tap a chip → toggles your reaction (doesn't open the menu)
+
+### Quick reactions from the add-reaction button
+
+**Devices:** Android + iPhone (sheet, emoji rendering and touch targets differ). Same seed; also open a private-note thread (Jamie → Alex).
+
+- [ ] Message with reactions → the add-reaction button sits at the end of the chip row, as tall as the chips (32pt) and vertically centred with them
+- [ ] Tap the add-reaction button → an "Add reaction" sheet opens with six emoji and a "more" button (not the full picker); on a 402pt phone nothing is squeezed, each button is easy to hit
+- [ ] The quick row uses your skin tone (set 🏾 in Account → 👍 shows as 👍🏾), and skips any emoji you already used on that message
+- [ ] An emoji others used on this message (say 🔥) leads the row
+- [ ] Tap a quick emoji → the sheet closes and your reaction appears as a chip (or joins the existing one)
+- [ ] Tap "more" → the full emoji picker opens for the same message; pick one → it reacts and closes
+- [ ] Tapping an existing chip still toggles your reaction (no sheet); long-press on a chip or the button still opens the message menu
+- [ ] A message with no reactions still shows its lone add-reaction button (not on a burst's earlier messages), and it opens the same sheet
+- [ ] Same in a private-note thread
+- [ ] Screen reader: the button reads "Add reaction"; each quick emoji reads "React with thumbs up" etc.; "more" reads "More emoji"
 
 ### Skin tones
 
