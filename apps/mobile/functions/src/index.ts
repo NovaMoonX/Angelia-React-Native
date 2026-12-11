@@ -1561,8 +1561,8 @@ const BACKFILL_BATCH_SIZE = 500;
  * Write:    POST (no query params)
  *
  * Requires an IAM-authenticated caller (`invoker: private`). Example:
- *   gcloud auth print-identity-token | xargs -I{} curl -X POST \
- *     -H "Authorization: Bearer {}" \
+ *   curl -X POST \
+ *     -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
  *     "https://us-central1-<project>.cloudfunctions.net/backfillPublicChannelInvitePreviews"
  */
 export const backfillPublicChannelInvitePreviews = onRequest(

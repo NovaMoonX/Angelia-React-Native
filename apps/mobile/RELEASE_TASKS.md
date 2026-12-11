@@ -9,7 +9,7 @@ it's done, and delete ticked items after the next release.
 ## One-time production tasks
 
 - [ ] **#84: backfill the circle invite previews** (once; its function has been live since the 1.0.10 backend deploy on 2026-12-11, not run yet). Existing circles' invite links show a preview only after their Host edits the circle, until this runs. Dry run first, then without `?dryRun=true`:
-  `gcloud auth print-identity-token | xargs -I{} curl -X POST -H "Authorization: Bearer {}" "https://us-central1-angelia-020726.cloudfunctions.net/backfillPublicChannelInvitePreviews?dryRun=true"`
+  `curl -X POST -H "Authorization: Bearer $(gcloud auth print-identity-token)" "https://us-central1-angelia-020726.cloudfunctions.net/backfillPublicChannelInvitePreviews?dryRun=true"` (not `xargs -I{}`: macOS refuses a token that long)
   Then open one of your circles' invite links on a signed-out phone: the preview appears. Runbook: `apps/mobile/functions/README.md`.
 
 ## Checks once the release is on your phone (1.0.10)
