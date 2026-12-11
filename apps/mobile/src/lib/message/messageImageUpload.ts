@@ -3,7 +3,6 @@ import { MAX_MESSAGE_IMAGE_MB, MAX_MESSAGE_IMAGES } from '@/models/constants';
 import { deleteMessageImages, uploadMessageImage } from '@/services/firebase/storage';
 import { compressImage } from '@/utils/compressImage';
 import { generateId } from '@/utils/generateId';
-import { isGifMimeType } from '@/lib/media/gif';
 import { getInfoAsync } from 'expo-file-system/legacy';
 
 /** Longest side `compressImage` caps still images at (keep in sync with src/utils/compressImage.ts). */
@@ -70,9 +69,9 @@ function readableUploadError(error: unknown): string {
 }
 
 /**
- * Compresses (stills only: GIFs keep their animation, type and extension) and uploads each picked
- * image under `storageFolder` (`posts/{postId}/messages/{uploaderId}` or
- * `posts/{postId}/privateNotes/{noteId}/{uploaderId}`). If any image fails, the ones already
+ * Compresses (opaque stills only: GIFs, animated WebP/APNG and images with transparency keep their
+ * frames, alpha and type) and uploads each picked image under `storageFolder`
+ * (`posts/{postId}/messages/{uploaderId}` or `posts/{postId}/privateNotes/{noteId}/{uploaderId}`). If any image fails, the ones already
  * uploaded are deleted (best effort) and this throws an Error with a message fit to show the person.
  */
 export async function uploadPendingMessageImages(
@@ -82,11 +81,13 @@ export async function uploadPendingMessageImages(
   // Upload in parallel; `uploaded` collects finished files so a failure can delete them.
   const uploaded: MessageImage[] = [];
   const uploadOne = async (image: PendingMessageImage): Promise<MessageImage> => {
-    const isGif = isGifMimeType(image.mimeType);
-    const uploadUri = isGif ? image.uri : await compressImage(image.uri, image.mimeType);
-    // compressImage re-encodes stills as JPEG; if it fell back to the original, keep its type.
-    const wasReencoded = !isGif && uploadUri !== image.uri;
-    const mimeType = wasReencoded ? 'image/jpeg' : image.mimeType;
+    // compressImage keeps GIFs, animated WebP/APNG and anything with transparency intact, and
+    // reports the type of the file it hands back (JPEG for an opaque still, else PNG or the original).
+    const prepared = await compressImage(image.uri, image.mimeType);
+    const uploadUri = prepared.uri;
+    const mimeType = prepared.mimeType;
+    // A different file than the one picked means it was re-encoded (and maybe downscaled).
+    const wasReencoded = uploadUri !== image.uri;
 
     const size = await getLocalFileSize(uploadUri);
     if (size !== null && size > MAX_MESSAGE_IMAGE_BYTES) {
