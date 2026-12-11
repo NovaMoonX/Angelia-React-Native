@@ -68,7 +68,7 @@ A follow-up push reviews only what changed since the last review, at the size of
 
 Before merging anything that releases, and again when the release finishes, walk the owner through what's left, never just "it's merged":
 
-1. Read every merged PR's "What you need to do" and `apps/mobile/RELEASE_TASKS.md`. Each item is either done by a workflow (name the step and confirm it ran), done (say when), or the owner's (give the exact command, and add it to `RELEASE_TASKS.md` if it isn't there).
+1. Read every merged PR's "What you need to do" and `apps/mobile/RELEASE_TASKS.md`. Each item is either done by a workflow (name the step and confirm it ran), done (say when), verified by you (on the simulators, or by a read-only check), or the owner's. The owner's are only what needs them or only production or a real device can show: give them as a script or exact command, and add them to `RELEASE_TASKS.md` if they aren't there.
 2. After the release run: check each workflow-owned item in the run's log, then tell the owner the open items in one list. The 1.0.10 release was announced while the #84 backfill was still owed.
 3. **Watch every run from merge to users; never leave one unwatched.** Right after a merge, start `.claude/skills/pr-wrap-up/tools/watch-runs.sh <merge sha>` in the background. The chain to follow:
    - Mobile release: deploy, then builds, submissions, the TestFlight wait and hand-off, then the tag.
