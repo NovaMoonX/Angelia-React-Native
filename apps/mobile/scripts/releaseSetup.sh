@@ -631,6 +631,27 @@ ci_sa_run() {
   done
 }
 
+# `eas build` on a GitHub runner reads the app config before uploading, and the config points at the Firebase
+# app files, which aren't in git. The workflows write them from these secrets (base64 of the files here).
+CI_FILE_SECRETS=(GOOGLE_SERVICE_INFO_PLIST_B64:GoogleService-Info.plist GOOGLE_SERVICES_JSON_B64:google-services.json)
+ci_files_done() {
+  (( HAVE_GH )) || { info "Can't check without gh."; return 1; }
+  local entry missing=()
+  for entry in "${CI_FILE_SECRETS[@]}"; do secret_exists "${entry%%:*}" || missing+=("${entry%%:*}"); done
+  if (( ${#missing[@]} == 0 )); then ok "GitHub has the Firebase app files for CI builds"; return 0; fi
+  problem "Missing repository secrets for CI builds: $(join "${missing[@]}")" "$SELF saves them from the files in apps/mobile"
+  return 1
+}
+ci_files_run() {
+  local entry name file
+  for entry in "${CI_FILE_SECRETS[@]}"; do
+    name="${entry%%:*}"; file="$MOBILE/${entry#*:}"
+    secret_exists "$name" && continue
+    [[ -f "$file" ]] || { echo "✗ $file is missing: download it from the Firebase console (Project settings → Your apps)." >&2; return 1; }
+    base64 <"$file" | tr -d '\n' | set_secret_from_stdin "$name" || return 1
+  done
+}
+
 # The deploy account can't turn APIs on, and `firebase deploy` stops when one it needs is off (the first
 # CI release stopped on cloudbilling.googleapis.com). An owner turns them on once, here.
 DEPLOY_APIS=(cloudbilling.googleapis.com cloudfunctions.googleapis.com cloudbuild.googleapis.com
@@ -832,6 +853,7 @@ step "App Store Connect key on EAS" eas_asc_done eas_asc_run
 step "Google Play service account on EAS" eas_play_done eas_play_run
 step "Firebase deploy service account and roles" ci_sa_done ci_sa_run
 step "Google Cloud APIs the backend deploy uses" deploy_apis_done deploy_apis_run
+step "Firebase app files for CI builds (GitHub secrets)" ci_files_done ci_files_run
 CURRENT="Release preflight"
 echo
 echo "── Release preflight"

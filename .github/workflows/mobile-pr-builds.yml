@@ -72,6 +72,22 @@ jobs:
         run: |
           node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
 
+      # `eas build` reads the app config on this runner before uploading, and the config points at the
+      # Firebase app files, which aren't in git (EAS's build servers get them from its environment variables).
+      # Both are gitignored, so writing them here doesn't put them in the upload.
+      - name: Write the Firebase app config files
+        working-directory: apps/mobile
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
+            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
+            exit 1
+          }
+          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
+
       - name: Start the builds (they submit to the stores when done)
         id: builds
         working-directory: apps/mobile
