@@ -26,7 +26,6 @@ interface UseMessageActionsOptions {
   currentUserId: string | undefined;
   onReply?: (message: Message) => void;
   onEdit?: (message: Message) => void;
-  canReplyToMessage?: (message: Message) => boolean;
 }
 
 export function useMessageActions({
@@ -34,7 +33,6 @@ export function useMessageActions({
   currentUserId,
   onReply,
   onEdit,
-  canReplyToMessage,
 }: UseMessageActionsOptions) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -217,10 +215,7 @@ export function useMessageActions({
     const options: MessageActionOption[] = [];
 
     if (context.kind === 'conversation' && context.canReply !== false) {
-      const canReply = canReplyToMessage ? canReplyToMessage(actionMessage) : true;
-      if (canReply) {
-        options.push({ id: 'reply', label: 'Reply', icon: 'corner-up-left' });
-      }
+      options.push({ id: 'reply', label: 'Reply', icon: 'corner-up-left' });
     }
 
     if (canPersist) {
@@ -233,7 +228,7 @@ export function useMessageActions({
     }
 
     return options;
-  }, [actionMessage, canReplyToMessage, context, currentUserId]);
+  }, [actionMessage, context, currentUserId]);
 
   const handleSelectAction = useCallback((actionId: MessageActionId) => {
     if (!actionMessage) {

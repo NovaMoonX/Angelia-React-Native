@@ -1,9 +1,9 @@
 Beta update notes
 
-Last updated: 2026-12-02
+Last updated: 2026-12-11
 Current version: 1.0.10
 Next version:
-Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version <- fix/orphan-replies
+Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version <- fix/orphan-replies <- feature/linear-replies
 
 Each PR adds its user-visible changes here. A PR that ships over the air (label `ota`) puts its bullets under "Shipped over the air" with its update number instead: people already have those, so they're not part of the next version's "What's new". The version-bump PR boils "Current branch highlights" down into that version's entry (WHATS_NEW in src/constants/whatsNew.ts), then clears both lists so the next version starts empty. Keep bullets short, warm, and focused on what changed for beta testers.
 
@@ -35,3 +35,4 @@ Current branch highlights (1.0.10):
 Shipped over the air (left out of the next What's new):
 Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10 update 2: ...". The version-bump PR writes What's new from "Current branch highlights" only.
 - 1.0.10 update 1: Replies to a message that was deleted now stay in the conversation instead of disappearing for everyone. They show under the closest message that's still there.
+- 1.0.10 update 2: Conversations now read top to bottom in the order things were said, like a messaging app. A reply shows a small quote of the message it answers (who said it and a line of it, or "Photo"); tap the quote to jump to the original, which lights up for a moment. If the original was deleted, the quote says so. You can reply to any message now, no matter how far down the conversation it is, and tapping a reply notification opens the conversation right at that reply.

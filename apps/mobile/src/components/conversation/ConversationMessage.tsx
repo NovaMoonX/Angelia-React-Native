@@ -1,13 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
 import { MessageImages } from '@/components/conversation/MessageImages';
 import { MessageReactionRow } from '@/components/conversation/MessageReactionRow';
+import { ReplyQuoteBlock } from '@/components/conversation/ReplyQuoteBlock';
 import { useAppSelector } from '@/store/hooks';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { useTheme } from '@/hooks/useTheme';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
+import type { ReplyQuote } from '@/lib/conversation/linearConversation';
 import type { Message, MessageImage } from '@/models/types';
 
 interface ConversationMessageProps {
@@ -23,6 +25,12 @@ interface ConversationMessageProps {
   isFollowedByContinuation?: boolean;
   continuationDepths?: number[];
   depth?: number;
+  /** The message this one answers, shown as a small quote above its text. */
+  quote?: ReplyQuote | null;
+  /** Tapping the quote: scroll to the original (only called when it still exists). */
+  onPressQuote?: () => void;
+  /** Briefly tints the row, after a quote or a push led here. */
+  isHighlighted?: boolean;
   currentUserId?: string | null;
   showReactions?: boolean;
   onSinglePress?: () => void;
@@ -44,6 +52,9 @@ export function ConversationMessage({
   isFollowedByContinuation = false,
   continuationDepths = [],
   depth = 0,
+  quote = null,
+  onPressQuote,
+  isHighlighted = false,
   currentUserId = null,
   showReactions = true,
   onSinglePress,
@@ -59,6 +70,23 @@ export function ConversationMessage({
   );
   const { theme } = useTheme();
   const singlePressTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const highlight = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!isHighlighted) {
+      return undefined;
+    }
+    highlight.setValue(1);
+    const fade = Animated.timing(highlight, {
+      toValue: 0,
+      duration: HIGHLIGHT_FADE_MS,
+      delay: HIGHLIGHT_HOLD_MS,
+      useNativeDriver: true,
+    });
+    fade.start();
+    return () => fade.stop();
+  }, [highlight, isHighlighted]);
 
   useEffect(() => {
     return () => {
@@ -127,6 +155,17 @@ export function ConversationMessage({
       }}
       style={[styles.container, { paddingLeft: rowPaddingLeft }, isContinuation ? styles.continuationContainer : null]}
     >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.highlight,
+          {
+            backgroundColor: theme.primary,
+            opacity: highlight.interpolate({ inputRange: [0, 1], outputRange: [0, HIGHLIGHT_OPACITY] }),
+          },
+        ]}
+      />
+
       {hasReplies && (
         <View
           style={[
@@ -198,6 +237,14 @@ export function ConversationMessage({
         </View>
         )}
 
+        {quote ? (
+          <ReplyQuoteBlock
+            quote={quote}
+            currentUserId={currentUserId}
+            onPress={quote.kind === 'message' ? onPressQuote : undefined}
+          />
+        ) : null}
+
         {hasText || !hasImages ? (
           <Text style={[styles.messageText, { color: theme.foreground }]}>
             {message.text}
@@ -235,6 +282,9 @@ const INDENT = 24;
 const BASE_LEFT_PADDING = 16;
 const AVATAR_SIZE = 36;
 const CONNECTOR_OVERLAP = 1;
+const HIGHLIGHT_OPACITY = 0.18;
+const HIGHLIGHT_HOLD_MS = 600;
+const HIGHLIGHT_FADE_MS = 1200;
 
 const styles = StyleSheet.create({
   container: {
@@ -243,6 +293,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingRight: 16,
     paddingLeft: BASE_LEFT_PADDING,
+  },
+  highlight: {
+    ...StyleSheet.absoluteFillObject,
   },
   connectorElbow: {
     position: 'absolute',

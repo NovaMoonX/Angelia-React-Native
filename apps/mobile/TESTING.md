@@ -248,9 +248,16 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As message author, choose **Delete** -> destructive confirmation appears, confirming removes the message
 - [ ] As non-author, verify Edit/Delete actions are not shown for someone else's message
 - [ ] Tap another participant avatar in Conversation -> profile modal opens
-- [ ] Replies to a deleted message stay: as A, send a message; as B, reply to it, then reply to B's reply as A. As A, delete the first message -> B's reply and A's reply to it are still listed (both for A and B), in time order, with the thread line intact
-- [ ] Delete only B's reply (the middle one) -> A's reply to it stays, shown as a reply under A's original message
+- [ ] Replies to a deleted message stay: as A, send a message; as B, reply to it, then reply to B's reply as A. As A, delete the first message -> B's reply and A's reply to it are still listed (both for A and B), in time order, B's quote reading "Original message was deleted"
+- [ ] Delete only B's reply (the middle one) -> A's reply to it stays, its quote reading "Original message was deleted"
 - [ ] With the parent deleted on one phone, send a reply to it from the other phone before its list refreshes -> the reply still appears for the sender and the recipient
+- [ ] Linear replies: the conversation lists every message in time order with no indentation or thread lines; a reply shows a quote (author name, or "You", plus one line of the message it answers) above its text
+- [ ] Reply to a photo-only message -> the quote reads "Photo" with a small thumbnail; reply to a photo with a caption -> the quote shows the caption and a thumbnail; reply to a reply to a reply (three or more levels) -> allowed, no "can't reply this deep" warning anywhere
+- [ ] Send two messages in a row, the second a reply, within 5 minutes -> the reply continues the burst (no repeated avatar or name) and its quote is visible
+- [ ] Tap a quote -> the list scrolls to the original and it is tinted for about two seconds (also with the keyboard open, and in light and dark mode); a quote of a deleted message does nothing when tapped
+- [ ] Reply from phone B to a message of A, then on A tap the reply push (app closed, in the background) and the reply in the Notifications inbox -> the conversation opens scrolled to that reply, which lights up; with a reply deleted before the tap -> the conversation opens at the bottom
+- [ ] Seeded post (Alex, `fixture-post-alex-snow`): the deep reply, photo replies, the burst reply and the reply to a deleted message all render as above; the seeded reply notification opens at "Count me in for the cocoa."
+- [ ] Private Note Thread is unchanged: flat list, no quotes
 - [ ] In Private Note Thread, repeat React/Edit/Delete flow on non-seed thread replies
 - [ ] Confirm seed private note message does not expose edit/delete/reaction actions
 - [ ] Tap another participant avatar in Private Note Thread -> profile modal opens

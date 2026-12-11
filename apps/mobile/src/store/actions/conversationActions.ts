@@ -156,6 +156,7 @@ export const sendMessage = createAsyncThunk(
           createdAt: Date.now(),
           postId,
           parentMessageId: parentMessage.id,
+          messageId,
           senderFirstName: user.firstName,
           senderLastName: user.lastName,
           messagePreview,
