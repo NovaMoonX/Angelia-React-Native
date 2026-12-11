@@ -12,12 +12,18 @@ interface MessageReactionRowProps {
   reactions: Record<string, string[]>;
   currentUserId: string | null;
   onToggleReaction: (emoji: string) => void;
-  onOpenReactionPicker: () => void;
+  /** The add-reaction button: opens the quick reactions (they lead to the full picker). */
+  onAddReaction: () => void;
   /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
   onLongPress?: () => void;
   /** With no reactions yet, show the lone add button (false inside a burst, except its last message). */
   showAddWhenEmpty?: boolean;
 }
+
+/** A chip is 32pt tall (22pt emoji line + 8pt padding + 2pt border); the add button matches it. */
+const ADD_BUTTON_SIZE = 32;
+/** Tops the 32pt button up to a 44pt target without reaching into the 6pt gap's neighbours. */
+const ADD_BUTTON_HIT_SLOP = 6;
 
 /** With this many different emoji, chips show emoji + count only so the row stays compact. */
 const COMPACT_CHIP_THRESHOLD = 6;
@@ -26,7 +32,7 @@ export function MessageReactionRow({
   reactions,
   currentUserId,
   onToggleReaction,
-  onOpenReactionPicker,
+  onAddReaction,
   onLongPress,
   showAddWhenEmpty = true,
 }: MessageReactionRowProps) {
@@ -45,13 +51,13 @@ export function MessageReactionRow({
       <Pressable
         onPress={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          onOpenReactionPicker();
+          onAddReaction();
         }}
         onLongPress={onLongPress}
         accessibilityRole="button"
         accessibilityLabel="Add reaction"
         style={[styles.addOnlyButton, { borderColor: theme.border }]}
-        hitSlop={8}
+        hitSlop={ADD_BUTTON_HIT_SLOP}
       >
         <AddReactionIcon size={16} color={theme.mutedForeground} />
       </Pressable>
@@ -78,12 +84,12 @@ export function MessageReactionRow({
       <Pressable
         onPress={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          onOpenReactionPicker();
+          onAddReaction();
         }}
         onLongPress={onLongPress}
         accessibilityRole="button"
         accessibilityLabel="Add reaction"
-        hitSlop={8}
+        hitSlop={ADD_BUTTON_HIT_SLOP}
         style={[styles.addButton, { borderColor: theme.border }]}
       >
         <AddReactionIcon size={16} color={theme.mutedForeground} />
@@ -101,18 +107,18 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   addButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: ADD_BUTTON_SIZE,
+    height: ADD_BUTTON_SIZE,
+    borderRadius: ADD_BUTTON_SIZE / 2,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   addOnlyButton: {
     alignSelf: 'flex-start',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: ADD_BUTTON_SIZE,
+    height: ADD_BUTTON_SIZE,
+    borderRadius: ADD_BUTTON_SIZE / 2,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

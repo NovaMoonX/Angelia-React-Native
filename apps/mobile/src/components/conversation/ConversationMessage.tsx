@@ -29,7 +29,8 @@ interface ConversationMessageProps {
   onOpenActions?: () => void;
   onAvatarPress?: () => void;
   onToggleReaction?: (emoji: string) => void;
-  onOpenReactionPicker?: () => void;
+  /** The add-reaction button beside the reaction chips. */
+  onAddReaction?: () => void;
   /** Unsend one photo (author only; the viewer shows the button when set). */
   onRemoveImage?: (image: MessageImage) => void;
   /** Delete the whole message (already confirmed by the viewer). */
@@ -50,7 +51,7 @@ export function ConversationMessage({
   onOpenActions,
   onAvatarPress,
   onToggleReaction,
-  onOpenReactionPicker,
+  onAddReaction,
   onRemoveImage,
   onDeleteMessage,
 }: ConversationMessageProps) {
@@ -102,7 +103,7 @@ export function ConversationMessage({
   const canShowReactions =
     showReactions &&
     isPersistedMessage(message) &&
-    Boolean(onToggleReaction && onOpenReactionPicker);
+    Boolean(onToggleReaction && onAddReaction);
 
   return (
     <Pressable
@@ -221,7 +222,7 @@ export function ConversationMessage({
             reactions={message.reactions ?? {}}
             currentUserId={currentUserId}
             onToggleReaction={onToggleReaction!}
-            onOpenReactionPicker={onOpenReactionPicker!}
+            onAddReaction={onAddReaction!}
             onLongPress={onOpenActions}
             showAddWhenEmpty={!isFollowedByContinuation}
           />
