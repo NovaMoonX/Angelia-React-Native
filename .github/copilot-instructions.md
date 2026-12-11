@@ -347,6 +347,7 @@ The top callout area in the Notifications screen is a **release-scoped, one-time
 - An **existing feature is removed or significantly changed** — remove or reword the relevant bullet.
 - The **value proposition or positioning changes** (e.g. new target audience, new differentiator).
 - A **policy URL changes** (privacy policy, data deletion page).
+- A **third-party service, SDK that contacts a server of its own, or new kind of personal data** is added or changed: update the **Privacy** section here, the privacy policy page (`apps/web/src/screens/PrivacyPolicy.tsx`, with its `EFFECTIVE_DATE`) and `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md` (services table, Apple "App Privacy" and Google Play "Data safety" answers, last-reviewed date, changelog) in the same PR, and add an owner item to `apps/mobile/RELEASE_TASKS.md` to re-submit the store privacy answers when any of them changed.
 
 When updating, preserve the casual, warm, and welcoming tone. Write like a friendly teammate explaining the app — avoid corporate or formal language. Lead with the user's problem, not the feature list.
 
