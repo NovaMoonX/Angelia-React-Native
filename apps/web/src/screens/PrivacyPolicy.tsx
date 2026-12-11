@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { AngeliaLogo } from '@components/AngeliaLogo';
 
-const EFFECTIVE_DATE = 'May 7, 2026';
+const EFFECTIVE_DATE = 'December 11, 2026';
 const CONTACT_EMAIL = 'angelia-support@moondreams.dev';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -47,6 +47,12 @@ export default function PrivacyPolicy() {
             membership settings.
           </p>
           <p>
+            <strong>GIF reactions.</strong> If you react with a GIF, we store which GIF you chose
+            (its ID and web addresses) with the post or message, so the other people in the
+            conversation can see it. See "Third-Party Services" below for what the GIF picker
+            sends to KLIPY.
+          </p>
+          <p>
             <strong>Device information.</strong> We may collect your device type, operating system
             version, and a push-notification token to send you in-app notifications.
           </p>
@@ -81,9 +87,10 @@ export default function PrivacyPolicy() {
 
         <Section title='4. Notifications'>
           <p>
-            Angelia uses push notifications (via Firebase Cloud Messaging) to alert you when someone
-            joins your Circle, sends a connection request, or shares new content with you. You can
-            disable notifications at any time in your device's Settings.
+            Angelia uses push notifications (via Firebase Cloud Messaging, and Apple's Push
+            Notification service on iPhone) to alert you when someone joins your Circle, sends a
+            connection request, or shares new content with you. You can disable notifications at
+            any time in your device's Settings.
           </p>
         </Section>
 
@@ -114,6 +121,9 @@ export default function PrivacyPolicy() {
             <li>
               <strong>Firebase Cloud Messaging</strong> — push notifications.
             </li>
+            <li>
+              <strong>Firebase Hosting</strong> — this website and Circle invite links.
+            </li>
           </ul>
           <p>
             Firebase's privacy practices are governed by Google's Privacy Policy:{' '}
@@ -127,6 +137,63 @@ export default function PrivacyPolicy() {
             </a>
             .
           </p>
+          <p>Angelia also uses these other services:</p>
+          <ul className='list-disc list-inside space-y-1'>
+            <li>
+              <strong>Google Sign-In</strong> — if you choose to sign in with Google, Google shares
+              your name, email address, and profile photo with us to create your account. Governed
+              by Google's Privacy Policy (above).
+            </li>
+            <li>
+              <strong>Apple Push Notification service</strong> — on iPhone, push notifications are
+              delivered through Apple, using your device's push token.{' '}
+              <a
+                href='https://www.apple.com/legal/privacy/'
+                target='_blank'
+                rel='noopener noreferrer'
+                className='text-primary underline underline-offset-2'
+              >
+                apple.com/legal/privacy
+              </a>
+              .
+            </li>
+            <li>
+              <strong>Expo (app updates)</strong> — the app checks Expo's update service for new
+              versions of its code. Expo receives your IP address and basic app and device
+              information (such as the app version, platform, and update ID). We send no account
+              information.{' '}
+              <a
+                href='https://expo.dev/privacy'
+                target='_blank'
+                rel='noopener noreferrer'
+                className='text-primary underline underline-offset-2'
+              >
+                expo.dev/privacy
+              </a>
+              .
+            </li>
+            <li>
+              <strong>KLIPY (GIF reactions)</strong> — only if you open the GIF tab of the reaction
+              picker, search for a GIF, or pick one. The app then contacts KLIPY directly (not
+              through our servers) and sends: any search words you type, a scrambled (hashed)
+              identifier that is not your account ID or email, your device's region (for example
+              "us"), and — because every internet request carries them — your IP address and device
+              type. KLIPY uses this to find GIFs and to build your Recents list. GIF images load
+              from KLIPY's servers, so KLIPY also sees your IP address when you view a GIF reaction
+              in a Circle, even if you never opened the picker. If you never use GIFs or open
+              them, nothing is sent to KLIPY.{' '}
+              {/* TODO(owner): confirm KLIPY's privacy policy URL; klipy.com/support/privacy-policy returned 404 on 2026-12-11. */}
+              <a
+                href='https://klipy.com/support/privacy-policy'
+                target='_blank'
+                rel='noopener noreferrer'
+                className='text-primary underline underline-offset-2'
+              >
+                KLIPY's privacy policy
+              </a>
+              .
+            </li>
+          </ul>
         </Section>
 
         <Section title='7. Data Sharing'>
@@ -138,7 +205,9 @@ export default function PrivacyPolicy() {
             </li>
             <li>
               <strong>With service providers</strong> — Firebase (Google) processes data on our
-              behalf under a data processing agreement.
+              behalf under a data processing agreement. Apple, Expo, and KLIPY receive only the
+              limited information described in "Third-Party Services" above, to deliver
+              notifications, app updates, and GIFs.
             </li>
             <li>
               <strong>Legal requirements</strong> — if required by law or to protect our legal
