@@ -74,6 +74,7 @@ Before merging anything that releases, and again when the release finishes, walk
    - Mobile release: deploy, then builds, submissions, the TestFlight wait and hand-off, then the tag.
    - Mobile update prompt: Android at once, iOS after Beta App Review; it can run for a day.
    - Web hosting.
+   - Every over-the-air update, including a hand-published one: `tools/watch-update.sh <update group id>` in the background until it shows launches, and once a day for a few days after. A crash on an update goes to the owner straight away, with the rollback command ready.
 
    A failure: read its log, find the cause, fix it (a PR, a re-run of the failed jobs, or a step only the owner can do, said plainly), and watch the re-run. A warning that doesn't fail the run (e.g. the TestFlight hand-off) counts as a failure to chase. Report each stage to the owner as it finishes, and keep the owner's notes doc current. A PR's own runs (PR builds, web preview) are watched the same way from the moment it's opened or marked ready.
 4. When the owner reports a miss, name the class of miss, fix the step that should have caught it (this skill, `pr-wrap-up`, an agent file, or a workflow check) in the same turn, and sweep the other merged PRs for the same class.
