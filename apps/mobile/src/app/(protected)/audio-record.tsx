@@ -66,6 +66,7 @@ export default function AudioRecordScreen() {
     existingChannel?: string;
     existingTier?: string;
     existingPendingStatus?: string;
+    shareId?: string;
   }>();
 
   const existingFiles = useMemo<MediaFile[]>(() => {
@@ -116,6 +117,7 @@ export default function AudioRecordScreen() {
         existingChannel: params.existingChannel,
         existingTier: params.existingTier,
         existingPendingStatus: params.existingPendingStatus,
+        shareId: params.shareId,
       },
     });
   };

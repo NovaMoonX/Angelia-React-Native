@@ -62,8 +62,11 @@ export default function PostUploadingScreen() {
     mediaJson: string;
     tier: string;
     pendingStatusJson?: string;
+    /** '1' when the post was started from the system share sheet. */
+    fromShare?: string;
   }>();
   const isEditMode = params.mode === 'edit';
+  const isFromShare = params.fromShare === '1';
 
   const [phase, setPhase] = useState<UploadPhase>('pending');
   const [errorMessage, setErrorMessage] = useState('');
@@ -130,6 +133,12 @@ export default function PostUploadingScreen() {
   }, [pulseScale]);
 
   const navigateToFeed = () => {
+    // A post started from the share sheet was opened on top of whatever was there (the post being
+    // written, or the feed): go back to it rather than replacing it with the feed.
+    if (isFromShare && router.canGoBack()) {
+      router.back();
+      return;
+    }
     router.replace('/(protected)/feed');
   };
 
@@ -219,8 +228,9 @@ export default function PostUploadingScreen() {
           try { await dispatch(saveStatus(pendingStatus)).unwrap(); } catch { /* ignore */ }
         }
 
-        // Clear the local post draft only after a successful new-post publish.
-        if (!isEditMode && currentUserId) {
+        // Clear the local post draft only after a successful new-post publish. A post from the share
+        // sheet never used the saved draft, so it must not clear it.
+        if (!isEditMode && !isFromShare && currentUserId) {
           await AsyncStorage.removeItem(POST_CREATE_DRAFT_KEY(currentUserId)).catch(() => {});
         }
 

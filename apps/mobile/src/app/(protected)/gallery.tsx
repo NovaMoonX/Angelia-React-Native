@@ -43,6 +43,7 @@ export default function GalleryScreen() {
     existingChannel?: string;
     existingTier?: string;
     existingPendingStatus?: string;
+    shareId?: string;
     pickMode?: string;
   }>();
 
@@ -71,6 +72,7 @@ export default function GalleryScreen() {
         existingChannel: params.existingChannel,
         existingTier: params.existingTier,
         existingPendingStatus: params.existingPendingStatus,
+        shareId: params.shareId,
       },
     });
   };
@@ -92,6 +94,7 @@ export default function GalleryScreen() {
           existingChannel: params.existingChannel,
           existingTier: params.existingTier,
           existingPendingStatus: params.existingPendingStatus,
+          shareId: params.shareId,
         },
       });
       return;
@@ -186,6 +189,7 @@ export default function GalleryScreen() {
         existingChannel: params.existingChannel,
         existingTier: params.existingTier,
         existingPendingStatus: params.existingPendingStatus,
+        shareId: params.shareId,
       },
     });
   };

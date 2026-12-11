@@ -36,6 +36,7 @@ export default function CameraScreen() {
 		existingChannel?: string;
 		existingTier?: string;
 		existingPendingStatus?: string;
+		shareId?: string;
 	}>();
 
 	const existingMedia = useMemo<MediaFile[]>(() => {
@@ -169,6 +170,7 @@ export default function CameraScreen() {
 					existingChannel: params.existingChannel,
 					existingTier: params.existingTier,
 					existingPendingStatus: params.existingPendingStatus,
+					shareId: params.shareId,
 				},
 			});
 		},
@@ -177,6 +179,7 @@ export default function CameraScreen() {
 			existingMedia,
 			params.existingChannel,
 			params.existingPendingStatus,
+			params.shareId,
 			params.existingText,
 			params.existingTier,
 			router,
@@ -282,6 +285,7 @@ export default function CameraScreen() {
 									existingChannel: params.existingChannel,
 									existingTier: params.existingTier,
 									existingPendingStatus: params.existingPendingStatus,
+									shareId: params.shareId,
 								},
 							})
 						}
@@ -367,6 +371,7 @@ export default function CameraScreen() {
 												existingChannel: params.existingChannel,
 												existingTier: params.existingTier,
 												existingPendingStatus: params.existingPendingStatus,
+												shareId: params.shareId,
 											},
 										})
 									}
