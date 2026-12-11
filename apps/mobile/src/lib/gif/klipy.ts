@@ -191,6 +191,16 @@ export const KLIPY_ITEMS_BATCH_SIZE = 24;
  * The GET URL for the current files of specific GIFs, by slug (Items API, comma-separated; up to
  * `KLIPY_ITEMS_BATCH_SIZE`). Slugs are plain characters (`isDisplayableMediaReaction` checks).
  */
+/**
+ * Whether a slug KLIPY's Items API returned is the GIF that was asked for. Search and trending give
+ * slugs with a suffix (`persona-hana-2--kKkpLfPiC`) while the Items API answers with the base slug
+ * (`persona-hana-2`), so an exact match drops every answer (seen on the simulator, 2026-12-11).
+ */
+export function klipySlugMatches(requested: string, returned: string): boolean {
+  if (!requested || !returned) return false;
+  return requested === returned || requested.startsWith(`${returned}--`) || returned.startsWith(`${requested}--`);
+}
+
 export function buildKlipyItemsUrl(apiKey: string, slugs: string[]): string {
   return `${KLIPY_API_ORIGIN}/api/v1/${encodeURIComponent(apiKey)}/gifs/items?slugs=${slugs.map(encodeURIComponent).join(',')}`;
 }

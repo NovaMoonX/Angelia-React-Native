@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  klipySlugMatches,
   KLIPY_CONTENT_FILTER,
   KLIPY_ITEMS_BATCH_SIZE,
   buildKlipyItemsUrl,
@@ -201,5 +202,15 @@ describe('built-in fixtures', () => {
     assert.deepEqual(searchFixtureGifs('').map((gif) => gif.title), FIXTURE_GIFS.map((gif) => gif.title));
     assert.deepEqual(searchFixtureGifs(' PARTY ').map((gif) => gif.providerId), ['fixture-party']);
     assert.deepEqual(searchFixtureGifs('zzz'), []);
+  });
+});
+
+describe('klipySlugMatches', () => {
+  it('matches the Items API base slug to a search slug with a suffix, and nothing else', () => {
+    assert.equal(klipySlugMatches('persona-hana-2--kKkpLfPiC', 'persona-hana-2'), true);
+    assert.equal(klipySlugMatches('persona-hana-2', 'persona-hana-2'), true);
+    assert.equal(klipySlugMatches('persona-hana-2', 'persona-hana-2--kKkpLfPiC'), true);
+    assert.equal(klipySlugMatches('persona-hana-20--x', 'persona-hana-2'), false);
+    assert.equal(klipySlugMatches('', 'persona-hana-2'), false);
   });
 });

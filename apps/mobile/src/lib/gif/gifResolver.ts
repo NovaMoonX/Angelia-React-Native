@@ -1,3 +1,4 @@
+import { klipySlugMatches } from '@/lib/gif/klipy';
 import { KLIPY_ITEMS_BATCH_SIZE, type GifResult } from './klipy';
 import { KlipyLimitedError } from './klipyLimiter';
 
@@ -76,9 +77,8 @@ export async function resolveGifSlugs(
       const batch = wanted.slice(start, start + batchSize);
       try {
         const found = await fetchBySlug(batch);
-        const bySlug = new Map(found.map((gif) => [gif.slug, gif]));
         batch.forEach((slug) => {
-          resolved.set(slug, bySlug.get(slug) ?? 'missing');
+          resolved.set(slug, found.find((gif) => klipySlugMatches(slug, gif.slug)) ?? 'missing');
           failedAt.delete(slug);
         });
       } catch (error) {

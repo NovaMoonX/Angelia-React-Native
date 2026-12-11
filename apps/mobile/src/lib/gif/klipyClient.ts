@@ -11,6 +11,7 @@ import {
   type GifPage,
   type GifResult,
   type KlipyListKind,
+  klipySlugMatches,
 } from './klipy';
 import { FIXTURE_GIFS, searchFixtureGifs } from './klipyFixtures';
 import { KlipyLimitedError, assertKlipyNotLimited, noteKlipyStatus } from './klipyLimiter';
@@ -143,7 +144,7 @@ export async function fetchGifsBySlug(slugs: string[], signal?: AbortSignal): Pr
   if (!mapped) {
     throw new GifProviderError('KLIPY sent something unexpected');
   }
-  return mapped.results.filter((item): item is GifResult => !isGifPlaceholder(item) && batch.includes(item.slug));
+  return mapped.results.filter((item): item is GifResult => !isGifPlaceholder(item) && batch.some((slug) => klipySlugMatches(slug, item.slug)));
 }
 
 /**
