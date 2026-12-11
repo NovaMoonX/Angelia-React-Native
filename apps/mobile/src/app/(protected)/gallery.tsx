@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -17,7 +18,8 @@ import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { compressImage } from '@/utils/compressImage';
 import { resolveImageMimeType } from '@/lib/media/gif';
-import { generateVideoThumbnailFileUri } from '@/utils/generateVideoThumbnail';
+import { VIDEO_PICKER_OPTIONS, vetPickedVideo } from '@/utils/pickedVideo';
+import type { VideoProblem } from '@/lib/media/videoLimits';
 
 function decodeMediaParam(value: string): MediaFile[] {
   try {
@@ -58,6 +60,10 @@ export default function GalleryScreen() {
   const existingCount = existingFiles.length;
 
   const [selected, setSelected] = useState<MediaFile[]>([]);
+  // Videos the picker handed over that can't be added (too long, too big, can't open), shown
+  // with what to do next. Photos over the size limit still use the toast below.
+  const [problems, setProblems] = useState<{ id: string; name: string; problem: VideoProblem }[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const remaining = MAX_FILES - existingCount;
   const isAudioMode = params.pickMode === 'audio';
 
@@ -105,6 +111,8 @@ export default function GalleryScreen() {
       // anything lower makes iOS re-encode, which turns an animated GIF into a still JPEG.
       quality: 1,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      // iOS converts each video to H.264 1080p here; Android hands over the original.
+      ...VIDEO_PICKER_OPTIONS,
     });
 
     if (result.canceled) {
@@ -114,49 +122,55 @@ export default function GalleryScreen() {
       return;
     }
 
-    const rejected: string[] = [];
-    const rawFiles: MediaFile[] = result.assets
-      .filter((asset) => {
-        if (
-          asset.fileSize &&
-          asset.fileSize > MAX_FILE_SIZE_MB * 1024 * 1024
-        ) {
-          rejected.push(asset.fileName || 'file');
-          return false;
-        }
-        return true;
-      })
-      .map((asset) => ({
-        uri: asset.uri,
-        // Keep an extension when the picker gives no name, so a GIF's path still ends in .gif.
-        name: asset.fileName || `media-${Date.now()}.${asset.type === 'video' ? 'mp4' : resolveImageMimeType(asset.mimeType, null) === 'image/gif' ? 'gif' : 'jpg'}`,
-        type: asset.type === 'video' ? (asset.mimeType || 'video/mp4') : resolveImageMimeType(asset.mimeType, asset.fileName),
-        size: asset.fileSize,
-        caption: null,
-      }));
+    setPreparing(true);
+    try {
+      const rejectedPhotos: string[] = [];
+      const newProblems: { id: string; name: string; problem: VideoProblem }[] = [];
 
-    // Compress images and generate thumbnails for videos
-    const files: MediaFile[] = await Promise.all(
-      rawFiles.map(async (f) => {
-        if (f.type.startsWith('video/')) {
+      // Photos are compressed; videos are checked (length, size, can it be opened) and get a thumbnail.
+      const prepared = await Promise.all(
+        result.assets.map(async (asset): Promise<MediaFile | null> => {
+          if (asset.type === 'video') {
+            const vetted = await vetPickedVideo(asset);
+            if (!vetted.ok) {
+              newProblems.push({ id: `${Date.now()}-${vetted.name}`, name: vetted.name, problem: vetted.problem });
+              return null;
+            }
+            return vetted.file;
+          }
+
+          if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE_MB * 1024 * 1024) {
+            rejectedPhotos.push(asset.fileName || 'file');
+            return null;
+          }
+          const type = resolveImageMimeType(asset.mimeType, asset.fileName);
           return {
-            ...f,
-            thumbnailUri: await generateVideoThumbnailFileUri(f.uri),
+            uri: await compressImage(asset.uri, type),
+            // Keep an extension when the picker gives no name, so a GIF's path still ends in .gif.
+            name: asset.fileName || `media-${Date.now()}.${resolveImageMimeType(asset.mimeType, null) === 'image/gif' ? 'gif' : 'jpg'}`,
+            type,
+            size: asset.fileSize,
+            caption: null,
           };
-        }
-        return { ...f, uri: await compressImage(f.uri, f.type) };
-      })
-    );
+        }),
+      );
+      const files = prepared.filter((f): f is MediaFile => f !== null);
 
-    if (rejected.length > 0) {
-      addToast({
-        type: 'warning',
-        title: `${rejected.length} file(s) skipped — over ${MAX_FILE_SIZE_MB}MB`,
-      });
+      if (rejectedPhotos.length > 0) {
+        addToast({
+          type: 'warning',
+          title: `${rejectedPhotos.length} photo(s) skipped — over ${MAX_FILE_SIZE_MB}MB`,
+        });
+      }
+      if (newProblems.length > 0) {
+        setProblems((prev) => [...prev, ...newProblems].slice(-3));
+      }
+
+      const merged = [...selected, ...files].slice(0, remaining);
+      setSelected(merged);
+    } finally {
+      setPreparing(false);
     }
-
-    const merged = [...selected, ...files].slice(0, remaining);
-    setSelected(merged);
   };
 
   const hasOpenedRef = useRef(false);
@@ -169,6 +183,10 @@ export default function GalleryScreen() {
 
   const removeFile = (index: number) => {
     setSelected((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const removeProblem = (id: string) => {
+    setProblems((prev) => prev.filter((p) => p.id !== id));
   };
 
   const confirmSelection = () => {
@@ -218,6 +236,46 @@ export default function GalleryScreen() {
           </Text>
         </Pressable>
       </View>
+
+      {/* Videos that couldn't be added: what happened and what to do */}
+      {problems.length > 0 && (
+        <View style={styles.problemList}>
+          {problems.map(({ id, name, problem }) => (
+            <View key={id} style={[styles.problemCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <View style={styles.problemRow}>
+                <View style={styles.problemIconSlot}>
+                  <Feather name="alert-circle" size={18} color={theme.mutedForeground} />
+                </View>
+                <View style={styles.problemTextColumn}>
+                  <Text style={[styles.problemName, { color: theme.mutedForeground }]} numberOfLines={1}>
+                    {name}
+                  </Text>
+                  <Text style={[styles.problemMessage, { color: theme.foreground }]}>{problem.message}</Text>
+                </View>
+              </View>
+              <View style={styles.problemActions}>
+                <Pressable
+                  style={[styles.problemButton, { borderColor: theme.border }]}
+                  onPress={() => {
+                    removeProblem(id);
+                    void openPicker();
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.problemButtonText, { color: theme.foreground }]}>Pick another</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.problemButton, { borderColor: theme.border }]}
+                  onPress={() => removeProblem(id)}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.problemButtonText, { color: theme.foreground }]}>Remove</Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
 
       {/* Selected preview */}
       {selected.length > 0 ? (
@@ -270,6 +328,13 @@ export default function GalleryScreen() {
             ) : null
           }
         />
+      ) : preparing ? (
+        <View style={styles.emptyState}>
+          <ActivityIndicator color={theme.mutedForeground} />
+          <Text style={[styles.emptyText, { color: theme.mutedForeground }]}>
+            Getting your media ready...
+          </Text>
+        </View>
       ) : (
         <View style={styles.emptyState}>
           <Feather name="image" size={48} color={theme.mutedForeground} />
@@ -392,6 +457,58 @@ const styles = StyleSheet.create({
   addMoreText: {
     fontSize: 14,
     fontWeight: '500',
+  },
+  problemList: {
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    gap: 8,
+  },
+  problemCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  problemRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  problemIconSlot: {
+    width: 20,
+    // Same height as the first line of text so the icon sits on it.
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  problemTextColumn: {
+    flex: 1,
+    gap: 2,
+  },
+  problemName: {
+    fontSize: 12,
+    lineHeight: 20,
+  },
+  problemMessage: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  problemActions: {
+    flexDirection: 'row',
+    gap: 8,
+    // Starts under the text, not under the icon.
+    marginLeft: 30,
+  },
+  problemButton: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  problemButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   emptyState: {
     flex: 1,

@@ -13,7 +13,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Feather } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
 import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
-import { generateVideoThumbnailFileUri } from '@/utils/generateVideoThumbnail';
+import { VIDEO_PICKER_OPTIONS, vetPickedVideo } from '@/utils/pickedVideo';
 import { useTheme } from '@/hooks/useTheme';
 
 export interface MediaFile {
@@ -57,35 +57,39 @@ export function PostCreateMediaUploader({
       // Full quality and the original file, as in gallery.tsx: anything lower re-encodes GIFs as JPEG.
       quality: 1,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      // iOS converts each video to H.264 1080p here; Android hands over the original.
+      ...VIDEO_PICKER_OPTIONS,
     });
 
     if (!result.canceled && result.assets) {
-    const newFiles: MediaFile[] = await Promise.all(
-        result.assets
-          .filter((asset) => {
-            if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE_MB * 1024 * 1024) {
-              Alert.alert(
-                'File Too Large',
-                `${asset.fileName || 'File'} exceeds ${MAX_FILE_SIZE_MB}MB limit`
-              );
-              return false;
+      const prepared = await Promise.all(
+        result.assets.map(async (asset): Promise<MediaFile | null> => {
+          if (asset.type === 'video') {
+            // Length, size and "can it be opened" are checked before anything is attached.
+            const vetted = await vetPickedVideo(asset);
+            if (!vetted.ok) {
+              Alert.alert(vetted.name, vetted.problem.message);
+              return null;
             }
-            return true;
-          })
-          .map(async (asset) => {
-            const file: MediaFile = {
-              uri: asset.uri,
-              name: asset.fileName || `media-${Date.now()}`,
-              type: asset.type === 'video' ? (asset.mimeType || 'video/mp4') : resolveImageMimeType(asset.mimeType, asset.fileName),
-              size: asset.fileSize,
-              caption: null,
-            };
-            if (asset.mimeType?.startsWith('video/')) {
-              file.thumbnailUri = await generateVideoThumbnailFileUri(asset.uri);
-            }
-            return file;
-          })
+            return vetted.file;
+          }
+          if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE_MB * 1024 * 1024) {
+            Alert.alert(
+              'File Too Large',
+              `${asset.fileName || 'File'} exceeds ${MAX_FILE_SIZE_MB}MB limit`
+            );
+            return null;
+          }
+          return {
+            uri: asset.uri,
+            name: asset.fileName || `media-${Date.now()}`,
+            type: resolveImageMimeType(asset.mimeType, asset.fileName),
+            size: asset.fileSize,
+            caption: null,
+          };
+        })
       );
+      const newFiles = prepared.filter((f): f is MediaFile => f !== null);
 
       onValueChange([...value, ...newFiles].slice(0, MAX_FILES));
     }
