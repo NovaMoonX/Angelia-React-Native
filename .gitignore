@@ -68,6 +68,8 @@ apps/mobile/scripts/*
 # Release setup, checks and rollback: they read keys at run time and never contain any.
 !apps/mobile/scripts/releaseSetup.sh
 !apps/mobile/scripts/releaseOta.sh
+!apps/mobile/scripts/setKlipyKey.sh
+!apps/mobile/scripts/__tests__/
 !apps/mobile/scripts/checkReleaseAccess.ts
 !apps/mobile/scripts/checkWhatsNew.ts
 !apps/mobile/scripts/rollbackAppVersion.ts

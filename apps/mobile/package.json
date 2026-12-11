@@ -52,6 +52,7 @@
     "release:distribute-testflight": "tsx scripts/distributeTestFlight.ts",
     "release:setup": "bash scripts/releaseSetup.sh",
     "release:check": "bash scripts/releaseSetup.sh --check",
+    "release:set-klipy-key": "bash scripts/setKlipyKey.sh",
     "release:check-access": "tsx scripts/checkReleaseAccess.ts",
     "release:check-whats-new": "tsx scripts/checkWhatsNew.ts",
     "release:ota": "bash scripts/releaseOta.sh",

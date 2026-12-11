@@ -13,6 +13,7 @@
     "web:preview": "npm run --workspace=apps/web preview",
     "release:setup": "bash apps/mobile/scripts/releaseSetup.sh",
     "release:check": "bash apps/mobile/scripts/releaseSetup.sh --check",
+    "release:set-klipy-key": "bash apps/mobile/scripts/setKlipyKey.sh",
     "release:ota": "bash apps/mobile/scripts/releaseOta.sh"
   },
   "dependencies": {

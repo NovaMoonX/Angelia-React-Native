@@ -1,6 +1,6 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/quick-reaction-picker  
+**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/quick-reaction-picker → feature/gif-reactions  
 **Last updated:** December 11, 2026
 
 ---
@@ -32,7 +32,13 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/message-images-gifs`** (test these before merge):
+**New in `feature/gif-reactions`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | React to a post or a conversation message with a GIF from KLIPY: GIF tab (search, trending, recents), a row of GIF reactions, tap to add or remove, long-press for the full-size preview and who reacted | [Feature 15](#feature-15-gif-reactions) |
+
+**Also in this stack — `feature/message-images-gifs`:**
 
 | # | Feature | Section |
 |---|---|---|
@@ -567,10 +573,56 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 15: GIF Reactions
+
+**Branch:** feature/gif-reactions (stacked on feature/quick-reaction-picker). **Devices:** Android + iPhone (image playback, sheets and Reduce Motion differ). Two accounts help for the "who reacted" checks (Alex and Jamie on the seed).
+
+### Before you start
+
+- [ ] Deploy `firestore.rules` and the Cloud Functions before testing (GIF reactions write `mediaReactions`; the push text comes from the function)
+- [ ] **Emulator without a key:** `npm run seed:reset`, `npm run start:emulators`; the GIF tab lists six colour swatches under "Sample GIFs for testing" (offline). **With a real key:** `EXPO_PUBLIC_KLIPY_API_KEY=<key> npm run start:emulators` (a KLIPY Testing key allows 100 requests an hour) lists real GIFs and shows "Powered by KLIPY"
+- [ ] Seed: Alex's post `fixture-post-alex-snow` has two GIF reactions and the message `fixture-msg-jamie-1` has one (their thumbnails load from `static.klipy.com`, so the simulator needs internet)
+
+### The GIF tab
+
+- [ ] Post detail → the emoji pill's "add" button → the picker has **Emoji | GIF** tabs; tap GIF → title "Pick a GIF", a search box with the placeholder **Search KLIPY**, **Trending** and **Recents** chips, a 3-column grid, "Powered by KLIPY" under it
+- [ ] Type a word → results replace the chips' list after a moment; clear it (✕) → Trending again; scroll to the bottom → more load; offline → "Couldn't load GIFs" with "Try again"
+- [ ] Recents is empty at first ("GIFs you react with show up here"); after reacting with one it appears there
+- [ ] The picker stays above the keyboard while searching, as the emoji search does; switching to Emoji and back keeps the emoji scroll position
+- [ ] Build without a key (no `EXPO_PUBLIC_KLIPY_API_KEY`, not the emulators): the GIF tab says "GIFs aren't set up yet" and emoji still work
+- [ ] Demo mode: the GIF tab lists the sample swatches
+- [ ] Feed: long-press a post → the pill → the add button → the same picker with a GIF tab; pick one → the picker closes (open the post to see it)
+- [ ] Message: tap a message's add-reaction button → the sheet now has **Add a GIF** under the quick emoji; it opens the picker on the GIF tab; "More emoji" still opens the emoji tab; the message menu's "React with emoji" has the GIF tab too
+- [ ] Private-note thread: no GIF tab, no "Add a GIF" (GIF reactions are for posts and conversation messages)
+
+### Reacting and the GIF row
+
+- [ ] Pick a GIF → the picker closes and a row of larger thumbnails (about 44pt tall chips) appears **under** the emoji chips with a count; yours has the accent outline and a bold count
+- [ ] Tap your GIF → it's removed (the row disappears if nobody else used it); tap again after re-picking → adds; tap someone else's GIF → yours joins it (count goes up, outline appears)
+- [ ] Several GIFs on one post or message are fine; a post that already holds 20 different GIFs shows "This already has 20 different GIFs, the most it can hold." for a 21st (but people can still join the 20)
+- [ ] Long-press a GIF chip → a "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one button: "React with this GIF" or "Remove my reaction"
+- [ ] A post you only reacted to with a GIF still counts as reacted: you can open its conversation and the feed's "unreacted" filters treat it as reacted
+- [ ] Post detail with only GIF reactions doesn't show "No reactions yet"
+- [ ] The Host's post notification: when Jamie reacts with a GIF, Alex gets a push "Jamie reacted with a GIF" and the activity item reads "Jamie reacted to your post with a GIF"; emoji reactions are unchanged
+
+### Reduce Motion, themes, fit
+
+- [ ] Turn on Reduce Motion (iOS Settings → Accessibility → Motion) / "Remove animations" (Android): GIF thumbnails and the preview hold still; the preview sheet shows **Play GIF**
+- [ ] Light and dark: the chips' outline and counts are readable; nothing clips at the largest text size; the picker grid has even 6pt gaps
+- [ ] Alignment: the GIF chips' left edge lines up with the emoji chips above (same message body edge); counts are centred beside the thumbnail
+
+### Rules and older versions
+
+- [ ] A GIF reaction only changes `mediaReactions` (check in the Firestore emulator UI: the post/message `reactions` and `text` are untouched)
+- [ ] Version 1.0.10 (if you have a device on it): the post and message still open; GIF reactions simply don't show; its emoji reactions still work and don't remove the GIF reactions; its push reads "reacted with 🖼️"
+
+---
+
 ## Known Limitations / Notes
 
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
+- **GIF reactions** (phase 1): posts and conversation messages only (not private-note messages); the feed's post cards don't show them yet (only post detail and conversation messages do). Needs `EXPO_PUBLIC_KLIPY_API_KEY` in the production EAS environment (`npm run release:set-klipy-key`); without it the GIF tab says GIFs aren't set up.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
