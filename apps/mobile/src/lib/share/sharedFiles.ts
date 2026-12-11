@@ -1,0 +1,144 @@
+import type { MediaFile } from '@/components/PostCreateMediaUploader';
+import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
+import { isGifMimeType, resolveImageMimeType } from '@/lib/media/gif';
+
+/**
+ * One file handed to Angelia from the system share sheet. This is the shape expo-share-intent
+ * reports (`ShareIntentFile`), with every field nullable because the native side can leave
+ * any of them out. `duration` is in milliseconds.
+ */
+export interface SharedFile {
+  path: string | null;
+  mimeType: string | null;
+  fileName: string | null;
+  size: number | null;
+  width: number | null;
+  height: number | null;
+  duration: number | null;
+}
+
+/** A shared post being set up: the files that arrived, plus what was left out and why. */
+export interface SharedPostSession {
+  id: string;
+  media: MediaFile[];
+  /** Photos and videos beyond the composer's file limit (the first ones are kept). */
+  overLimitCount: number;
+  /** Files over the composer's per-file size limit. */
+  tooLargeCount: number;
+  /** Anything that is not a photo, GIF or video. */
+  unsupportedCount: number;
+}
+
+export interface SharedFilesResult {
+  media: MediaFile[];
+  overLimitCount: number;
+  tooLargeCount: number;
+  unsupportedCount: number;
+}
+
+interface ConvertOptions {
+  /** Most files the composer takes. Defaults to the composer's limit. */
+  limit?: number;
+  /** Largest single file, in MB. Defaults to the composer's limit. */
+  maxFileMb?: number;
+  /** Stamp used for names when the sharing app gives none. */
+  now?: number;
+}
+
+type SharedKind = 'image' | 'video';
+
+const IMAGE_EXTENSIONS = /\.(jpe?g|png|gif|heic|heif|webp|bmp)$/i;
+const VIDEO_EXTENSIONS = /\.(mp4|mov|m4v|3gp|webm)$/i;
+
+/** Photo, GIF or video, from the mime type or else the file name. Anything else is left out. */
+function getSharedKind(file: SharedFile): SharedKind | null {
+  const mime = (file.mimeType ?? '').toLowerCase();
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  // Some sources hand over a generic or empty type; the extension still says what it is.
+  const name = file.fileName ?? file.path ?? '';
+  if (IMAGE_EXTENSIONS.test(name)) return 'image';
+  if (VIDEO_EXTENSIONS.test(name)) return 'video';
+  return null;
+}
+
+/** A local URI the composer can show and upload. Android may hand over a bare path. */
+function toLocalUri(path: string): string {
+  return path.startsWith('/') ? `file://${path}` : path;
+}
+
+/**
+ * Converts what the share sheet delivered into the composer's `MediaFile`s, the way the gallery
+ * picker builds them: the original file (name, size, mime type; GIFs keep `image/gif`), no caption.
+ * Videos still need a thumbnail and photos a compression pass; those need native modules, so
+ * `prepareSharedSession` does them after this.
+ *
+ * Files that are not photos or videos, or are over the size limit, are counted and left out. The
+ * rest keep their order, and the first `limit` are kept.
+ */
+export function sharedFilesToMediaFiles(
+  files: SharedFile[],
+  options: ConvertOptions = {},
+): SharedFilesResult {
+  const limit = options.limit ?? MAX_FILES;
+  const maxBytes = (options.maxFileMb ?? MAX_FILE_SIZE_MB) * 1024 * 1024;
+  const now = options.now ?? Date.now();
+
+  let unsupportedCount = 0;
+  let tooLargeCount = 0;
+  const accepted: MediaFile[] = [];
+
+  files.forEach((file, index) => {
+    const kind = getSharedKind(file);
+    if (!kind || !file.path) {
+      unsupportedCount += 1;
+      return;
+    }
+    if (file.size != null && file.size > maxBytes) {
+      tooLargeCount += 1;
+      return;
+    }
+
+    const declaredMime = (file.mimeType ?? '').toLowerCase();
+    const type =
+      kind === 'video'
+        ? (declaredMime.startsWith('video/') ? declaredMime : 'video/mp4')
+        : resolveImageMimeType(declaredMime.startsWith('image/') ? declaredMime : null, file.fileName ?? file.path);
+    // Keep an extension when the source gives no name, so a GIF's path still ends in .gif.
+    const fallbackExtension = kind === 'video' ? 'mp4' : isGifMimeType(type) ? 'gif' : 'jpg';
+
+    const media: MediaFile = {
+      uri: toLocalUri(file.path),
+      name: file.fileName || `shared-${now}-${index}.${fallbackExtension}`,
+      type,
+      caption: null,
+    };
+    if (file.size != null) {
+      media.size = file.size;
+    }
+    accepted.push(media);
+  });
+
+  return {
+    media: accepted.slice(0, limit),
+    overLimitCount: Math.max(0, accepted.length - limit),
+    tooLargeCount,
+    unsupportedCount,
+  };
+}
+
+/**
+ * The same file after it was re-encoded as a JPEG (a still photo that was resized and compressed):
+ * the type and the name's extension follow the new content. GIFs and videos are never passed in.
+ */
+export function withJpegContent(file: MediaFile, uri: string): MediaFile {
+  if (uri === file.uri) {
+    return file;
+  }
+  return {
+    ...file,
+    uri,
+    type: 'image/jpeg',
+    name: file.name.replace(/\.[A-Za-z0-9]+$/, '') + '.jpg',
+  };
+}
