@@ -1,11 +1,11 @@
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GifImage } from '@/components/gif/GifImage';
 import { useAreFixtureGifsAllowed, useResolvedGifs } from '@/hooks/useResolvedGifs';
 import { useTheme } from '@/hooks/useTheme';
-import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
+import { getMediaReactionGroups, keepMediaReactionOrder } from '@/lib/reaction/mediaReaction';
 import type { MediaReaction, MediaReactions } from '@/models/types';
 
 interface MediaReactionRowProps {
@@ -64,10 +64,16 @@ function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor }: Thumb
 function MediaReactionRowComponent({ reactions, currentUserId, onToggle, onOpenPreview, style }: MediaReactionRowProps) {
   const { theme } = useTheme();
   const allowFixtures = useAreFixtureGifsAllowed();
-  const groups = useMemo(
-    () => getMediaReactionGroups(reactions, currentUserId, allowFixtures),
-    [reactions, currentUserId, allowFixtures],
-  );
+  // Thumbnails keep the order they first appeared in while the row is on screen: a tap changes
+  // counts, and re-sorting under the finger would put the next tap on a different GIF. The
+  // count-based order applies again the next time the row mounts.
+  const shownOrderRef = useRef<string[]>([]);
+  const groups = useMemo(() => {
+    const sorted = getMediaReactionGroups(reactions, currentUserId, allowFixtures);
+    const kept = keepMediaReactionOrder(sorted, shownOrderRef.current);
+    shownOrderRef.current = kept.order;
+    return kept.groups;
+  }, [reactions, currentUserId, allowFixtures]);
   const slugs = useMemo(() => groups.map((group) => group.reaction.slug), [groups]);
   const gifs = useResolvedGifs(slugs);
   // Thumbnails past the autoplay limit start playing once pressed.

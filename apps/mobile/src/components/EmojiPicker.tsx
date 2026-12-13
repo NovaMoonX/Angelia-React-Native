@@ -415,6 +415,9 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default', o
                 >
                   <Text style={styles.toneButtonEmoji}>{applySkinTone(SKIN_TONE_SAMPLE_EMOJI, skinTone)}</Text>
                 </Pressable>
+              ) : onSelectGif ? (
+                // The GIF tab has no skin tone: an empty box of the button's size keeps the header the same height.
+                <View style={styles.toneButtonSpacer} />
               ) : null}
               <Pressable onPress={handleClose} hitSlop={8}>
                 <Text
@@ -791,6 +794,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  toneButtonSpacer: {
+    marginLeft: 'auto',
+    marginRight: 14,
+    width: 32,
+    height: 32,
   },
   toneButtonEmoji: {
     fontSize: 18,

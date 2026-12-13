@@ -9,6 +9,7 @@ import {
   hasUserMediaReaction,
   isDisplayableMediaReaction,
   isTrustedMediaUrl,
+  keepMediaReactionOrder,
   setUserMediaReaction,
   toggleOwnMediaReactions,
   type MediaReactionChoice,
@@ -208,6 +209,45 @@ describe('getMediaReactionGroups', () => {
     const map = { alex: { 'klipy:fixture-party': swatch } } as unknown as MediaReactions;
     assert.equal(getMediaReactionGroups(map, null).length, 0);
     assert.equal(getMediaReactionGroups(map, null, true).length, 1);
+  });
+});
+
+describe('keepMediaReactionOrder', () => {
+  it('starts from the count-based order, then keeps it when counts change', () => {
+    let map = add(undefined, 'alex', 'a', 1000);
+    map = add(map, 'alex', 'b', 2000);
+    map = add(map, 'sam', 'b', 3000);
+    map = add(map, 'alex', 'c', 4000);
+    const first = keepMediaReactionOrder(getMediaReactionGroups(map, 'alex'), []);
+    assert.deepEqual(first.groups.map((group) => group.key), ['klipy:b', 'klipy:a', 'klipy:c']);
+    // c gains two people and would sort first, but stays third.
+    map = add(map, 'sam', 'c', 5000);
+    map = add(map, 'robin', 'c', 6000);
+    assert.equal(getMediaReactionGroups(map, 'alex')[0].key, 'klipy:c');
+    const second = keepMediaReactionOrder(getMediaReactionGroups(map, 'alex'), first.order);
+    assert.deepEqual(second.groups.map((group) => group.key), ['klipy:b', 'klipy:a', 'klipy:c']);
+    assert.deepEqual(second.groups.map((group) => group.count), [2, 1, 3]);
+  });
+
+  it('puts a new GIF at the end, and a GIF taken back then re-added returns to its slot', () => {
+    let map = add(undefined, 'alex', 'a', 1000);
+    map = add(map, 'sam', 'a', 1500);
+    map = add(map, 'alex', 'b', 2000);
+    const first = keepMediaReactionOrder(getMediaReactionGroups(map, 'alex'), []);
+    map = add(map, 'sam', 'c', 3000);
+    map = add(map, 'robin', 'c', 3500);
+    const withNew = keepMediaReactionOrder(getMediaReactionGroups(map, 'alex'), first.order);
+    assert.deepEqual(withNew.groups.map((group) => group.key), ['klipy:a', 'klipy:b', 'klipy:c']);
+    // Both people who reacted with a take it back: it has no group until someone adds it again.
+    const withoutA: MediaReactions = {
+      ...map,
+      alex: { 'klipy:b': map.alex['klipy:b'] },
+      sam: { 'klipy:c': map.sam['klipy:c'] },
+    };
+    const gone = keepMediaReactionOrder(getMediaReactionGroups(withoutA, 'alex'), withNew.order);
+    assert.deepEqual(gone.groups.map((group) => group.key), ['klipy:b', 'klipy:c']);
+    const back = keepMediaReactionOrder(getMediaReactionGroups(map, 'alex'), gone.order);
+    assert.deepEqual(back.groups.map((group) => group.key), ['klipy:a', 'klipy:b', 'klipy:c']);
   });
 });
 

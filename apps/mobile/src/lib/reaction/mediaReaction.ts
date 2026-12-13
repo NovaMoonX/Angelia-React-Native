@@ -226,6 +226,29 @@ export function getMediaReactionGroups(
   });
 }
 
+/**
+ * Keeps GIF thumbnails where they are while someone is tapping them: groups follow `order` (the keys
+ * in the order they were first shown), and GIFs not seen before go at the end in their sorted order.
+ * `order` keeps keys whose group is gone for now, so a GIF taken back and re-added returns to its
+ * slot. Returns the groups to draw and the order to pass in next time. A fresh mount starts from
+ * `[]`, which is when the count-based order applies again.
+ */
+export function keepMediaReactionOrder(
+  groups: MediaReactionGroup[],
+  order: readonly string[],
+): { groups: MediaReactionGroup[]; order: string[] } {
+  const byKey = new Map(groups.map((group) => [group.key, group] as const));
+  const nextOrder = [...order, ...groups.map((group) => group.key).filter((key) => !order.includes(key))];
+  const ordered: MediaReactionGroup[] = [];
+  for (const key of nextOrder) {
+    const group = byKey.get(key);
+    if (group) {
+      ordered.push(group);
+    }
+  }
+  return { groups: ordered, order: nextOrder };
+}
+
 /** The group for `key`, or `null` (it was taken back, or isn't displayable). */
 export function findMediaReactionGroup(
   reactions: MediaReactions | undefined,

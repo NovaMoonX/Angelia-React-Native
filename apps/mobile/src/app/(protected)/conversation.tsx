@@ -288,6 +288,22 @@ export default function ConversationScreen() {
     }
   }, [threadedMessages.length]);
 
+  // A GIF you add to the last message grows its row below the fold (behind the composer): bring it into view.
+  const lastMessageOwnGifCount = useMemo(() => {
+    const lastMessage = threadedMessages[threadedMessages.length - 1]?.message;
+    const own = currentUser?.id ? lastMessage?.mediaReactions?.[currentUser.id] : undefined;
+    return own ? Object.keys(own).length : 0;
+  }, [threadedMessages, currentUser?.id]);
+  const previousOwnGifCountRef = useRef<{ messageId: string | null; count: number }>({ messageId: null, count: 0 });
+  useEffect(() => {
+    const lastMessageId = threadedMessages[threadedMessages.length - 1]?.message.id ?? null;
+    const previous = previousOwnGifCountRef.current;
+    previousOwnGifCountRef.current = { messageId: lastMessageId, count: lastMessageOwnGifCount };
+    if (lastMessageId != null && previous.messageId === lastMessageId && lastMessageOwnGifCount > previous.count) {
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+    }
+  }, [lastMessageOwnGifCount, threadedMessages]);
+
   const handleSend = useCallback(async () => {
     const editingTarget = editingMessage;
     const imagesToSend = editingTarget ? [] : pendingImages;

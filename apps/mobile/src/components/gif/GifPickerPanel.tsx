@@ -26,7 +26,8 @@ const TILE_GAP = 6;
 const SEARCH_DEBOUNCE_MS = 450;
 const SEARCH_MIN_CHARS = 2;
 const LIMITED_TITLE = 'GIFs are taking a break';
-const LIMITED_BODY = 'Try again in a few minutes. Emoji reactions still work.';
+// A non-breaking space between the last two words keeps "work." from sitting alone on a line.
+const LIMITED_BODY = 'Try again in a few minutes. Emoji reactions still\u00A0work.';
 
 type BrowseMode = 'trending' | 'recent';
 
