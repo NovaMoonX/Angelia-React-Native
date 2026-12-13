@@ -37,7 +37,9 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
   npm run account-deletion -- list --production
   npm run account-deletion -- process <uid> --production            # dry run: lists everything it would delete
   npm run account-deletion -- process <uid> --production --apply    # after you've confirmed with the person
+  npm run account-deletion -- process <uid> --production --apply    # again an hour later: sweeps anything written with a token still valid
   ```
+  Once analytics ships (1.0.11), also delete the person in Google Analytics 4 (Explore → User explorer → their uid → Delete user); the script prints the steps. Crashlytics expires on its own after 90 days.
 
 ## Checks only production or a real device can show
 

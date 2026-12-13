@@ -578,8 +578,8 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ### Rules and the deletion script (emulators)
 
-- [ ] `npm run test:rules:account-deletion` → every check passes
-- [ ] `npm run seed:reset`, then `npm run test:account-deletion` → every check passes (it deletes Alex; reseed after)
+- [ ] `npm run test:rules:account-deletion` → every check passes (includes backdated or future `requestedAt` and over-long `appVersion` being refused)
+- [ ] `npm run seed:reset`, then `npm run test:account-deletion` → every check passes (it deletes Alex; reseed after). It covers: a cancel before the script starts (apply refuses, nothing deleted), a cancel after the lock (refused by the rules), a message naming a crafted Storage prefix (other people's files survive) and a note naming Alex as host (it survives)
 - [ ] `npm run account-deletion:emulator -- list` shows the request you made in the app; `-- process <uid>` prints a dry run and changes nothing
 
 ### Edge cases

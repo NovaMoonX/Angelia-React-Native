@@ -67,6 +67,8 @@ People update at their own pace (the update prompt can be dismissed), so a chang
   - ✅ `note: string | null`
   - ❌ `note?: string`
 - Always provide an explicit value (including `null`) when writing documents, so the field is always present in Firestore.
+- **Admin scripts that delete Storage objects delete exact paths derived from document ids** (a post's folder from its id, an uploader's folder from their uid), never a prefix taken from a user-written field such as `images[].storagePath`: the rules only constrain how such a field starts, so a crafted value would wipe other people's files.
+- **A destructive admin script takes its lock before it reads what it will delete.** The lock is the status change (in a transaction), so a person's cancel either lands first and the script refuses, or comes too late; reading first and locking after lets a cancel slip in between. `apps/mobile/scripts/accountDeletion.ts` is the pattern.
 
 ### Firestore subscription snapshots
 

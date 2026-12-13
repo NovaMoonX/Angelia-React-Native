@@ -38,10 +38,10 @@ The Cloud Functions types are unaffected (no Function reads this collection), so
 Narrower than nothing, wider than before only for the person's own document: before, the collection was denied by the default rule.
 
 - **read**: the person, their own document only (no listing).
-- **create**: the person, own uid, `status == 'requested'`, exactly the six fields, `platform` ios/android, `cancelledAt`/`processedAt` null.
-- **update**: the person, in two cases only: `requested` -> `cancelled` (touching only `status` and `cancelledAt`), or `cancelled` -> `requested` (a fresh, fully valid request).
+- **create**: the person, own uid, `status == 'requested'`, exactly the six fields, `platform` ios/android, `appVersion` under 32 characters, `requestedAt` within 10 minutes of the server time (so a request can't be backdated to look overdue), `cancelledAt`/`processedAt` null.
+- **update**: the person, in two cases only: `requested` -> `cancelled` (touching only `status` and `cancelledAt`), or `cancelled` -> `requested` (a fresh request that passes the same checks as a create).
 - **delete**: nobody. `processing` and `deleted` are written only by the Admin SDK, which is why a person can't cancel once we start.
-- Proved with real emulator ID tokens: `npm run test:rules:account-deletion` (`scripts/testAccountDeletionRules.ts`), 36 checks, including another person reading, creating or cancelling theirs, signed out, tampering with fields and statuses, and every attempt after `processing`/`deleted`.
+- Proved with real emulator ID tokens: `npm run test:rules:account-deletion` (`scripts/testAccountDeletionRules.ts`), 43 checks, including backdated, future-dated and over-long values and another person reading, creating or cancelling theirs, signed out, tampering with fields and statuses, and every attempt after `processing`/`deleted`.
 
 ### Older app versions
 
@@ -73,14 +73,14 @@ Found by reading `src/models/types.ts`, `firestore.rules`, `storage.rules`, `fun
 | 6 | `channels` they host (their Daily Circle `{uid}-daily` and custom Circles) | delete (see "Circles they host") |
 | 7 | `channels/*.subscribers` in others' Circles (including others' Daily Circles) | `arrayRemove(uid)` |
 | 8 | `posts` they wrote, and every post in a Circle they host | delete the post with its `messages`, `comments` and `privateNotes` (and their thread messages) |
-| 9 | Storage `posts/{postId}/` of each deleted post (post media, message photos, private-note photos) | delete |
+| 9 | Storage files under `posts/{postId}/` of each deleted post (post media, message photos, private-note photos) | delete, each file by its exact name |
 | 10 | `posts/*.reactions` and `posts/*.conversationEnrollees` on others' posts | remove their reactions and conversation spot |
 | 11 | `posts/*/messages/*` they wrote on others' posts | delete, with their message photos |
 | 12 | `posts/*/messages/*.reactions` (conversation and private-note threads) | remove them from each emoji; an emptied emoji is removed |
-| 13 | `posts/*/privateNotes/*` they wrote (or were sent) on posts that stay | delete the note, its thread and Storage `posts/{postId}/privateNotes/{noteId}/` |
+| 13 | `posts/*/privateNotes/*` they wrote on posts that stay (not by `hostId`: the rules don't tie it to the post's author, so anyone could name someone else there; notes on their own posts go with the post) | delete the note, its thread and its Storage files |
 | 14 | `posts/*/comments/*` (older comments) | delete theirs |
-| 15 | Storage `posts/*/messages/{uid}/*` and `posts/*/privateNotes/*/{uid}/*` (photos they uploaded into others' posts) | delete |
-| 16 | Storage `avatars/{uid}/` | delete |
+| 15 | Storage `posts/*/messages/{uid}/*` and `posts/*/privateNotes/*/{uid}/*` (photos they uploaded into others' posts, found by the uploader folder in the path, which the Storage rules bind to the signed-in person; never from `images[].storagePath`, which the message rules only require to start with `posts/{postId}/`) | delete, each file by its exact name |
+| 16 | Storage `avatars/{uid}/` | delete, each file by its exact name |
 | 17 | `userInbox/{other}/items/*` that name them (`actorId`, `requesterId`, `fromId`, `inviterId`) or point at a deleted post or Circle | delete |
 | 18 | `connectionRequests` (`fromId`/`toId`), `channelJoinRequests` (`requesterId`/`channelOwnerId`), `circleInviteRequests` (`inviterId`/`inviteeId`/`channelOwnerId`), `disconnectRequests`, plus every join/invite request for a Circle they host | delete |
 | 19 | `publicChannelInvites` they own or for their Circles | delete |
@@ -115,7 +115,9 @@ How it behaves:
 
 - **Refuses to touch production unless `--production` is given**, and refuses `--production` with emulator hosts set. In emulator mode all three emulator hosts must be local.
 - **Only deletes people who asked**: no request, or a `cancelled` one, is refused.
-- **Plan first, then act**: it reads everything, prints the plan, and only with `--apply` does it change anything. Order: disable the sign-in and mark `processing` (so nothing new is written and they can't cancel), delete Storage files (if one fails it stops with the documents intact, so a re-run finds them), edit others' documents, delete documents, delete the Auth user, mark the request `deleted`.
+- **Lock first, then plan, then act.** `--apply` begins by taking the lock: the request goes `requested` -> `processing` in a transaction (a re-run on `processing` or `deleted` passes through; `cancelled` or no request is refused). The rules let a person cancel only while `requested`, so a cancel either landed first (the script refuses and deletes nothing) or is refused from then on. Only after the lock does it disable the sign-in (and revoke sessions), read everything, print the plan, and act: Storage files (each by exact name; if one fails it stops with the documents intact, so a re-run finds them), edits to others' documents, document deletes, the Auth user, and last `processing` -> `deleted` (a transaction that only accepts `processing`). The dry run takes no lock and changes nothing.
+- **Failures aren't swallowed.** Only "not found" (already gone) is ignored; any other failed edit or delete is listed and stops the run before the request is marked `deleted`, so it stays `processing` and a re-run finishes it. It ends with an applied summary (counts per category).
+- **Tokens outlive the lock by up to an hour.** Disabling the sign-in and revoking sessions doesn't invalidate an ID token already issued, which Firebase accepts for up to an hour, so the app could still write something during that time. The script says so at the end: **re-run `process <uid> --apply` an hour later** to sweep anything written since (see the owner steps below).
 - **Idempotent**: every step re-finds what is left, so a re-run (after a crash, or on a finished request) deletes the rest and changes nothing else; a finished request's record is not rewritten.
 - Credentials: production uses Application Default Credentials (`gcloud auth application-default login`), never a key file.
 
@@ -131,13 +133,25 @@ npm run account-deletion -- list --production
 npm run account-deletion -- process <uid> --production           # read the dry run; it shows their email
 # confirm with the person (they asked in the app; the email is theirs), then:
 npm run account-deletion -- process <uid> --production --apply
+# an hour later, sweep anything written with a token that was still valid:
+npm run account-deletion -- process <uid> --production --apply
 ```
 
 Do it inside the 14 days; `list` marks late ones `OVERDUE`.
 
+### Google Analytics and Crashlytics (applies once analytics ships, 1.0.11)
+
+Once the analytics PR ships, the app sets the Firebase uid as the Google Analytics and Crashlytics user id, so deleting an account also means deleting that data. The script does not do this (the Google Analytics User Deletion API needs credentials and a property id we don't have), so after `--apply`:
+
+1. **Google Analytics 4: delete the person's user data by hand.** Explore -> create or open a **User explorer** -> in the "Effective user ID" column pick the person's uid -> click the **Delete user** icon at the top right of the report -> **Delete**. You need the Editor role on the property. The data stops showing in explorations within 24 hours and is permanently removed within 63 days. It can't be undone. ([GA4 User explorer, "Delete user data"](https://support.google.com/analytics/answer/9283607).)
+   - Admin -> Data collection and modification -> **Data deletion requests** is the wrong tool for this: Google says it erases text collected in event parameters, and points to User explorer for data tied to user ids ([Data-deletion requests](https://support.google.com/analytics/answer/9940393)).
+2. **Crashlytics: nothing to do.** Firebase keeps crash traces and their identifiers for 90 days before it starts removing them from live and backup systems ([Firebase privacy and security: Crashlytics](https://firebase.google.com/support/privacy)).
+
+The script prints this checklist after every `--apply`. The 14 days we promise covers our own systems; these two take up to 63 and 90 days. The privacy policy should say so (the analytics PR owns that wording).
+
 ## Testing (emulators)
 
-- `npm run test:rules:account-deletion`: the rules, 36 checks.
+- `npm run test:rules:account-deletion`: the rules, 43 checks.
 - `npm run seed:reset && npm run test:account-deletion`: end to end. Adds extra data the seed doesn't reach (Alex's reaction, message and photo on Jamie's post, a Circle Jamie hosts with Alex as a member, Jamie's post in Alex's Circle, a connection request, feedback, a notification, an inbox item, Storage files), has Alex create his request **as himself through the rules**, runs the script (list, dry run, `--apply`, `--apply` again), then checks: the dry run changed nothing; no document path, field or Storage file still names Alex (except his request, marked `deleted`); his Circles and the posts in them are gone; every document that doesn't involve him is byte-identical; Jamie's and Sam's accounts, Daily Circles, posts, messages and photos are intact with only Alex's reactions and membership removed; the second `--apply` finds 0 steps and changes nothing. Run it, then `npm run seed:reset` to bring Alex back.
 
 ## Telling the owner a request came in
