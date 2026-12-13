@@ -29,7 +29,11 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 
 ## One-time production tasks
 
-- [ ] **Usage and crash reports: turn on Google Analytics for the Firebase project, before the 1.0.11 build.** The config files in use say it is off (`IS_ANALYTICS_ENABLED` is `false` in `GoogleService-Info.plist`, no `analytics_service` in `google-services.json`), so a build would send nothing. Firebase console → Project settings → Integrations → Google Analytics → enable (pick or create an Analytics account). Then download the new `GoogleService-Info.plist` and `google-services.json` into `apps/mobile`, and update the EAS secrets: `cd apps/mobile && npm run env:ios && npm run env:android` (those scripts read the two files). Check: `grep -A1 IS_ANALYTICS_ENABLED GoogleService-Info.plist` shows `<true/>` and `grep -c analytics_service google-services.json` is above 0. Details: [docs/analytics.md](docs/analytics.md).
+- [ ] **Usage and crash reports: turn on Google Analytics for the Firebase project, before the 1.0.11 build.** The Firebase app files in use say Analytics is off (`IS_ANALYTICS_ENABLED` is `false` in `GoogleService-Info.plist`), so a build would send nothing.
+  1. Firebase console → Project settings → **Integrations** → Google Analytics → **Enable** (pick or create an Analytics account).
+  2. Project settings → General → Your apps: download `GoogleService-Info.plist` (iOS app) and `google-services.json` (Android app). They land in ~/Downloads.
+  3. From `apps/mobile`: `npm run release:refresh-firebase-files -- --check` (should say "Google Analytics is on"), then `npm run release:refresh-firebase-files`. It copies the files into `apps/mobile` and updates the EAS variables (production, preview, development) and the two GitHub secrets CI builds use.
+
 - [ ] **Usage and crash reports: after 1.0.11 is on phones.** Analytics → Admin → Data settings → Data retention: 14 months. Admin → Custom definitions → create event-scoped dimensions for the params worth slicing by: `media_type`, `source`, `reason`, `via`, `outcome`, `step`, `kind`, `target`, `circle_kind`, `origin`, `notification_type`, `method`. Crashlytics: open the dashboard once a first report has arrived and finish its setup prompt.
 
 - [x] **#84: backfill the circle invite previews.** Done 2026-12-11: 49 circles, 31 previews written, 18 Daily circles skipped. Function deleted; code removed in #98.
