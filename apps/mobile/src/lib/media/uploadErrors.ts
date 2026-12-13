@@ -16,10 +16,17 @@ const OFFLINE_PATTERNS = [
   'network error',
   'appears to be offline',
   'unable to resolve host',
-  'timed out',
 ];
 
-const RULES_PATTERNS = ['storage/unauthorized', 'storage/unauthenticated', 'permission-denied', 'status 403'];
+/**
+ * The one code that proves a Storage rules refusal (size or type). `storage/unauthenticated`,
+ * Firestore `permission-denied` and a bare 403 can mean a signed-out session, an expired token
+ * or a rule unrelated to the file, so they get the generic retryable message.
+ */
+const RULES_PATTERN = 'storage/unauthorized';
+
+/** Shown wherever a post is waiting for a connection (feed banner, upload activity). */
+export const WAITING_FOR_CONNECTION_MESSAGE = "Waiting for a connection. Your post will upload when you're back.";
 
 function messageOf(error: unknown): string {
   if (typeof error === 'string') return error;
@@ -27,11 +34,17 @@ function messageOf(error: unknown): string {
   return '';
 }
 
-/** Sorts a raw upload error (Firebase codes, fetch failures) into what the person needs to know. */
-export function classifyUploadError(error: unknown): UploadFailureKind {
+/**
+ * Sorts a raw upload error (Firebase codes, fetch failures) into what the person needs to know.
+ * `offline` is only for clear network failures: timeouts and unknown errors are `other`, so a
+ * stuck upload spends a retry instead of blocking the queue. `rules` is only for
+ * `storage/unauthorized` and only when the post has media (`hasMedia`, default true): a refusal
+ * of a text-only post isn't about a file.
+ */
+export function classifyUploadError(error: unknown, options: { hasMedia?: boolean } = {}): UploadFailureKind {
   const text = messageOf(error).toLowerCase();
   if (!text) return 'other';
-  if (RULES_PATTERNS.some((p) => text.includes(p))) return 'rules';
+  if (text.includes(RULES_PATTERN)) return options.hasMedia === false ? 'other' : 'rules';
   if (OFFLINE_PATTERNS.some((p) => text.includes(p))) return 'offline';
   return 'other';
 }
@@ -43,9 +56,9 @@ export function classifyUploadError(error: unknown): UploadFailureKind {
  */
 export function describeUploadFailure(
   error: unknown,
-  options: { isEdit?: boolean; queued?: boolean } = {},
+  options: { isEdit?: boolean; queued?: boolean; hasMedia?: boolean } = {},
 ): UploadFailure {
-  const kind = classifyUploadError(error);
+  const kind = classifyUploadError(error, { hasMedia: options.hasMedia });
   if (kind === 'offline') {
     if (!options.queued) {
       return { kind, message: "You're offline. Check your connection, then try again.", canRetry: true };

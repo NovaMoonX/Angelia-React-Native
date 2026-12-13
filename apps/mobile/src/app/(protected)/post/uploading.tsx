@@ -72,6 +72,8 @@ export default function PostUploadingScreen() {
   const { confirm } = useActionModal();
   const phaseRef = useRef<UploadPhase>('pending');
   const uploadStartedRef = useRef(false);
+  // Clears the timers of the attempt in flight (the first run or the latest "Try again").
+  const cleanupRef = useRef<(() => void) | undefined>(undefined);
 
   // Animations
   const opacity = useRef(new Animated.Value(0)).current;
@@ -277,7 +279,7 @@ export default function PostUploadingScreen() {
         clearTimeout(bgTimer);
 
         // Plain words, never the raw error text ("[storage/unauthorized] ...").
-        const described = describeUploadFailure(err, { isEdit: isEditMode });
+        const described = describeUploadFailure(err, { isEdit: isEditMode, hasMedia: media.length > 0 });
 
         if (phaseRef.current === 'background') {
           // Already sent to background — can't show error UI; toast if in-app
@@ -300,18 +302,24 @@ export default function PostUploadingScreen() {
   };
 
   useEffect(() => {
-    return startUpload();
+    cleanupRef.current = startUpload();
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = undefined;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
 
   // Try again: run the same upload from the top, right here.
   const handleTryAgain = () => {
+    // End the previous attempt's timers first, so it can't send the person to the feed mid-retry.
+    cleanupRef.current?.();
     uploadStartedRef.current = false;
     setFailure(null);
     opacity.setValue(0);
     scale.setValue(0.85);
     setPhaseAndRef('pending');
-    startUpload();
+    cleanupRef.current = startUpload();
   };
 
   // Discard: drop the draft (after asking) and go to the feed.

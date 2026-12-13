@@ -1,20 +1,36 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { classifyUploadError, describeUploadFailure } from '../uploadErrors';
+import { classifyUploadError, describeUploadFailure, WAITING_FOR_CONNECTION_MESSAGE } from '../uploadErrors';
+
+const GENERIC = "Couldn't upload your post.";
 
 describe('classifyUploadError', () => {
-  it('treats a storage rules refusal as rules', () => {
+  it('treats only storage/unauthorized as a rules refusal', () => {
     assert.equal(
       classifyUploadError(new Error('[storage/unauthorized] User is not authorized to perform the desired action.')),
       'rules',
     );
-    assert.equal(classifyUploadError(new Error('Background upload failed with status 403')), 'rules');
   });
 
-  it('treats network failures as offline', () => {
+  it('does not call other permission errors a rules refusal', () => {
+    assert.equal(classifyUploadError(new Error('[storage/unauthenticated] User is not authenticated.')), 'other');
+    assert.equal(classifyUploadError(new Error('[firestore/permission-denied] Missing or insufficient permissions.')), 'other');
+    assert.equal(classifyUploadError(new Error('Background upload failed with status 403')), 'other');
+  });
+
+  it('a rules refusal of a post with no media is not about a file', () => {
+    assert.equal(classifyUploadError(new Error('[storage/unauthorized] nope'), { hasMedia: false }), 'other');
+    assert.equal(classifyUploadError(new Error('[storage/unauthorized] nope'), { hasMedia: true }), 'rules');
+  });
+
+  it('treats clear network failures as offline', () => {
     assert.equal(classifyUploadError(new Error('[storage/retry-limit-exceeded] Max retry time exceeded.')), 'offline');
     assert.equal(classifyUploadError(new Error('[auth/network-request-failed] A network error occurred')), 'offline');
     assert.equal(classifyUploadError('The Internet connection appears to be offline.'), 'offline');
+  });
+
+  it('timeouts are not offline (they spend a retry so a stuck upload cannot block the queue)', () => {
+    assert.equal(classifyUploadError(new Error('The request timed out.')), 'other');
   });
 
   it('falls back to other, including for empty or odd values', () => {
@@ -44,9 +60,27 @@ describe('describeUploadFailure', () => {
     assert.ok(!failure.message.includes('['));
   });
 
+  it('permission errors that are not a rules refusal get the generic message with try again', () => {
+    for (const raw of [
+      '[firestore/permission-denied] Missing or insufficient permissions.',
+      '[storage/unauthenticated] User is not authenticated.',
+      'Background upload failed with status 403',
+    ]) {
+      const failure = describeUploadFailure(new Error(raw));
+      assert.equal(failure.message, GENERIC, raw);
+      assert.equal(failure.canRetry, true, raw);
+    }
+  });
+
+  it('a text-only post refused by storage rules gets the generic message', () => {
+    const failure = describeUploadFailure(new Error('[storage/unauthorized] nope'), { hasMedia: false });
+    assert.equal(failure.message, GENERIC);
+    assert.equal(failure.canRetry, true);
+  });
+
   it('anything else: a short apology with try again', () => {
     const failure = describeUploadFailure(new Error('Firestore exploded'));
-    assert.equal(failure.message, "Couldn't upload your post.");
+    assert.equal(failure.message, GENERIC);
     assert.equal(failure.canRetry, true);
   });
 
@@ -56,5 +90,11 @@ describe('describeUploadFailure', () => {
       describeUploadFailure(new Error('network error'), { isEdit: true, queued: true }).message,
       "You're offline. Your changes will save when you're back.",
     );
+  });
+});
+
+describe('WAITING_FOR_CONNECTION_MESSAGE', () => {
+  it('tells the person the post is waiting and will upload on its own', () => {
+    assert.equal(WAITING_FOR_CONNECTION_MESSAGE, "Waiting for a connection. Your post will upload when you're back.");
   });
 });
