@@ -77,6 +77,8 @@ iOS's picker can convert a video to H.264 1080p while picking. Android's picker 
 
 Post media (`posts/{postId}/{file}`) now requires `request.resource.size < 200 MB` and `contentType` matching `(image|video|audio)/.*` on create and update; delete is unchanged. The cap is loose on purpose so 1.0.10's uploads (Android originals, camera clips) still pass. **Tighten to about 150 MB (and 60 MB for iOS-style files) once 1.0.11 is widespread.** Messages and private-note images keep their own 15 MB image rule.
 
+The background upload (`uploadPostMedia`) starts a **resumable** upload first (`src/lib/media/resumableUpload.ts`, the same handshake the Firebase JS SDK uses) so the object is stored with its real content type; its old single `uploadType=media` POST was stored as `application/octet-stream`, which this rule refuses after the whole file is up. On the emulators it talks to the Storage emulator host. `npm run test:storage-upload` (emulators running) proves both: the real type is stored and the rule passes, and the old POST is refused. `putFile` stays as the fallback.
+
 Cached videos stay on the device after a post is deleted: the playback cache is bounded (least recently used goes first), so nothing is cleaned up on delete.
 
 Deploys on merge to `main` (the release workflow deploys changed Storage rules before the over-the-air publish).

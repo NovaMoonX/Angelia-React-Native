@@ -63,6 +63,8 @@ scripts/
 apps/mobile/scripts/*
 !apps/mobile/scripts/seed.ts
 !apps/mobile/scripts/seeds/
+# Proves the video upload protocol against the emulators only (npm run test:storage-upload).
+!apps/mobile/scripts/proveVideoUpload.ts
 !apps/mobile/scripts/publishAppVersion.ts
 !apps/mobile/scripts/waitForTestFlight.ts
 # Release setup, checks and rollback: they read keys at run time and never contain any.

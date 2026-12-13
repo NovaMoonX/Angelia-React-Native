@@ -22,10 +22,13 @@ export const EMULATOR_PORTS = { auth: 9109, firestore: 8090, storage: 9209 } as 
 export const USE_FIREBASE_EMULATORS =
   __DEV__ && process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
 
+/** Where the emulators are reachable from this device (see the host note above). */
+export const FIREBASE_EMULATOR_HOST =
+  process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST
+  ?? (Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1');
+
 if (USE_FIREBASE_EMULATORS) {
-  const host =
-    process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST
-    ?? (Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1');
+  const host = FIREBASE_EMULATOR_HOST;
 
   getApp();
   connectAuthEmulator(getAuth(), `http://${host}:${EMULATOR_PORTS.auth}`);
