@@ -13,6 +13,7 @@ import {
 } from '@/store/slices/demoSlice';
 import { resetAllState } from '@/store/actions/globalActions';
 import { DEMO_DATA } from '@/lib/demoData';
+import { setAnalyticsDemoMode } from '@/lib/analytics/analytics';
 
 // Thunk to enter demo mode - loads all demo data
 export const enterDemoMode = createAsyncThunk(
@@ -36,6 +37,7 @@ export const enterDemoMode = createAsyncThunk(
 
     // Finally, activate demo mode
     dispatch(enterDemoModeAction());
+    setAnalyticsDemoMode(true);
   }
 );
 
@@ -45,6 +47,7 @@ export const exitDemoMode = createAsyncThunk(
   async (_, { dispatch }) => {
     // Exit demo mode and clear all state using global reset
     dispatch(exitDemoModeAction());
+    setAnalyticsDemoMode(false);
     dispatch(resetAllState());
   }
 );

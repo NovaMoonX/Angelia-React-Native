@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
-**Last updated:** December 2, 2026
+**Branches:** feature/analytics-crash-reporting → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
+**Last updated:** December 13, 2026
 
 ---
 
@@ -10,6 +10,7 @@
 - [ ] Run `npm install`
 - [ ] Run `npm run env:pull` if this is a fresh clone or env values changed
 - [ ] Rebuild the native app before the first test pass on this branch
+- [ ] **Analytics and Crashlytics add native packages** (`@react-native-firebase/analytics`, `/crashlytics`) and a new config plugin: run `npm install`, then a **fresh** `npm run prebuild:clean` and a new dev-client or release build on both platforms (an old build crashes or ignores them). Feature 15 needs the Firebase project to have Google Analytics enabled and both config files re-downloaded (`RELEASE_TASKS.md`)
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
@@ -32,7 +33,13 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/message-images-gifs`** (test these before merge):
+**New in `feature/analytics-crash-reporting`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Usage and crash reports (Firebase Analytics + Crashlytics), the Account switch, no ad ID | [Feature 15](#feature-15-usage-and-crash-reports) |
+
+**From `feature/message-images-gifs`:**
 
 | # | Feature | Section |
 |---|---|---|
@@ -546,10 +553,37 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 15: Usage and crash reports
+
+**Branch:** feature/analytics-crash-reporting. **Devices:** Android + iPhone (DebugView is per device, so do both). Needs a native build with the new packages and the Firebase project's Google Analytics enabled. Standard and steps: `docs/analytics.md`.
+
+**Setup:** `npm run start:analytics` (not `start:emulators`: against the emulators nothing is sent). Android: `adb shell setprop debug.firebase.analytics.app com.angelia.app`. iOS simulator: launch with `-FIRAnalyticsDebugEnabled`. Open Firebase console → Analytics → DebugView and pick the device.
+
+- [ ] Account → "Share usage and crash reports" is **on** for a fresh install; its text promises no name, messages or photos
+- [ ] Sign in → DebugView shows `login` (`method: email`) and `screen_view` for each screen as you move (`/feed`, `/post/[id]`, `/account`: a pattern, never a real id)
+- [ ] Sign up a new account → `sign_up`, `onboarding_step_viewed` for each step, `onboarding_completed`, `email_verified` after verifying. A wrong password → `auth_failed` (`reason: wrong_credentials`), and nothing with the email in it
+- [ ] Create a post: text only → `post_created` (`media_type: none`); with a photo, a GIF and a video → `post_created` (`mixed`), then `post_upload_completed` with `duration_ms`; turn off Wi-Fi mid-upload → `post_upload_failed` (`will_retry: true`)
+- [ ] Attach: camera photo, library GIF, a recorded clip → `media_attached` (source and type); a file over 10 MB, a recording to 3 minutes, a sixth file → `media_refused` (`too_large`, `too_long`, `too_many`)
+- [ ] Circles: create a custom Circle → `circle_created`; leave one → `circle_left`; send and answer a join request or invite → `circle_join_requested` (`via`), `circle_join_responded`, `circle_invite_sent`, `circle_invite_responded`
+- [ ] React from the quick row, the full picker and by tapping someone's reaction, on a post and on a message → `reaction_added` with `target` and `source`; removing a reaction sends nothing
+- [ ] Reply with text, with a GIF → `reply_sent` (`has_gif`); send a private note → `private_note_sent`
+- [ ] Tap a push notification → `push_opened` with its type; open the update prompt (Firestore `appConfig/mobile` min version above the app's) → `update_prompt_shown`, then `update_prompt_accepted` or `update_prompt_dismissed`
+- [ ] No event has a name, email, text, caption, message or id in any param
+- [ ] Turn the switch **off** → DebugView stops showing events from that device (also after killing and reopening the app); turn it **on** → events resume. The switch stays where you left it after a restart
+- [ ] Demo mode ("Try demo") → only `demo_started`; nothing after it until you leave demo mode
+- [ ] Against the emulators (`npm run start:emulators`) → nothing in DebugView
+- [ ] Crashlytics: a release-like build, collection on, call `crash()` from a throwaway button → after relaunch the crash shows in the Crashlytics dashboard with `app_version`, `update_id`, `channel` and `platform` keys. With the switch off, a second test crash does **not** arrive
+- [ ] Android: `adb shell dumpsys package com.angelia.app | grep -i AD_ID` shows no `AD_ID` permission; iOS: no tracking permission prompt ever appears
+
+**Edge cases:** airplane mode (events queue on the device and send later); two quick toggles of the switch; sign out → the next sign-in as someone else shows the new person's user id in DebugView's device details, never the previous one.
+
+---
+
 ## Known Limitations / Notes
 
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
+- Usage and crash reports ship with the next store build, not over the air (new native code). A crash before the JavaScript starts on the very first launch after install isn't reported; later launches are.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.

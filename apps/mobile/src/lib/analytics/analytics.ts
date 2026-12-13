@@ -32,6 +32,8 @@ let ready = false;
 let enabled = false;
 let shareReports = true;
 let currentUid: string | null = null;
+/** Demo mode is a sandbox with made-up data: nothing it does is counted. */
+let demoActive = false;
 const queued: Array<{ name: string; params: LoggedParams }> = [];
 
 function computeEnabled(): boolean {
@@ -49,7 +51,7 @@ function send(name: string, params: LoggedParams): void {
 
 /** Sends a catalogue event. Does nothing while collection is off; never throws. */
 export const track = createTrack({
-  isEnabled: () => !ready || enabled,
+  isEnabled: () => !demoActive && (!ready || enabled),
   logEvent: (name, params) => {
     if (!ready) {
       if (queued.length < MAX_QUEUED) queued.push({ name, params });
@@ -136,9 +138,14 @@ export function setAnalyticsUser(uid: string | null): void {
   void applyUser().catch(() => {});
 }
 
+/** Called when demo mode starts and stops (store/actions/demoActions.ts). */
+export function setAnalyticsDemoMode(active: boolean): void {
+  demoActive = active;
+}
+
 /** Reports a screen by its route pattern (e.g. "/post/[id]"), never the real path. */
 export function trackScreen(routePattern: string): void {
-  if (ready && !enabled) return;
+  if (demoActive || (ready && !enabled)) return;
   void logScreenView(getAnalytics(), { screen_name: routePattern, screen_class: routePattern }).catch(() => {});
 }
 
@@ -148,7 +155,7 @@ export function trackScreen(routePattern: string): void {
  */
 export function reportError(error: unknown, source: 'error_boundary' | 'error_fallback'): void {
   try {
-    if (ready && !enabled) return;
+    if (ready && !enabled) return; // a crash in demo mode is still a bug worth seeing
     const err = error instanceof Error ? error : new Error(String(error));
     void setCrashlyticsAttributes(getCrashlytics(), { caught_by: source }).catch(() => {});
     recordCrashlyticsError(getCrashlytics(), err, source);
