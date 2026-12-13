@@ -695,9 +695,14 @@ service cloud.firestore {
       function isRequestFieldsShape() {
         let data = request.resource.data;
         return data.keys().hasOnly(['status', 'requestedAt', 'platform', 'appVersion', 'cancelledAt', 'processedAt'])
+          // The client's clock, but not by more than 10 minutes either way, so a request can't be
+          // backdated (to look overdue) or set in the future.
           && data.requestedAt is int
+          && data.requestedAt > request.time.toMillis() - 600000
+          && data.requestedAt < request.time.toMillis() + 600000
           && data.platform in ['ios', 'android']
           && data.appVersion is string
+          && data.appVersion.size() < 32
           && data.cancelledAt == null
           && data.processedAt == null;
       }

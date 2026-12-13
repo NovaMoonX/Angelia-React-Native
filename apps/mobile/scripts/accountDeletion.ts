@@ -24,6 +24,10 @@ import { ACCOUNT_DELETION_WINDOW_DAYS, DAILY_CHANNEL_SUFFIX } from '../src/model
  * Production: `npm run account-deletion -- <same arguments> --production`, signed in with
  * `gcloud auth application-default login` (no key file). Without `--production` it refuses, so it
  * only touches production when you say so. Safe to re-run: every step finds what is left.
+ *
+ * `--apply` takes the lock first (the request becomes `processing`, which the rules stop the person
+ * cancelling), then disables the sign-in, then reads what to delete, then deletes. Sign-in tokens stay
+ * valid for up to an hour, so run `--apply` again an hour later to sweep anything written since.
  */
 
 const PROJECT_ID = 'angelia-020726';
@@ -64,13 +68,13 @@ interface DocUpdate {
   args: unknown[];
   note: string;
 }
-interface FilesDelete {
-  kind: 'delete-files';
+interface FileDelete {
+  kind: 'delete-file';
   category: Category;
-  /** A Storage path prefix, e.g. `posts/<postId>/`. */
-  prefix: string;
+  /** One exact Storage object. Never a prefix, and never a path read from a user-written field. */
+  path: string;
 }
-type Step = TreeDelete | DocUpdate | FilesDelete;
+type Step = TreeDelete | DocUpdate | FileDelete;
 
 class Plan {
   readonly steps: Step[] = [];
@@ -78,8 +82,8 @@ class Plan {
 
   /** Adds a step once: scans and queries overlap (a post you wrote in a Circle you host). */
   add(step: Step): void {
-    const key = step.kind === 'delete-files'
-      ? `files:${step.prefix}`
+    const key = step.kind === 'delete-file'
+      ? `file:${step.path}`
       : step.kind === 'delete-tree'
         ? `tree:${step.ref.path}`
         : `update:${step.ref.path}:${step.note}`;
@@ -205,7 +209,6 @@ async function buildPlan(context: Context): Promise<void> {
     const channelId = asString(data.channelId);
     if (data.authorId === uid || (channelId !== null && context.hostedChannelIds.has(channelId))) {
       context.deletedPostIds.add(doc.id);
-      plan.add({ kind: 'delete-files', category: 'Storage files', prefix: `posts/${doc.id}/` });
       plan.add({ kind: 'delete-tree', category: 'Posts (author or Circle host)', ref: doc.ref, note: data.authorId === uid ? 'their post' : 'someone else\'s post in a Circle they host' });
       return;
     }
@@ -218,13 +221,13 @@ async function buildPlan(context: Context): Promise<void> {
     }
   });
 
-  // 6. Private notes they wrote (or were sent), on posts that stay.
+  // 6. Private notes they wrote, on posts that stay. (Not by `hostId`: the rules don't tie it to
+  // the post's author, so anyone could name someone else there. Notes on their own posts go with the post.)
   await scan(db.collectionGroup('privateNotes'), (doc) => {
     const [, postId, , noteId] = doc.ref.path.split('/');
     if (context.deletedPostIds.has(postId)) return;
-    if (doc.get('authorId') === uid || doc.get('hostId') === uid) {
+    if (doc.get('authorId') === uid) {
       context.deletedNoteKeys.add(`${postId}/${noteId}`);
-      plan.add({ kind: 'delete-files', category: 'Storage files', prefix: `posts/${postId}/privateNotes/${noteId}/` });
       plan.add({ kind: 'delete-tree', category: 'Messages and private notes', ref: doc.ref, note: 'private note and its thread' });
     }
   });
@@ -239,13 +242,8 @@ async function buildPlan(context: Context): Promise<void> {
     if (isNoteMessage && context.deletedNoteKeys.has(`${postId}/${parts[3]}`)) return;
 
     if (doc.get('authorId') === uid) {
-      const images = doc.get('images');
-      if (Array.isArray(images)) {
-        images.forEach((image: Data) => {
-          const path = asString(image?.storagePath);
-          if (path) plan.add({ kind: 'delete-files', category: 'Storage files', prefix: path });
-        });
-      }
+      // Their message photos are found in step 11 by the uploader folder in the Storage path, not
+      // from `images[].storagePath`: the rules only make that start with `posts/{postId}/`.
       plan.add({ kind: 'delete-tree', category: 'Messages and private notes', ref: doc.ref, note: isNoteMessage ? 'private-note thread message' : 'conversation message' });
       return;
     }
@@ -309,54 +307,112 @@ async function buildPlan(context: Context): Promise<void> {
     plan.add({ kind: 'delete-tree', category: 'Requests, notifications and feedback', ref: doc.ref, note: 'unsent notification to them' });
   });
 
-  // 11. Storage: their avatar, and photos they uploaded into other people's posts.
+  // 11. Storage, by exact object name from one listing of the bucket's `posts/` and their avatar
+  // folder: the files of every post and private note being deleted (the folder is named by the
+  // document id), and photos they uploaded (the uploader id is a path segment the rules bind to
+  // the signed-in person).
   const [avatars] = await context.bucket.getFiles({ prefix: `avatars/${uid}/` });
-  if (avatars.length > 0) plan.add({ kind: 'delete-files', category: 'Storage files', prefix: `avatars/${uid}/` });
+  avatars.forEach((file) => {
+    plan.add({ kind: 'delete-file', category: 'Storage files', path: file.name });
+  });
   const [files] = await context.bucket.getFiles({ prefix: 'posts/' });
   files.forEach((file) => {
     const parts = file.name.split('/');
-    const inConversation = parts[2] === 'messages' && parts[3] === uid;
-    const inPrivateNote = parts[2] === 'privateNotes' && parts[4] === uid;
-    if ((inConversation || inPrivateNote) && !context.deletedPostIds.has(parts[1])) {
-      plan.add({ kind: 'delete-files', category: 'Storage files', prefix: file.name });
+    const postId = parts[1];
+    const noteKey = parts[2] === 'privateNotes' ? `${postId}/${parts[3]}` : null;
+    const inDeletedPost = context.deletedPostIds.has(postId);
+    const inDeletedNote = noteKey !== null && context.deletedNoteKeys.has(noteKey);
+    const theirUpload = (parts[2] === 'messages' && parts[3] === uid) || (parts[2] === 'privateNotes' && parts[4] === uid);
+    if (inDeletedPost || inDeletedNote || theirUpload) {
+      plan.add({ kind: 'delete-file', category: 'Storage files', path: file.name });
     }
   });
 }
 
 // ── Carrying it out ──────────────────────────────────────────────────────────
 
-async function applyPlan(context: Context, requestRef: DocumentReference, alreadyDeleted: boolean): Promise<void> {
-  const { uid, db, auth, bucket, plan } = context;
+type RequestStatus = 'requested' | 'processing' | 'deleted';
 
-  // Lock the account first so nothing new is written while we delete, and mark the request.
-  try {
-    await auth.updateUser(uid, { disabled: true });
-    await auth.revokeRefreshTokens(uid);
-  } catch (error) {
-    if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
-  }
-  // A re-run on a finished request is a sweep: its record stays as it was.
-  if (!alreadyDeleted) await requestRef.update({ status: 'processing', processedAt: Date.now() });
+/**
+ * Takes the lock: the request's status becomes `processing`, in a transaction, BEFORE anything is
+ * read or deleted. The rules let a person cancel only while `requested`, so once this commits they
+ * can't, and a cancel that landed before it makes this refuse instead of deleting. A re-run on
+ * `processing` or `deleted` passes through unchanged.
+ */
+async function takeLock(db: Firestore, requestRef: DocumentReference): Promise<RequestStatus> {
+  return db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(requestRef);
+    if (!snap.exists) throw new Error(`No deletion request for ${requestRef.id}. Only people who asked in the app are deleted.`);
+    const status = snap.get('status');
+    if (status === 'requested') {
+      transaction.update(requestRef, { status: 'processing', processedAt: Date.now() });
+      return 'requested';
+    }
+    if (status === 'processing' || status === 'deleted') return status;
+    throw new Error(`${requestRef.id}: the request is "${String(status)}", so nothing is deleted.`);
+  });
+}
+
+/** Last step: `processing` -> `deleted`, only if it is still `processing` (a finished request is left alone). */
+async function markDeleted(db: Firestore, requestRef: DocumentReference): Promise<void> {
+  await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(requestRef);
+    const status = snap.get('status');
+    if (status === 'deleted') return;
+    if (status !== 'processing') throw new Error(`Not marking ${requestRef.id} deleted: its request is "${String(status)}", not "processing".`);
+    transaction.update(requestRef, { status: 'deleted', processedAt: Date.now() });
+  });
+}
+
+const NOT_FOUND = 5;
+
+async function applyPlan(context: Context, requestRef: DocumentReference): Promise<void> {
+  const { uid, db, auth, bucket, plan } = context;
+  const done = new Map<Category, number>();
+  const count = (category: Category): void => { done.set(category, (done.get(category) ?? 0) + 1); };
+  let failures = 0;
 
   // Files first: if one fails we stop with the documents intact, so a re-run still finds them.
   for (const step of plan.steps) {
-    if (step.kind !== 'delete-files') continue;
-    await bucket.deleteFiles({ prefix: step.prefix, force: true });
+    if (step.kind !== 'delete-file') continue;
+    await bucket.file(step.path).delete({ ignoreNotFound: true });
+    count(step.category);
   }
 
+  // Edits to other people's documents. Only "not found" (already gone) is ignored; anything else
+  // is counted and stops us before the request is marked deleted.
   const writer = db.bulkWriter();
-  writer.onWriteError((error) => { return error.failedAttempts < 5; });
+  writer.onWriteError((error) => { return error.code !== NOT_FOUND && error.failedAttempts < 5; });
+  const edits: Array<Promise<void>> = [];
   for (const step of plan.steps) {
-    if (step.kind === 'update') {
-      void writer.update(step.ref, ...(step.args as [string, unknown])).catch(() => { /* a vanished document is fine */ });
-    }
+    if (step.kind !== 'update') continue;
+    edits.push(
+      writer.update(step.ref, ...(step.args as [string, unknown])).then(
+        () => { count(step.category); },
+        (error: { code?: number; message?: string }) => {
+          if (error.code === NOT_FOUND) return;
+          failures += 1;
+          console.error(`  FAILED edit ${step.ref.path}: ${error.message ?? String(error)}`);
+        },
+      ),
+    );
   }
   await writer.close();
+  await Promise.all(edits);
 
   for (const step of plan.steps) {
-    if (step.kind === 'delete-tree') {
+    if (step.kind !== 'delete-tree') continue;
+    try {
       await db.recursiveDelete(step.ref);
+      count(step.category);
+    } catch (error) {
+      failures += 1;
+      console.error(`  FAILED delete ${step.ref.path}: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  if (failures > 0) {
+    throw new Error(`${failures} step(s) failed (listed above). The request stays "processing"; fix the cause and run "process ${uid} --apply" again.`);
   }
 
   // Last: the sign-in itself, then the request's final status.
@@ -365,7 +421,11 @@ async function applyPlan(context: Context, requestRef: DocumentReference, alread
   } catch (error) {
     if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
   }
-  if (!alreadyDeleted) await requestRef.update({ status: 'deleted', processedAt: Date.now() });
+  await markDeleted(db, requestRef);
+
+  console.log('\nApplied:');
+  for (const [category, total] of done) console.log(`  ${category}: ${total}`);
+  console.log('  Auth user: deleted');
 }
 
 // ── Command line ─────────────────────────────────────────────────────────────
@@ -388,8 +448,12 @@ function connect(production: boolean): { db: Firestore; auth: Auth; bucket: Cont
     throw new Error('No emulator hosts set, so this would touch PRODUCTION. Use `npm run account-deletion:emulator`, or add --production on purpose.');
   }
 
+  if (production && process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT !== PROJECT_ID) {
+    throw new Error(`GCLOUD_PROJECT is "${process.env.GCLOUD_PROJECT}", not ${PROJECT_ID}. Unset it (production always uses ${PROJECT_ID}).`);
+  }
+
   const app = getApps()[0] ?? initializeApp({
-    projectId: process.env.GCLOUD_PROJECT ?? PROJECT_ID,
+    projectId: production ? PROJECT_ID : process.env.GCLOUD_PROJECT ?? PROJECT_ID,
     storageBucket: STORAGE_BUCKET,
     ...(production ? { credential: applicationDefault() } : {}),
   });
@@ -441,6 +505,19 @@ async function runProcess(db: Firestore, auth: Auth, bucket: Context['bucket'], 
   console.log(`Request: ${status}, made ${days} day(s) ago on ${String(request.get('platform'))} ${String(request.get('appVersion'))}`);
   console.log(`Person:  ${uid}  ${await emailFor(auth, uid)}`);
 
+  // Apply: lock first (the status change, in a transaction), then stop new sign-ins, and only then
+  // read what to delete. A cancel that lands first makes the lock refuse; after it, the rules
+  // refuse a cancel. The dry run takes no lock and changes nothing.
+  if (apply) {
+    await takeLock(db, requestRef);
+    try {
+      await auth.updateUser(uid, { disabled: true });
+      await auth.revokeRefreshTokens(uid);
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
+    }
+  }
+
   const context: Context = {
     uid, db, auth, bucket,
     plan: new Plan(),
@@ -460,7 +537,7 @@ async function runProcess(db: Firestore, auth: Auth, bucket: Context['bucket'], 
   for (const [category, steps] of byCategory) {
     console.log(`\n[${category}] ${steps.length}`);
     steps.forEach((step) => {
-      if (step.kind === 'delete-files') console.log(`  files  ${step.prefix}`);
+      if (step.kind === 'delete-file') console.log(`  file   ${step.path}`);
       else if (step.kind === 'delete-tree') console.log(`  delete ${step.ref.path}${step.note ? `  (${step.note})` : ''}`);
       else console.log(`  edit   ${step.ref.path}  (${step.note})`);
     });
@@ -471,8 +548,14 @@ async function runProcess(db: Firestore, auth: Auth, bucket: Context['bucket'], 
     console.log('\nDry run: nothing changed. Add --apply to delete.');
     return;
   }
-  await applyPlan(context, requestRef, status === 'deleted');
+  await applyPlan(context, requestRef);
   console.log(`\nDone. The request is marked "deleted" (${uid}).`);
+  console.log('Sign-in tokens stay valid for up to an hour after the account is disabled, so the app can still write for a while.');
+  console.log(`Re-run "process ${uid} --apply" in an hour to sweep anything written since.`);
+  console.log('\nBy hand, applies once analytics ships (1.0.11): the Firebase uid is their Google Analytics user id.');
+  console.log(`  Google Analytics 4 -> Explore -> User explorer -> pick "${uid}" in the "Effective user ID" column -> Delete user icon -> Delete.`);
+  console.log('  (Needs the Editor role. Gone from reports within 24 hours, removed for good within 63 days. Not automated: the User Deletion API needs credentials and a property id.)');
+  console.log('  Crashlytics reports carry the same id and expire on their own after 90 days: nothing to do.');
 }
 
 async function main(): Promise<void> {

@@ -126,7 +126,16 @@ async function main(): Promise<void> {
   expect('Sam creates one with platform "web"', await create(sam.token, sam.uid, validRequest({ platform: str('web') })), false);
   expect('Sam creates one with processedAt already set', await create(sam.token, sam.uid, validRequest({ processedAt: int(1) })), false);
   expect('Sam creates one with a string requestedAt', await create(sam.token, sam.uid, validRequest({ requestedAt: str('today') })), false);
-  expect('Sam requests deletion for himself', await create(sam.token, sam.uid, validRequest({ platform: str('android') })), true);
+  expect('Sam creates one with requestedAt an hour in the past (backdated)', await create(sam.token, sam.uid, validRequest({ requestedAt: int(Date.now() - 60 * 60 * 1000) })), false);
+  expect('Sam creates one with requestedAt an hour in the future', await create(sam.token, sam.uid, validRequest({ requestedAt: int(Date.now() + 60 * 60 * 1000) })), false);
+  expect('Sam creates one with requestedAt 5 minutes off (clock drift)', await create(sam.token, sam.uid, validRequest({ requestedAt: int(Date.now() - 5 * 60 * 1000) })), true);
+  expect('Kit creates one with an appVersion of 40 characters', await create(kit.token, kit.uid, validRequest({ appVersion: str('x'.repeat(40)) })), false);
+  expect('Kit creates one with an appVersion of 31 characters', await create(kit.token, kit.uid, validRequest({ appVersion: str('x'.repeat(31)) })), true);
+  await adminSet(kit.uid, { status: str('cancelled'), cancelledAt: int(Date.now()) });
+  expect('Kit re-requests with requestedAt a day old (backdated)', await update(kit.token, kit.uid, validRequest({ requestedAt: int(Date.now() - 24 * 60 * 60 * 1000) })), false);
+  expect('Kit re-requests with an appVersion of 40 characters', await update(kit.token, kit.uid, validRequest({ appVersion: str('x'.repeat(40)) })), false);
+  expect('Kit re-requests properly', await update(kit.token, kit.uid, validRequest()), true);
+  // Sam's request from the 5-minutes-off check above is the one used below.
 
   console.log('-- read');
   expect('Alex reads his own', await read(alex.token, alex.uid), true);
