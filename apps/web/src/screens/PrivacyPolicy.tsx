@@ -57,9 +57,17 @@ export default function PrivacyPolicy() {
             version, and a push-notification token to send you in-app notifications.
           </p>
           <p>
-            <strong>Usage data.</strong> The app does not currently collect analytics or crash
-            reports. Before that changes, this section will say what is collected and how to turn
-            it off.
+            <strong>Usage data and crash reports.</strong> The app records how it is used and when
+            it crashes, using Firebase Analytics and Firebase Crashlytics (Google). This includes
+            which screens you open, and counts and kinds of what you do (for example that you
+            posted a photo, joined a Circle, or reacted), how long an upload took, whether
+            something failed, your app version, device model, operating system and country, and,
+            when the app crashes, the technical details of the crash. It is linked to your account
+            by your account ID only. It never includes your name, email, anything you write, your
+            photos, videos or recordings, or other people's information. It is optional: turn off
+            "Share usage and crash reports" in the app's Account settings and nothing more is
+            sent. Angelia does not use an advertising ID and does not track you across other
+            companies' apps or websites.
           </p>
         </Section>
 
@@ -98,6 +106,7 @@ export default function PrivacyPolicy() {
         <Section title='5. How We Use Your Information'>
           <ul className='list-disc list-inside space-y-1'>
             <li>To provide, maintain, and improve the Angelia app.</li>
+            <li>To understand how the app is used and to find and fix crashes.</li>
             <li>To send you notifications about activity in your Circles.</li>
             <li>To authenticate your account and keep it secure.</li>
             <li>To respond to support requests.</li>
@@ -124,6 +133,11 @@ export default function PrivacyPolicy() {
             </li>
             <li>
               <strong>Firebase Hosting</strong> — this website and Circle invite links.
+            </li>
+            <li>
+              <strong>Firebase Analytics and Crashlytics</strong> — usage and crash reports,
+              described under "Usage data and crash reports" above. You can turn them off in the
+              app's Account settings. They do not use an advertising ID.
             </li>
           </ul>
           <p>
