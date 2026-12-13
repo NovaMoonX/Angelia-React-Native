@@ -2,10 +2,11 @@
 
 The one place that says what personal data Angelia sends where, and the answers to paste into the store privacy forms. Kept in step with the [privacy policy page](../../apps/web/src/screens/PrivacyPolicy.tsx) (live at https://angelia-020726.web.app/privacy-policy) and [`APP_STORE_LISTING.txt`](../../APP_STORE_LISTING.txt).
 
-**Last reviewed: 2026-12-11** (against `main` at 75954e0 plus `origin/feature/gif-reactions`, which adds KLIPY and is not released yet).
+**Last reviewed: 2026-12-13** (against `main` plus `origin/feature/gif-reactions`, which adds KLIPY and is not released yet; owner's answers to the open questions recorded under Decisions).
 
 ## Changelog
 
+- 2026-12-13: owner answered the open questions (see Decisions). Policy page: the analytics sentence now matches the app (none yet); KLIPY's own data use and deletion route added; KLIPY policy URL confirmed live.
 - 2026-12-11: first version. Audited every third party; added KLIPY for GIF reactions (#109, ships with the GIF reactions release), and the Expo update service, Apple push and Google Sign-In to the policy page.
 
 ## How to update this (every PR that changes a data flow)
@@ -34,7 +35,7 @@ The owner re-submits the store forms after the release that ships the change (st
 | Google Sign-In | Google ID token (name, email, photo) | Only if you choose "Sign in with Google" | Sign-in | https://policies.google.com/privacy |
 | Apple Push Notification service | Push token, notification text (through FCM) | iPhone, notifications on | Push delivery | https://www.apple.com/legal/privacy/ |
 | Expo update service (EAS Update), direct | IP address, platform, app version, runtime version, current update id | App launch, when the app checks for an over-the-air update | Code updates between store releases | https://expo.dev/privacy |
-| **KLIPY** (GIF reactions), direct. *Not released yet: `feature/gif-reactions`* | Search words typed in the GIF tab; `customer_id` = SHA-256 of `angelia:klipy:<uid>` (never the uid or email); device region (lowercase country code, e.g. `us`); IP address and user agent (implicit); on pick, a "share" call with the GIF slug, `customer_id` and the search words | Only when the GIF tab is opened (trending, recents), searched, or a GIF is picked. GIF images also load from KLIPY's CDN whenever anyone views a GIF reaction, including people who never opened the picker | Find GIFs, keep the person's Recents, KLIPY's ranking | https://klipy.com/support/privacy-policy (**TODO owner: confirm. That URL returned 404 on 2026-12-11; KLIPY's own site links to it**) |
+| **KLIPY** (GIF reactions), direct. *Not released yet: `feature/gif-reactions`* | Search words typed in the GIF tab; `customer_id` = SHA-256 of `angelia:klipy:<uid>` (never the uid or email); device region (lowercase country code, e.g. `us`); IP address and user agent (implicit); on pick, a "share" call with the GIF slug, `customer_id` and the search words | Only when the GIF tab is opened (trending, recents), searched, or a GIF is picked. GIF images also load from KLIPY's CDN whenever anyone views a GIF reaction, including people who never opened the picker | Find GIFs, keep the person's Recents, KLIPY's ranking | https://klipy.com/support/privacy-policy (live on 2026-12-13; KLIPY's policy, last updated 2026-06-23, allows using search terms and IP for statistics and ad measurement or relevance, states no retention period for API data, and takes deletion requests at legal@klipy.com) |
 | Google Forms (opened in the in-app browser) | Whatever you type into the form | Only if you tap the feedback link (`BETA_FEEDBACK_FORM_URL` or the remote-config form) | Beta feedback | https://policies.google.com/privacy |
 | Unsplash, MDN, samplelib (demo mode only) | IP address, device type | Demo mode loads sample photos and videos from their servers (`src/lib/demoData.ts`) | Demo content | https://unsplash.com/privacy (MDN and samplelib: see their sites) |
 
@@ -88,10 +89,10 @@ Play Console > the app > **App content** > **Data safety**.
 2. **Google:** Play Console > Angelia > **Policy and programs** > **App content** > **Data safety** > **Manage** > walk the questionnaire with the table above > **Save**, then send it for review with the next release.
 3. Tick the item in `apps/mobile/RELEASE_TASKS.md` and bump "Last reviewed" here.
 
-## Open questions (could not be settled from the code)
+## Decisions (owner, 2026-12-13)
 
-1. **Usage data / analytics:** the policy (section 1) and the Data Deletion page say basic analytics and crash reports are collected. No analytics or crash SDK is in the code, so the store answers above say none. Either the sentence is outdated (remove it) or Firebase Analytics/Crashlytics is on in the Firebase console and must be added here and in both stores.
-2. **Location:** `app.config.js` sets an iOS location prompt text (`NSLocationWhenInUseUsageDescription`) but no code asks for location. Remove the string (Apple can question an unused permission) or say what it is for.
-3. **KLIPY retention and use:** what KLIPY keeps (search words, hashed id, IP) and for how long. This decides whether Search History is linked and whether Play "shared" is the right label. Confirm from KLIPY's policy or partner terms.
-4. **Delete account in the app:** Apple (guideline 5.1.1(v)) expects apps with account creation to let people start deletion inside the app; only the web page and an email address were found. Check before the next review.
-5. **In-app link to the policy:** no in-app link to the privacy policy was found; Apple expects one in the app as well as in App Store Connect.
+1. **Analytics and crash reporting: add them.** Firebase Analytics and Crashlytics, on both platforms, linked to the signed-in person, no advertising ID, a Settings switch to turn both off. It needs a store build, so it ships in 1.0.11 (`feature/analytics-crash-reporting`). That PR updates this file, both store answers (Usage Data, Diagnostics) and the policy's "Usage data" paragraph. Until then the policy says the app collects none, which is true.
+2. **The unused iOS location prompt: remove it.** Same 1.0.11 build (`NSLocationWhenInUseUsageDescription` out of `app.config.js`). Location stays "Not collected".
+3. **KLIPY retention and use:** read on 2026-12-13 (https://klipy.com/support/privacy-policy). No retention period is stated for API data. Search words and IP may be used for statistics and ad measurement or relevance. Deletion is by request to KLIPY. Hence: Play keeps "Shared" for search history and the hashed id. Apple keeps **Tracking: No**, because ads are off in our integration and the hashed id is specific to Angelia (`angelia:klipy:<uid>`), so it can't be matched with other companies' data. Revisit if we ever turn KLIPY ads on.
+4. **Delete account in the app: add it, as a request.** The person requests deletion in Settings, confirms, and sees the request's status. We carry it out with an admin process within a stated number of days (`feature/account-deletion-request`; JS-only plus a rules deploy). That PR updates the Data Deletion page, the policy and the Play "request deletion" answer.
+5. **In-app link to the privacy policy: add it** (Settings, and sign-up), in the same PR as 4.

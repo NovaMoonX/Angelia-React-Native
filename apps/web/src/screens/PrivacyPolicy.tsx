@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { AngeliaLogo } from '@components/AngeliaLogo';
 
-const EFFECTIVE_DATE = 'December 11, 2026';
+const EFFECTIVE_DATE = 'December 13, 2026';
 const CONTACT_EMAIL = 'angelia-support@moondreams.dev';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -57,8 +57,9 @@ export default function PrivacyPolicy() {
             version, and a push-notification token to send you in-app notifications.
           </p>
           <p>
-            <strong>Usage data.</strong> We collect basic analytics (e.g. feature usage, crash
-            reports) to improve the app. This data is not linked to your identity.
+            <strong>Usage data.</strong> The app does not currently collect analytics or crash
+            reports. Before that changes, this section will say what is collected and how to turn
+            it off.
           </p>
         </Section>
 
@@ -181,8 +182,10 @@ export default function PrivacyPolicy() {
               type. KLIPY uses this to find GIFs and to build your Recents list. GIF images load
               from KLIPY's servers, so KLIPY also sees your IP address when you view a GIF reaction
               in a Circle, even if you never opened the picker. If you never use GIFs or open
-              them, nothing is sent to KLIPY.{' '}
-              {/* TODO(owner): confirm KLIPY's privacy policy URL; klipy.com/support/privacy-policy returned 404 on 2026-12-11. */}
+              them, nothing is sent to KLIPY. KLIPY's own policy allows it to use search words and
+              IP addresses for statistics and to measure and improve advertising, and does not say
+              how long it keeps them. Angelia has KLIPY's ads turned off and never sends KLIPY your
+              name, email or account ID. You can ask KLIPY to delete what it holds through{' '}
               <a
                 href='https://klipy.com/support/privacy-policy'
                 target='_blank'
