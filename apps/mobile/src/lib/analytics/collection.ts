@@ -6,23 +6,33 @@
  * - the build is a release build (not `__DEV__`), unless `EXPO_PUBLIC_ANALYTICS_IN_DEV=true` is set to
  *   check events in DebugView (see docs/analytics.md);
  * - the app isn't running against the Firebase emulators (emulator data must never reach production);
- * - the person hasn't turned off "Share usage and crash reports" in Settings (on by default).
+ * - the person isn't in demo mode (made-up data, nothing it does is counted, not even crashes);
+ * - the person hasn't turned off "Share usage and crash reports" (on by default).
+ *
+ * This is the one place that decides. Whatever changes an input re-applies the result to the SDKs
+ * (analytics.ts `apply()`), so "off" means the SDKs are off, not only that `track()` is quiet.
+ * The stored choice's key is `SHARE_REPORTS_KEY` in src/models/constants.ts.
  */
-
-/** AsyncStorage key for the person's choice: 'false' is off; no value means on. Stored on the device only. */
-export const SHARE_REPORTS_KEY = '@angelia/share_usage_reports';
 
 export interface CollectionInputs {
   isDev: boolean;
   usingEmulators: boolean;
   /** `EXPO_PUBLIC_ANALYTICS_IN_DEV === 'true'` */
   devOverride: boolean;
+  /** In demo mode (from the store or the persisted flag). */
+  demo: boolean;
   /** The person's choice; `null` (never chosen) counts as on. */
   userOptIn: boolean | null;
 }
 
-export function resolveCollectionEnabled({ isDev, usingEmulators, devOverride, userOptIn }: CollectionInputs): boolean {
-  if (usingEmulators) return false;
+export function resolveCollectionEnabled({
+  isDev,
+  usingEmulators,
+  devOverride,
+  demo,
+  userOptIn,
+}: CollectionInputs): boolean {
+  if (usingEmulators || demo) return false;
   if (isDev && !devOverride) return false;
   return userOptIn !== false;
 }
@@ -30,4 +40,13 @@ export function resolveCollectionEnabled({ isDev, usingEmulators, devOverride, u
 /** Parses the stored value: only an explicit 'false' opts out. */
 export function parseShareReports(stored: string | null | undefined): boolean {
   return stored !== 'false';
+}
+
+/**
+ * Whether to delete the crash reports waiting on the device before applying `enabledNow`.
+ * A report written while collection was off must never upload later: delete whenever collection is off
+ * now, and when it is about to turn on after having been off (`wasEnabled` false or unknown).
+ */
+export function shouldDeleteUnsentReports(enabledNow: boolean, wasEnabled: boolean | null): boolean {
+  return !enabledNow || wasEnabled !== true;
 }

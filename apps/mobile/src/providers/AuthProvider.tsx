@@ -17,11 +17,10 @@ import { fetchUserProfile, updateAccountProgress } from '@/store/actions/userAct
 import { ensureDailyChannelExists } from '@/store/actions/channelActions';
 import { resetAllState } from '@/store/actions/globalActions';
 import type { User } from '@/models/types';
-import { setAnalyticsUser, track } from '@/lib/analytics/analytics';
+import { setAnalyticsDemoSource, setAnalyticsUser, track } from '@/lib/analytics/analytics';
 import { authFailureReason } from '@/lib/analytics/helpers';
-import { FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
+import { DEMO_MODE_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
-const DEMO_MODE_KEY = '@angelia/demo_mode';
 /** Maximum time (ms) to wait for a Firestore profile fetch before giving up. */
 const PROFILE_FETCH_TIMEOUT_MS = 8000;
 
@@ -150,6 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await firebaseSignOut(getAuth());
     await AsyncStorage.multiRemove([DEMO_MODE_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY]);
     setIsDemoMode(false);
+    setAnalyticsDemoSource('storage', false);
   }, []);
 
   const handleSendVerificationEmail = useCallback(async () => {
@@ -162,11 +162,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const enterDemo = useCallback(async () => {
     setIsDemoMode(true);
+    setAnalyticsDemoSource('storage', true);
     await AsyncStorage.setItem(DEMO_MODE_KEY, 'true');
   }, []);
 
   const exitDemo = useCallback(async () => {
     setIsDemoMode(false);
+    setAnalyticsDemoSource('storage', false);
     await AsyncStorage.removeItem(DEMO_MODE_KEY);
   }, []);
 

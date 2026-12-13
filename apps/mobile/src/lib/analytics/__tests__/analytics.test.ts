@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EVENTS, EVENT_NAMES, type ParamSpec } from '../events';
 import { MAX_PARAMS, createTrack, routePatternFromSegments, sanitizeEvent, type LoggedParams } from '../track';
-import { parseShareReports, resolveCollectionEnabled } from '../collection';
+import { parseShareReports, resolveCollectionEnabled, shouldDeleteUnsentReports } from '../collection';
+import { ERROR_LABELS, scrubbedError, stackFramesOnly } from '../scrub';
 import { attachMediaType, authFailureReason, countByKind, postMediaType, pushTypeFor } from '../helpers';
 
 // GA4 reserved event names: logging one is rejected or ignored by Firebase.
@@ -163,7 +164,7 @@ describe('routePatternFromSegments', () => {
 });
 
 describe('resolveCollectionEnabled', () => {
-  const base = { isDev: false, usingEmulators: false, devOverride: false, userOptIn: null };
+  const base = { isDev: false, usingEmulators: false, devOverride: false, demo: false, userOptIn: null };
   it('is on in a release build by default', () => {
     assert.equal(resolveCollectionEnabled(base), true);
     assert.equal(resolveCollectionEnabled({ ...base, userOptIn: true }), true);
@@ -179,6 +180,11 @@ describe('resolveCollectionEnabled', () => {
   it('is off against the emulators, override or not', () => {
     assert.equal(resolveCollectionEnabled({ ...base, usingEmulators: true }), false);
     assert.equal(resolveCollectionEnabled({ ...base, isDev: true, usingEmulators: true, devOverride: true }), false);
+  });
+  it('is off in demo mode, whatever else says, so the SDKs themselves are turned off', () => {
+    assert.equal(resolveCollectionEnabled({ ...base, demo: true }), false);
+    assert.equal(resolveCollectionEnabled({ ...base, demo: true, userOptIn: true }), false);
+    assert.equal(resolveCollectionEnabled({ ...base, isDev: true, devOverride: true, demo: true }), false);
   });
   it('reads the stored choice: only an explicit "false" opts out', () => {
     assert.equal(parseShareReports(null), true);
@@ -216,5 +222,70 @@ describe('helpers', () => {
     assert.equal(pushTypeFor('abc', { type: 'new_post' }, 'daily-prompt', 'wind-down-prompt'), 'new_post');
     assert.equal(pushTypeFor('abc', { type: 'something_new' }, 'daily-prompt', 'wind-down-prompt'), 'other');
     assert.equal(pushTypeFor('abc', undefined, 'daily-prompt', 'wind-down-prompt'), 'other');
+  });
+});
+
+describe('shouldDeleteUnsentReports', () => {
+  it('deletes whenever collection is off, so nothing written while off uploads later', () => {
+    assert.equal(shouldDeleteUnsentReports(false, true), true);
+    assert.equal(shouldDeleteUnsentReports(false, false), true);
+    assert.equal(shouldDeleteUnsentReports(false, null), true);
+  });
+  it('deletes when turning on after being off or unknown (reports from the off period)', () => {
+    assert.equal(shouldDeleteUnsentReports(true, false), true);
+    assert.equal(shouldDeleteUnsentReports(true, null), true);
+  });
+  it('keeps reports while collection stays on (a crash from an opted-in session is sent)', () => {
+    assert.equal(shouldDeleteUnsentReports(true, true), false);
+  });
+});
+
+describe('scrubbedError', () => {
+  const hermesStack = [
+    'Error: Could not load post abc123 for jamie@example.com',
+    '    at loadPost (address at index.android.bundle:1:2345)',
+    '    at anonymous (address at index.android.bundle:1:6789)',
+  ].join('\n');
+  const make = (message: string, stack: string) => {
+    const error = new Error(message);
+    error.stack = stack;
+    return error;
+  };
+
+  it('replaces the message with the fixed label and keeps the frames', () => {
+    const scrubbed = scrubbedError(make('Could not load post abc123 for jamie@example.com', hermesStack), 'js_fatal');
+    assert.equal(scrubbed.message, 'js_fatal');
+    assert.match(scrubbed.stack ?? '', /at loadPost \(address at index\.android\.bundle:1:2345\)/);
+    assert.match(scrubbed.stack ?? '', /at anonymous/);
+  });
+
+  it('leaves nothing of the original message anywhere in the report', () => {
+    const scrubbed = scrubbedError(make('Could not load post abc123 for jamie@example.com', hermesStack), 'js_error');
+    for (const text of [scrubbed.message, scrubbed.stack ?? '', scrubbed.name, JSON.stringify(scrubbed)]) {
+      assert.ok(!/abc123|jamie|example\.com|Could not load/.test(text), text);
+    }
+    assert.equal((scrubbed as Error & { cause?: unknown }).cause, undefined);
+  });
+
+  it('drops a message that runs over several lines', () => {
+    const stack = ['Error: line one', 'line two with /Users/jamie/notes.txt', '    at run (a.js:1:2)'].join('\n');
+    assert.equal(stackFramesOnly(stack), '    at run (a.js:1:2)');
+  });
+
+  it('understands JavaScriptCore-style frames', () => {
+    const stack = 'Error: secret\nloadPost@index.bundle:10:20\nglobal code@index.bundle:1:1';
+    assert.equal(stackFramesOnly(stack), 'loadPost@index.bundle:10:20\nglobal code@index.bundle:1:1');
+  });
+
+  it('handles a thrown value that is not an Error, and a stack with no frames', () => {
+    const fromString = scrubbedError('jamie@example.com', 'thrown_non_error');
+    assert.equal(fromString.message, 'thrown_non_error');
+    assert.ok(!/jamie/.test(fromString.stack ?? ''));
+    assert.equal(scrubbedError(make('x', 'Error: x'), 'js_error').stack, 'Error: js_error');
+    assert.equal(stackFramesOnly(undefined), '');
+  });
+
+  it('has only fixed labels, none of them carrying data', () => {
+    for (const label of ERROR_LABELS) assert.match(label, /^[a-z_]+$/);
   });
 });

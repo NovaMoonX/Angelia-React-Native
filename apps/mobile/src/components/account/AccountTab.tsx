@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
@@ -13,7 +13,6 @@ import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Separator } from '@/components/ui/Separator';
 import { Textarea } from '@/components/ui/Textarea';
-import { Toggle } from '@/components/ui/Toggle';
 import { NowStatusModal } from '@/components/NowStatusModal';
 import { WhatsNewHistoryModal } from '@/components/account/WhatsNewHistoryModal';
 import { AppVersionFooter } from '@/components/account/AppVersionFooter';
@@ -29,7 +28,7 @@ import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
 import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
 import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { formatExactExpiry } from '@/lib/timeUtils';
-import { getShareReportsPreference, setShareReportsPreference } from '@/lib/analytics/analytics';
+import { ShareReportsSwitch } from '@/components/ShareReportsSwitch';
 
 export function AccountTab() {
   const router = useRouter();
@@ -52,16 +51,6 @@ export function AccountTab() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  // "Share usage and crash reports": on by default, kept on this device (src/lib/analytics).
-  const [shareReports, setShareReports] = useState(true);
-  useEffect(() => {
-    void getShareReportsPreference().then(setShareReports);
-  }, []);
-  const handleToggleShareReports = () => {
-    const next = !shareReports;
-    setShareReports(next);
-    void setShareReportsPreference(next);
-  };
 
   const feedbackFormUrl = mobileAppConfig?.feedbackForm.url ?? BETA_FEEDBACK_FORM_URL;
 
@@ -365,15 +354,7 @@ export function AccountTab() {
         </View>
       </Card>
 
-      <Card style={styles.shareReportsCard}>
-        <View style={styles.shareReportsText}>
-          <Text style={[styles.skinToneTitle, { color: theme.foreground }]}>Share usage and crash reports</Text>
-          <Text style={[styles.skinToneHint, { color: theme.mutedForeground }]}>
-            Helps us fix problems and see what to improve. Never your name, messages or photos.
-          </Text>
-        </View>
-        <Toggle checked={shareReports} onToggle={handleToggleShareReports} />
-      </Card>
+      <ShareReportsSwitch />
 
       <Separator style={{ marginVertical: 16 }} />
       <View style={styles.bottomSection}>
@@ -454,17 +435,6 @@ const styles = StyleSheet.create({
   skinToneCard: {
     marginTop: 16,
     padding: 16,
-    gap: 8,
-  },
-  shareReportsCard: {
-    marginTop: 16,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  shareReportsText: {
-    flex: 1,
     gap: 8,
   },
   skinToneTitle: {

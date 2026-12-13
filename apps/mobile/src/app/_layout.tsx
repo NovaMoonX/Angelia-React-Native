@@ -14,7 +14,7 @@ import { ActionModalProvider } from '@/providers/ActionModalProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { ErrorBoundary as RenderErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { useTheme } from '@/hooks/useTheme';
-import { initAnalytics, reportError, track, trackScreen } from '@/lib/analytics/analytics';
+import { initAnalytics, reportError, track, trackScreen, watchDemoMode } from '@/lib/analytics/analytics';
 import { routePatternFromSegments } from '@/lib/analytics/track';
 import {
 	NOTIFICATION_ID,
@@ -93,14 +93,22 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 	return <DefaultRouteErrorBoundary {...props} />;
 }
 
-function NavigationLayout() {
-	const { resolvedTheme, theme } = useTheme();
+/**
+ * One screen view per route change, by route pattern ("/post/[id]"), never the real path. It renders
+ * nothing, so a route change re-renders only this and not the Stack. Moving between two posts has the
+ * same pattern, so it logs once.
+ */
+function ScreenTracker() {
 	const segments = useSegments();
-	// One screen view per route change, by route pattern ("/post/[id]"), never the real path.
 	const screenPattern = routePatternFromSegments(segments);
 	useEffect(() => {
 		trackScreen(screenPattern);
 	}, [screenPattern]);
+	return null;
+}
+
+function NavigationLayout() {
+	const { resolvedTheme, theme } = useTheme();
 
 	useEffect(() => {
 		void setAudioModeAsync({
@@ -113,6 +121,7 @@ function NavigationLayout() {
 	return (
 		<>
 			<StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+			<ScreenTracker />
 			<Stack
 				screenOptions={{
 					headerStyle: { backgroundColor: theme.background },
@@ -142,7 +151,10 @@ function NavigationLayout() {
 export default function RootLayout() {
 	// Reads the person's "Share usage and crash reports" choice and turns collection on or off.
 	useEffect(() => {
+		// Demo mode (however a screen enters it) turns collection off, crashes included.
+		const unwatch = watchDemoMode(store);
 		void initAnalytics();
+		return unwatch;
 	}, []);
 
 	return (

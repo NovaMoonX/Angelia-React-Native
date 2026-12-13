@@ -24,6 +24,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ComparisonTable } from '@/components/ComparisonTable';
+import { ShareReportsSwitch } from '@/components/ShareReportsSwitch';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppDispatch } from '@/store/hooks';
 import { enterDemoMode } from '@/store/slices/demoSlice';
@@ -845,6 +846,7 @@ export default function AboutScreen() {
                       <Feather name="chevron-right" size={20} color={theme.secondaryForeground} />
                     </Pressable>
                   </View>
+                  <ShareReportsSwitch variant="row" />
                   <Text style={[styles.footerText, { color: theme.mutedForeground }]}>
                     Angelia — named after the Greek spirit of messages ✨
                   </Text>
