@@ -554,15 +554,16 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ## Feature 15: Video Phase 1 (Limits, 1080p, and Friendly Failures)
 
-**Branch:** feature/video-phase-1. **Devices:** iPhone **and** Android (they differ on purpose). **Setup:** needs no new native build (existing 1.0.10 build plus this JS). Sample clips on the device: a 90 s video, a 4K/HDR iPhone clip (about 30 s), an Android original over 60 MB, a clip between 45 s and 60 s, a corrupt or cloud-only (not downloaded) video if you have one. Deploy `storage.rules` before the rules checks.
+**Branch:** feature/video-phase-1. **Devices:** iPhone **and** Android (they differ on purpose). **Setup:** needs no new native build (existing 1.0.10 build plus this JS). Sample clips on the device: a 90 s video, a 4K/HDR iPhone clip (about 30 s), an original over 150 MB (any phone), a clip between 45 s and 60 s, a corrupt or cloud-only (not downloaded) video if you have one. Deploy `storage.rules` before the rules checks.
 
 Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ### iPhone — gallery
 - [ ] New post → gallery → pick the 90 s video → nothing is attached; a card says "This video is 1:30. Videos can be up to 1 minute. Trim it in Photos, then add it again." with **Pick another** and **Remove**; Pick another reopens the picker, Remove clears the card
-- [ ] Pick the 4K/HDR clip (under a minute) → it attaches after a short "Getting your media ready..." wait; the attached file is H.264 mp4, about 1080p, well under 60 MB (check the post's video size in Storage console after posting); it plays with normal colours, not washed out
+- [ ] Pick the 4K/HDR clip (under a minute) → it attaches after a short "Getting your media ready..." wait; the attached file is H.264 mp4, about 1080p (check the post's video size in Storage console after posting); it plays with normal colours, not washed out
 - [ ] Pick a photo, a GIF and two videos at once → all attach in the order picked; the GIF still animates
-- [ ] Pick a 55 s clip whose converted size is under 60 MB → attaches and posts
+- [ ] Pick a 55 s clip whose converted size is under 150 MB → attaches and posts
+- [ ] Pick a short original over 150 MB (if you have one) → the same "too big to share (N MB, limit 150 MB)" card as on Android (one size cap on both platforms)
 
 ### Android — gallery
 - [ ] Pick the 90 s video → refused with the same "1:30 ... up to 1 minute" card
@@ -581,20 +582,23 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] The composer no longer shows "uploading videos from gallery is flaky"
 
 ### Failures after you tap Post
-- [ ] Turn on airplane mode right as a video post starts uploading → plain words, no `[storage/...]` text; reconnect → the post finishes by itself (open the app again if it is closed)
+- [ ] Turn on airplane mode right as a video post starts uploading → plain words, no `[storage/...]` text; the feed banner and the upload activity list say "Waiting for a connection. Your post will upload when you're back."; reconnect with the app open → within about 30 s the post finishes by itself; repeat, but background the app while offline and reopen it online → it resumes on foreground (no restart needed)
+- [ ] Two posts queued offline → both go live after reconnecting, in order; a post that keeps failing for another reason (not offline) gives up after a few tries and does not block the one behind it
 - [ ] Make the post fail on the post-creation screen (airplane mode before tapping Post) → "Hmm, that didn't post", "You're offline. Check your connection, then try again.", **Try again** re-runs it in place, **Discard** asks first and then goes to the feed
 - [ ] (Emulator or rules only) upload a non-media file or one over 200 MB to `posts/<id>/file` as the author → refused; the app shows "This file is too large or isn't a supported type, so it wasn't posted." and offers no retry
 - [ ] Regression: a normal photo post, an audio post and a short video post all still go live
 
 ### Edge cases
 - [ ] A video of exactly about 60 s (59–61 s) is accepted
+- [ ] Camera: record a clip, and (if you can) one that is refused → the refused clip isn't left in the app's cache
+- [ ] Android gallery: a video the picker reports as a generic file type still posts (stored as `video/mp4`)
 - [ ] Editing an existing post that has a video keeps working (no new checks on already-uploaded media)
 
 ---
 
 ## Known Limitations / Notes
 
-- **Video phase 1:** Android gallery and shared originals can still be large until on-device compression ships in 1.0.11 (iOS converts them now). The Storage rules cap is loose (200 MB) on purpose so 1.0.10's uploads still pass. A background upload that finally fails shows a message but has no "Try again" or "Discard" card yet; those are on the post-creation screen only. The share extension has not adopted the video checks yet.
+- **Video phase 1:** Android gallery and shared originals can still be large until on-device compression ships in 1.0.11 (iOS converts them now); both platforms share one 150 MB cap because the iOS export preset has no fixed bitrate. The Storage rules cap is loose (200 MB) on purpose so 1.0.10's uploads still pass. A background upload that finally fails shows a message but has no "Try again" or "Discard" card yet; those are on the post-creation screen only. The share extension has not adopted the video checks yet.
 
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.

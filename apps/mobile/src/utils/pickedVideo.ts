@@ -39,16 +39,13 @@ export async function vetPickedVideo(asset: ImagePicker.ImagePickerAsset): Promi
   const pickerSeconds = pickerDurationToSeconds(asset.duration);
 
   if (pickerSeconds != null) {
-    const early = checkVideo({ durationSeconds: pickerSeconds, sizeBytes, thumbnailOk: true }, Platform.OS);
+    const early = checkVideo({ durationSeconds: pickerSeconds, sizeBytes, thumbnailOk: true });
     if (early) return { ok: false, name, problem: early };
   }
 
   const info = await readLocalVideo(asset.uri);
   const durationSeconds = pickerSeconds ?? info.durationSeconds;
-  const problem = checkVideo(
-    { durationSeconds, sizeBytes, thumbnailOk: info.thumbnailUri != null },
-    Platform.OS,
-  );
+  const problem = checkVideo({ durationSeconds, sizeBytes, thumbnailOk: info.thumbnailUri != null });
   if (problem) return { ok: false, name, problem };
 
   return {
@@ -56,7 +53,8 @@ export async function vetPickedVideo(asset: ImagePicker.ImagePickerAsset): Promi
     file: {
       uri: asset.uri,
       name,
-      type: asset.mimeType || 'video/mp4',
+      // Android can report "application/octet-stream" (or nothing); Storage rules only accept video/*.
+      type: asset.mimeType?.startsWith('video/') ? asset.mimeType : 'video/mp4',
       size: sizeBytes ?? undefined,
       thumbnailUri: info.thumbnailUri,
       caption: null,

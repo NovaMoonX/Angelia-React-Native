@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS } from '../../../models/constants';
 import {
   checkVideo,
   formatDuration,
   formatMegabytes,
   formatVideoLimit,
-  maxVideoMegabytes,
   pickerDurationToSeconds,
 } from '../videoLimits';
 
 const MB = 1024 * 1024;
 
-describe('limits per platform', () => {
-  it('iOS is stricter than Android until on-device compression ships', () => {
-    assert.equal(maxVideoMegabytes('ios'), 60);
-    assert.equal(maxVideoMegabytes('android'), 150);
+describe('limits', () => {
+  it('one size cap for both platforms: 150 MB and a minute', () => {
+    assert.equal(MAX_VIDEO_MB, 150);
+    assert.equal(MAX_VIDEO_SECONDS, 60);
   });
 });
 
@@ -46,16 +46,16 @@ describe('formatting', () => {
 
 describe('checkVideo', () => {
   it('accepts a short, small, readable video', () => {
-    assert.equal(checkVideo({ durationSeconds: 42, sizeBytes: 30 * MB, thumbnailOk: true }, 'ios'), null);
-    assert.equal(checkVideo({ durationSeconds: 42, sizeBytes: 140 * MB, thumbnailOk: true }, 'android'), null);
+    assert.equal(checkVideo({ durationSeconds: 42, sizeBytes: 30 * MB, thumbnailOk: true }), null);
+    assert.equal(checkVideo({ durationSeconds: 42, sizeBytes: 140 * MB, thumbnailOk: true }), null);
   });
 
   it('allows a clip that stops a hair past the limit', () => {
-    assert.equal(checkVideo({ durationSeconds: 60.8, sizeBytes: 40 * MB, thumbnailOk: true }, 'ios'), null);
+    assert.equal(checkVideo({ durationSeconds: 60.8, sizeBytes: 40 * MB, thumbnailOk: true }), null);
   });
 
   it('refuses a video over a minute with the exact copy', () => {
-    const problem = checkVideo({ durationSeconds: 134, sizeBytes: 40 * MB, thumbnailOk: true }, 'ios');
+    const problem = checkVideo({ durationSeconds: 134, sizeBytes: 40 * MB, thumbnailOk: true });
     assert.equal(problem?.kind, 'too_long');
     assert.equal(
       problem?.message,
@@ -64,7 +64,7 @@ describe('checkVideo', () => {
   });
 
   it('refuses a video that is too big, naming its size and the limit', () => {
-    const problem = checkVideo({ durationSeconds: 50, sizeBytes: 162 * MB, thumbnailOk: true }, 'android');
+    const problem = checkVideo({ durationSeconds: 50, sizeBytes: 162 * MB, thumbnailOk: true });
     assert.equal(problem?.kind, 'too_large');
     assert.equal(
       problem?.message,
@@ -72,26 +72,39 @@ describe('checkVideo', () => {
     );
   });
 
-  it('applies the iOS size limit on iOS only', () => {
-    const facts = { durationSeconds: 50, sizeBytes: 100 * MB, thumbnailOk: true };
-    assert.equal(checkVideo(facts, 'ios')?.kind, 'too_large');
-    assert.equal(checkVideo(facts, 'android'), null);
+  it('applies the same size limit everywhere', () => {
+    assert.equal(checkVideo({ durationSeconds: 50, sizeBytes: 100 * MB, thumbnailOk: true }), null);
+    assert.equal(checkVideo({ durationSeconds: 50, sizeBytes: 150 * MB, thumbnailOk: true }), null);
+    assert.equal(checkVideo({ durationSeconds: 50, sizeBytes: 151 * MB, thumbnailOk: true })?.kind, 'too_large');
+  });
+
+  it('the recorder reporting 0 or no duration is "unknown", not unreadable, when the clip can be read', () => {
+    assert.equal(checkVideo({ durationSeconds: 0, sizeBytes: 30 * MB, thumbnailOk: true, requireDuration: false }), null);
+    assert.equal(checkVideo({ durationSeconds: null, sizeBytes: 30 * MB, requireDuration: false }), null);
+    assert.equal(
+      checkVideo({ durationSeconds: 0, sizeBytes: 30 * MB, thumbnailOk: false, requireDuration: false })?.kind,
+      'unreadable',
+    );
+    assert.equal(
+      checkVideo({ durationSeconds: 0, sizeBytes: 151 * MB, thumbnailOk: true, requireDuration: false })?.kind,
+      'too_large',
+    );
   });
 
   it('says it cannot open a video with no thumbnail or no duration', () => {
     const cannotOpen = "Angelia can't open this video. Try another one.";
-    assert.equal(checkVideo({ durationSeconds: 10, thumbnailOk: false }, 'ios')?.message, cannotOpen);
-    assert.equal(checkVideo({ durationSeconds: null, thumbnailOk: true }, 'ios')?.kind, 'unreadable');
-    assert.equal(checkVideo({ durationSeconds: 0, thumbnailOk: true }, 'android')?.kind, 'unreadable');
-    assert.equal(checkVideo({ thumbnailOk: true }, 'android')?.kind, 'unreadable');
+    assert.equal(checkVideo({ durationSeconds: 10, thumbnailOk: false })?.message, cannotOpen);
+    assert.equal(checkVideo({ durationSeconds: null, thumbnailOk: true })?.kind, 'unreadable');
+    assert.equal(checkVideo({ durationSeconds: 0, thumbnailOk: true })?.kind, 'unreadable');
+    assert.equal(checkVideo({ thumbnailOk: true })?.kind, 'unreadable');
   });
 
   it('puts "cannot open" before "too long" before "too big"', () => {
-    assert.equal(checkVideo({ durationSeconds: 300, sizeBytes: 900 * MB, thumbnailOk: false }, 'ios')?.kind, 'unreadable');
-    assert.equal(checkVideo({ durationSeconds: 300, sizeBytes: 900 * MB, thumbnailOk: true }, 'ios')?.kind, 'too_long');
+    assert.equal(checkVideo({ durationSeconds: 300, sizeBytes: 900 * MB, thumbnailOk: false })?.kind, 'unreadable');
+    assert.equal(checkVideo({ durationSeconds: 300, sizeBytes: 900 * MB, thumbnailOk: true })?.kind, 'too_long');
   });
 
   it('does not size-check a video whose size is unknown', () => {
-    assert.equal(checkVideo({ durationSeconds: 30, thumbnailOk: true }, 'ios'), null);
+    assert.equal(checkVideo({ durationSeconds: 30, thumbnailOk: true }), null);
   });
 });

@@ -1,9 +1,4 @@
-import {
-  MAX_VIDEO_MB_ANDROID,
-  MAX_VIDEO_MB_IOS,
-  MAX_VIDEO_SECONDS,
-  VIDEO_DURATION_GRACE_SECONDS,
-} from '../../models/constants';
+import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, VIDEO_DURATION_GRACE_SECONDS } from '../../models/constants';
 
 const BYTES_PER_MB = 1024 * 1024;
 
@@ -21,11 +16,12 @@ export interface VideoFacts {
   sizeBytes?: number | null;
   /** False when a thumbnail couldn't be made, which means the clip can't be opened here. */
   thumbnailOk?: boolean;
-}
-
-/** The largest video, in MB, someone on this platform can add. */
-export function maxVideoMegabytes(platform: string): number {
-  return platform === 'ios' ? MAX_VIDEO_MB_IOS : MAX_VIDEO_MB_ANDROID;
+  /**
+   * Default true: a clip with no known length can't be checked, so it is refused as unreadable.
+   * Pass false where the length is capped anyway (the in-app recorder stops at the limit) and a
+   * missing or zero duration only means "unknown".
+   */
+  requireDuration?: boolean;
 }
 
 /** 134 -> "2:14", 59.6 -> "1:00". */
@@ -54,8 +50,8 @@ export function videoTooLongMessage(durationSeconds: number): string {
   return `This video is ${formatDuration(durationSeconds)}. Videos can be up to ${formatVideoLimit()}. Trim it in Photos, then add it again.`;
 }
 
-export function videoTooLargeMessage(sizeBytes: number, platform: string): string {
-  return `This video is too big to share (${formatMegabytes(sizeBytes)}, limit ${maxVideoMegabytes(platform)} MB). Try a shorter clip.`;
+export function videoTooLargeMessage(sizeBytes: number): string {
+  return `This video is too big to share (${formatMegabytes(sizeBytes)}, limit ${MAX_VIDEO_MB} MB). Try a shorter clip.`;
 }
 
 export const VIDEO_UNREADABLE_MESSAGE = "Angelia can't open this video. Try another one.";
@@ -64,19 +60,23 @@ export const VIDEO_UNREADABLE_MESSAGE = "Angelia can't open this video. Try anot
  * What's wrong with a video before it is added, or null when it's fine. Checked in the order a
  * person would fix them: can't open it, then too long, then too big.
  */
-export function checkVideo(facts: VideoFacts, platform: string): VideoProblem | null {
-  const { durationSeconds, sizeBytes, thumbnailOk } = facts;
+export function checkVideo(facts: VideoFacts): VideoProblem | null {
+  const { durationSeconds, sizeBytes, thumbnailOk, requireDuration = true } = facts;
+  const knownDuration =
+    typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? durationSeconds
+      : null;
 
-  if (thumbnailOk === false || typeof durationSeconds !== 'number' || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+  if (thumbnailOk === false || (knownDuration == null && requireDuration)) {
     return { kind: 'unreadable', message: VIDEO_UNREADABLE_MESSAGE };
   }
 
-  if (durationSeconds > MAX_VIDEO_SECONDS + VIDEO_DURATION_GRACE_SECONDS) {
-    return { kind: 'too_long', message: videoTooLongMessage(durationSeconds) };
+  if (knownDuration != null && knownDuration > MAX_VIDEO_SECONDS + VIDEO_DURATION_GRACE_SECONDS) {
+    return { kind: 'too_long', message: videoTooLongMessage(knownDuration) };
   }
 
-  if (typeof sizeBytes === 'number' && sizeBytes > maxVideoMegabytes(platform) * BYTES_PER_MB) {
-    return { kind: 'too_large', message: videoTooLargeMessage(sizeBytes, platform) };
+  if (typeof sizeBytes === 'number' && sizeBytes > MAX_VIDEO_MB * BYTES_PER_MB) {
+    return { kind: 'too_large', message: videoTooLargeMessage(sizeBytes) };
   }
 
   return null;

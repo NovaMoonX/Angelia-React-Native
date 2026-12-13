@@ -30,13 +30,13 @@ export const MAX_FILE_SIZE_MB = 10;
 
 /**
  * Video limits, one place to change them (see docs/2026/12/11/VIDEO_PHASE_1.md).
- * iOS converts gallery videos to H.264 1080p when picking (about 45 MB a minute), so 60 s fits in 60 MB.
- * Android has no on-device compression yet, so gallery and shared originals stay larger until
- * 1.0.11 ships it; the camera records at VIDEO_TARGET_BITRATE_MBPS on both.
+ * One size cap for both platforms. iOS converts gallery videos to H.264 1080p when picking, but
+ * its export preset has no fixed bitrate, so it can't promise a size; Android has no on-device
+ * compression yet (1.0.11), so gallery and shared originals stay larger. The camera records at
+ * VIDEO_TARGET_BITRATE_MBPS on both.
  */
 export const MAX_VIDEO_SECONDS = 60;
-export const MAX_VIDEO_MB_IOS = 60;
-export const MAX_VIDEO_MB_ANDROID = 150;
+export const MAX_VIDEO_MB = 150;
 /** Slack for a clip that stops past the limit (the camera's once-a-second timer plus the recorder's stop delay). */
 export const VIDEO_DURATION_GRACE_SECONDS = 2;
 /** In-app camera: 1080p at 30 fps, H.264, about 45 MB a minute. */

@@ -1,5 +1,5 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react';
-import { ActivityIndicator, Animated, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -12,7 +12,7 @@ import { generateId } from '@/utils/generateId';
 import { compressImage } from '@/utils/compressImage';
 import { generateVideoThumbnailFileUri } from '@/utils/generateVideoThumbnail';
 import { checkVideo } from '@/lib/media/videoLimits';
-import { getInfoAsync } from 'expo-file-system/legacy';
+import { deleteAsync, getInfoAsync } from 'expo-file-system/legacy';
 import { useToast } from '@/hooks/useToast';
 import { MAX_FILES, MAX_VIDEO_SECONDS, VIDEO_TARGET_BITRATE_MBPS } from '@/models/constants';
 
@@ -282,12 +282,22 @@ export default function CameraScreen() {
 				} catch {
 					sizeBytes = null;
 				}
-				const problem = checkVideo({ durationSeconds: video.duration, sizeBytes }, Platform.OS);
+				// A reported duration of 0 means the recorder doesn't know, not an empty clip; the recorder
+				// stops at the limit itself, so an unknown length is fine when the file can be read.
+				const thumbnailUri = await generateVideoThumbnailFileUri(uri);
+				const problem = checkVideo({
+					durationSeconds: video.duration,
+					sizeBytes,
+					thumbnailOk: thumbnailUri != null || sizeBytes != null,
+					requireDuration: false,
+				});
 				if (problem) {
 					addToast({ type: 'error', title: problem.message });
+					// The clip isn't attached, so don't leave it (and its thumbnail) in the cache.
+					await deleteAsync(uri, { idempotent: true }).catch(() => {});
+					if (thumbnailUri) await deleteAsync(thumbnailUri, { idempotent: true }).catch(() => {});
 					return;
 				}
-				const thumbnailUri = await generateVideoThumbnailFileUri(uri);
 				const file: MediaFile = {
 					uri,
 					name: `video-${generateId()}.mp4`,
