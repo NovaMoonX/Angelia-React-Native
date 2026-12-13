@@ -36,9 +36,20 @@ export function classifyUploadError(error: unknown): UploadFailureKind {
   return 'other';
 }
 
-export function describeUploadFailure(error: unknown, options: { isEdit?: boolean } = {}): UploadFailure {
+/**
+ * `queued`: the upload is kept and tried again on its own (the background upload queue), so
+ * offline can promise "when you're back". Where nothing is kept (the screen that creates the
+ * post), offline says to check the connection instead of promising something that won't happen.
+ */
+export function describeUploadFailure(
+  error: unknown,
+  options: { isEdit?: boolean; queued?: boolean } = {},
+): UploadFailure {
   const kind = classifyUploadError(error);
   if (kind === 'offline') {
+    if (!options.queued) {
+      return { kind, message: "You're offline. Check your connection, then try again.", canRetry: true };
+    }
     return {
       kind,
       message: options.isEdit

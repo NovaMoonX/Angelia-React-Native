@@ -13,6 +13,7 @@ import {
   getFollowUpForPrompt,
 } from '@/services/notifications';
 import type { AppNotificationType, Post } from '@/models/types';
+import { describeUploadFailure } from '@/lib/media/uploadErrors';
 import { withNotificationsEntry } from '@/lib/navigation/entryNavigation.utils';
 import { handleNotificationResponse } from '@/lib/notification/handleNotificationResponse';
 import { extractNotificationData } from '@/lib/notification/notificationRouting';
@@ -48,6 +49,11 @@ export function useDataListenerNotifications() {
   const allUsers = useAppSelector((state) => state.users.users);
   const channels = useAppSelector(selectAllChannels);
   const posts = useAppSelector((state) => state.posts.items);
+  const uploadsByPostId = useAppSelector((state) => state.uploads.byPostId);
+  const uploadsRef = useRef(uploadsByPostId);
+  useEffect(() => {
+    uploadsRef.current = uploadsByPostId;
+  }, [uploadsByPostId]);
   const incomingConnectionRequests = useAppSelector((state) => state.connections.incomingRequests);
   const incomingJoinRequests = useAppSelector((state) => state.invites.incoming);
   const incomingCircleInvites = useAppSelector((state) => state.invites.incomingCircleInvites);
@@ -516,6 +522,15 @@ export function useDataListenerNotifications() {
             type: 'success',
             title: 'Your post is live! 🎉',
             autoDismissMs: 2200,
+          });
+        }
+        if (prevStatus === 'uploading' && nextStatus === 'error') {
+          // The upload gave up: say so in plain words (never the raw error), including the
+          // "too large or unsupported" refusal that can't be fixed by trying again.
+          const rawError = uploadsRef.current[postId]?.errorMessage ?? null;
+          addToast({
+            type: 'error',
+            title: describeUploadFailure(rawError, { queued: true }).message,
           });
         }
       });

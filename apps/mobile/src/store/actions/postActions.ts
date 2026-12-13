@@ -51,6 +51,7 @@ import {
 } from '@/store/slices/commentsSlice';
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import { classifyUploadError } from '@/lib/media/uploadErrors';
 import { isDemoActive } from './globalActions';
 
 // ── Post notification helper ───────────────────────────────────────────────
@@ -330,10 +331,13 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
     const message = error instanceof Error ? error.message : 'Upload failed';
     dispatch(setPostUploadError({ postId: job.postId, errorMessage: message }));
 
-    if (job.retries + 1 >= MAX_UPLOAD_RETRIES) {
+    // Being offline isn't the post's fault: keep the job and try again when they're back
+    // (the queue resumes on launch and from the background task), without using up a retry.
+    const isOffline = classifyUploadError(error) === 'offline';
+    if (!isOffline && job.retries + 1 >= MAX_UPLOAD_RETRIES) {
       await updatePost(job.postId, { status: 'error' });
+      // The upload entry stays (with its error) so the app can tell the person why.
       dispatch(updatePostFields({ postId: job.postId, data: { status: 'error' } }));
-      dispatch(clearPostUploadProgress({ postId: job.postId }));
     } else {
       throw error;
     }
@@ -366,9 +370,10 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
       try {
         await processSingleQueuedUpload(next, dispatch);
         await writeUploadQueue(queue.slice(1));
-      } catch {
+      } catch (error) {
         const retryQueue = [...queue];
-        retryQueue[0] = { ...next, retries: next.retries + 1 };
+        const isOffline = classifyUploadError(error) === 'offline';
+        retryQueue[0] = isOffline ? next : { ...next, retries: next.retries + 1 };
         await writeUploadQueue(retryQueue);
         break;
       }

@@ -25,9 +25,15 @@ describe('classifyUploadError', () => {
 });
 
 describe('describeUploadFailure', () => {
-  it('offline: the post will upload later, and trying again is fine', () => {
-    const failure = describeUploadFailure(new Error('[storage/retry-limit-exceeded]'));
+  it('offline in the upload queue: the post will upload when they are back', () => {
+    const failure = describeUploadFailure(new Error('[storage/retry-limit-exceeded]'), { queued: true });
     assert.equal(failure.message, "You're offline. Your post will upload when you're back.");
+    assert.equal(failure.canRetry, true);
+  });
+
+  it('offline where nothing is kept: no promise, just try again', () => {
+    const failure = describeUploadFailure(new Error('[storage/retry-limit-exceeded]'));
+    assert.equal(failure.message, "You're offline. Check your connection, then try again.");
     assert.equal(failure.canRetry, true);
   });
 
@@ -47,7 +53,7 @@ describe('describeUploadFailure', () => {
   it('words an edit differently', () => {
     assert.equal(describeUploadFailure(new Error('x'), { isEdit: true }).message, "Couldn't save your changes.");
     assert.equal(
-      describeUploadFailure(new Error('network error'), { isEdit: true }).message,
+      describeUploadFailure(new Error('network error'), { isEdit: true, queued: true }).message,
       "You're offline. Your changes will save when you're back.",
     );
   });
