@@ -46,7 +46,7 @@ export function AccountDeletionStatusCard({ uid, request }: AccountDeletionStatu
       <Text style={[styles.body, { color: theme.mutedForeground }]}>
         {isProcessing
           ? "We're deleting your account and everything in it right now."
-          : `Deletion requested on ${formatLongDate(request.requestedAt)}. We'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS} days. Until then, Angelia works as usual.`}
+          : `Deletion requested on ${formatLongDate(request.requestedAt)}. We'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days. Until then, Angelia works as usual.`}
       </Text>
       {isProcessing ? null : (
         <Button variant="outline" onPress={handleCancel} loading={cancelling} style={styles.button}>

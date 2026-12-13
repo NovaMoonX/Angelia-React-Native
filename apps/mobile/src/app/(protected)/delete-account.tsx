@@ -44,7 +44,7 @@ export default function DeleteAccountScreen() {
     if (!currentUser) return;
     const ok = await confirm({
       title: 'Request account deletion?',
-      message: `We'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS} days. You can cancel until then.`,
+      message: `We'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days. You can cancel until then.`,
       confirmText: 'Request deletion',
       destructive: true,
     });
@@ -90,17 +90,18 @@ export default function DeleteAccountScreen() {
 
         <Text style={[styles.sectionTitle, { color: theme.foreground }]}>How it works</Text>
         <Text style={[styles.body, { color: theme.mutedForeground }]}>
-          {`We delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS} days of your request. Until then Angelia works as usual, and you can cancel the request from Account. Once we've started deleting, it can't be undone.`}
+          {`We delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days of your request. Until then Angelia works as usual, and you can cancel the request from Account. Once we've started deleting, it can't be undone.`}
         </Text>
 
-        {!loaded ? null : hasActiveRequest && request && currentUser ? (
+        {/* Until the request's status loads, the button shows its loading state rather than nothing. */}
+        {loaded && hasActiveRequest && request && currentUser ? (
           <AccountDeletionStatusCard uid={currentUser.id} request={request} />
         ) : (
           <Button
             variant="destructive"
             size="lg"
             onPress={handleRequestDeletion}
-            loading={submitting}
+            loading={submitting || !loaded}
             style={styles.requestButton}
           >
             Request account deletion
