@@ -67,7 +67,10 @@ export default function PrivacyPolicy() {
             photos, videos or recordings, or other people's information. It is optional: turn off
             "Share usage and crash reports" in the app's Account settings and nothing more is
             sent. Angelia does not use an advertising ID and does not track you across other
-            companies' apps or websites.
+            companies' apps or websites. When an account is deleted, its usage data is deleted
+            from Google Analytics within about two months, and crash reports expire after 90 days.
+            Our own systems follow the deletion time given under "Data Retention and Deletion"
+            below.
           </p>
         </Section>
 

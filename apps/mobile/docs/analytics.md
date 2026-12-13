@@ -20,11 +20,23 @@ Crashes need no decision: Crashlytics records them for every feature.
 
 The catalogue is the list: `src/lib/analytics/events.ts`. Each event there carries the product question it answers. Outside the catalogue:
 
-- **Screen views**, one per route change (not in demo mode), by route pattern (`/post/[id]`, never the real id). `src/app/_layout.tsx`.
-- **Crashes**, native and JS, and JS errors caught by the route error boundary (`ErrorBoundary` in `src/app/_layout.tsx`) and the app's `ErrorBoundary` component. Custom keys on every report: `app_version`, `update_id` (the over-the-air update, or `embedded`), `channel`, `runtime_version`, `platform`.
+- **Screen views**, one per route change (not in demo mode), by route pattern (`/post/[id]`, never the real id). `ScreenTracker` in `src/app/_layout.tsx`. Moving between two posts has the same pattern (`/post/[id]`), so it logs once, not per post.
+- **Crashes and errors**, native and JS: a native crash, a fatal JS error, an unhandled promise rejection, and JS errors caught by the route error boundary (`ErrorBoundary` in `src/app/_layout.tsx`) and the app's `ErrorBoundary` component. See "What a crash report contains" below.
 - **The signed-in person**: the Firebase uid is set as the user id on sign-in and cleared on sign-out (Analytics and Crashlytics), so one person's sessions, devices and crashes line up. Never a name or email.
 
 Firebase also collects its automatic events (`first_open`, `session_start`, `app_remove` …) and device info (model, OS, app version, country).
+
+## What a crash report contains
+
+A crash or error report is data too. Crashlytics records, for each report:
+
+- **The message: a fixed label, never the error's own message.** One of `error_boundary`, `error_fallback`, `js_fatal`, `js_error`, `unhandled_rejection`, `thrown_non_error` (`src/lib/analytics/scrub.ts`). An error's message can carry ids, file paths or rendered text, so it is replaced before it leaves the JavaScript. Firebase's own handlers for fatal JS errors and unhandled rejections are wrapped for this (`installErrorScrubbing` in `analytics.ts`); the error that reaches React Native's default handler, and so the native crash, carries the label too. Release builds only: in development the real error passes through for the red box, and nothing is collected in development unless `EXPO_PUBLIC_ANALYTICS_IN_DEV=true`.
+- **The stack frames**: function names and positions in the app bundle. These say where it broke, not what the data was.
+- **Custom keys**: `app_version`, `update_id` (the over-the-air update, or `embedded`), `channel`, `runtime_version`, `platform`.
+- **The user id** (the Firebase uid), cleared on sign-out.
+- **What Crashlytics adds on its own**: device model, OS version, orientation, free memory and disk, whether the app was in the foreground, the time. A native crash (not JavaScript) is reported by Crashlytics with its native stack trace and thread names.
+
+Not in a report: any message, name, email, typed text, caption, id of a post or Circle, file name, photo or recording. If you call `reportError`, pass a label from `ERROR_LABELS`, never `err.message`; don't call Crashlytics' `log`, `setAttribute` or `recordError` directly.
 
 ## What is never sent
 
@@ -67,7 +79,7 @@ Our rules, tested by `src/lib/analytics/__tests__/analytics.test.ts`:
 1. Write the question. Check the catalogue for an event that already answers it, perhaps with one more param.
 2. Add it to `EVENTS` in `src/lib/analytics/events.ts`, with `question` and `params` (`oneOf(...)`, `count`, `flag`, `version`, `optional(...)`). The types derive from it.
 3. Call `track('event_name', { ... })` (from `@/lib/analytics/analytics`) where the thing **has happened**: after the write succeeded (`.unwrap()` returned, the upload finished), not on the tap. A refusal or failure is its own event or a param (`media_refused`, `post_upload_failed`), not a missing success.
-4. Demo mode is a sandbox with made-up data: `track()` does nothing while it's on (`setAnalyticsDemoMode`), so you don't guard for it. Put `track` after the real work anyway.
+4. Demo mode is a sandbox with made-up data: collection is off while it's on, so you don't guard for it. Put `track` after the real work anyway.
 5. Add a value to a `oneOf` list rather than widening a param to a string. If a value isn't in the list, `track()` drops it (and logs `[analytics] dropped: …` in development), and `npm run ts:check` fails first.
 6. Run `npx tsx --test src/lib/analytics/__tests__/analytics.test.ts` (it checks names, limits, reserved names and that no param looks like personal data) and verify the event in DebugView (below).
 7. Fill in the PR's "Tracking" section (below).
@@ -103,19 +115,33 @@ The dev client has to be started on a **device or simulator you drive yourself**
 
 ## How the opt-out works
 
-Settings (Account) has **Share usage and crash reports**, on by default and stored on the device only (`@angelia/share_usage_reports`, never sent to us). It turns off Analytics and Crashlytics together:
+**Share usage and crash reports** is in Settings (Account) and on the About screen (so it can be turned off before there is an account). It is on by default and stored on the device only (`SHARE_REPORTS_KEY` in `src/models/constants.ts`, never sent to us). It turns off Analytics and Crashlytics together:
 
-- Off: the app calls `setAnalyticsCollectionEnabled(false)` and `setCrashlyticsCollectionEnabled(false)`, clears the user id, and `track()` does nothing. Nothing more is sent from then on, including after a restart.
-- On: collection resumes and the signed-in user id is set again.
+- Off: the app calls `setAnalyticsCollectionEnabled(false)` and `setCrashlyticsCollectionEnabled(false)`, clears the user id, deletes any crash reports waiting on the device, and `track()` and screen views do nothing. Nothing more is sent from then on, including after a restart. If the choice can't be stored, the switch goes back and says so.
+- On: collection resumes and the signed-in user id is set again. Crash reports written while it was off are deleted first, so they never upload.
 
 Collection is also off, whatever the switch says:
 
 - in development (`__DEV__`), unless `EXPO_PUBLIC_ANALYTICS_IN_DEV=true`;
-- against the Firebase emulators (`EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true`), always.
+- against the Firebase emulators (`EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true`), always;
+- in **demo mode**, crashes included. Demo is read from the Redux store (`demo.isActive`, however a screen enters demo mode) and from the persisted demo flag (set before the store is ready on a cold start); either one turns the SDKs off.
 
-Both SDKs start disabled in the native config (`firebase.json` `react-native` block, and `Info.plist` keys in `app.config.js`), and the app turns them on at launch once it has read the person's choice (`initAnalytics`, `src/lib/analytics/analytics.ts`). So nothing leaves the phone before the choice has been read. The first launch after installing can't report a crash that happens before the JavaScript starts; later launches can.
+**One source of truth, applied to the SDKs.** `computeEnabled()` (`analytics.ts`, rules in `collection.ts`) is the only place that decides. Anything that changes an input (the switch, demo mode) re-runs `apply()`, which turns the SDKs on or off. Making `track()` quiet is not enough, because Crashlytics and the native SDKs collect on their own. A new reason to turn collection off goes into `resolveCollectionEnabled`, with a test.
+
+**Consent.** There is no first-run consent prompt: for the beta (mostly US) collection is on by default with the switch to turn it off. **Before any launch to people in the EU or UK, collection must be off until they say yes** (a consent step, and a default of off for them); the GDPR and ePrivacy rules need it. The decision point is `resolveCollectionEnabled`: add a "consented" input.
+
+Both SDKs start disabled in the native config (`firebase.json` `react-native` block, and `Info.plist` keys in `app.config.js`), and the app turns them on at launch once it has read the person's choice and the demo flag (`initAnalytics`). So nothing leaves the phone before the choice has been read; events and screen views in that first moment wait in a short queue and send, or are dropped, once it has. The first launch after installing can't report a crash that happens before the JavaScript starts; later launches can.
 
 The decision logic is `src/lib/analytics/collection.ts` (tested).
+
+## When an account is deleted
+
+Our own deletion (the account-deletion process) covers our systems only. Analytics and crash data sit with Google:
+
+- **Google Analytics:** delete the person's user in Analytics → Explore → User Explorer, searching by their Firebase uid (the user id we set; https://support.google.com/analytics/answer/9283607). It stops showing within 24 hours and is gone within 63 days.
+- **Crashlytics:** keeps crash traces for 90 days (https://firebase.google.com/support/privacy) and they expire on their own; nothing to delete by hand.
+
+The privacy policy says it plainly: analytics data is deleted from Google Analytics within about two months, crash reports expire after 90 days. The account-deletion process lists the User Explorer step.
 
 ## Where things live
 
@@ -125,9 +151,10 @@ The decision logic is `src/lib/analytics/collection.ts` (tested).
 | `track()` rules (drops unlisted events, params and values) | `src/lib/analytics/track.ts` |
 | Firebase wiring, user id, screens, crash reports | `src/lib/analytics/analytics.ts` |
 | Whether collection is on | `src/lib/analytics/collection.ts` |
+| Crash-report scrubbing (fixed labels, stack kept) | `src/lib/analytics/scrub.ts` |
 | Value mappers (media type, auth error, push type) | `src/lib/analytics/helpers.ts`, `media.ts` |
 | Native: ad ID off, dSYM upload, collection off at start | `app.config.js`, `firebase.json`, `plugins/withFirebaseAnalytics.js` |
-| The Settings switch | `src/components/account/AccountTab.tsx` |
+| The switch (Account and About) | `src/components/ShareReportsSwitch.tsx` |
 | Store disclosures and the privacy policy | `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md`, `apps/web/src/screens/PrivacyPolicy.tsx` |
 
 ## Reading the data

@@ -570,7 +570,9 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Tap a push notification → `push_opened` with its type; open the update prompt (Firestore `appConfig/mobile` min version above the app's) → `update_prompt_shown`, then `update_prompt_accepted` or `update_prompt_dismissed`
 - [ ] No event has a name, email, text, caption, message or id in any param
 - [ ] Turn the switch **off** → DebugView stops showing events from that device (also after killing and reopening the app); turn it **on** → events resume. The switch stays where you left it after a restart
-- [ ] Demo mode ("Try demo") → only `demo_started`; nothing after it until you leave demo mode
+- [ ] Demo mode ("Try demo" from the home screen, the About screen's "Try Demo Mode" and the sign-in screen's demo link) → only `demo_started`; nothing after it until you leave demo mode, and a test crash while in demo mode does **not** reach Crashlytics. Kill and reopen the app in demo mode → still nothing from launch
+- [ ] About screen (signed out): the "Share usage and crash reports" row on the last step is on, aligned with the buttons above it, and works the same as the Account switch (turn it off before signing up → no events after sign-up)
+- [ ] A crash or error report in Crashlytics has a fixed label as its message (`js_fatal`, `error_boundary` …), never the error's own text, and still has readable stack frames
 - [ ] Against the emulators (`npm run start:emulators`) → nothing in DebugView
 - [ ] Crashlytics: a release-like build, collection on, call `crash()` from a throwaway button → after relaunch the crash shows in the Crashlytics dashboard with `app_version`, `update_id`, `channel` and `platform` keys. With the switch off, a second test crash does **not** arrive
 - [ ] Android: `adb shell dumpsys package com.angelia.app | grep -i AD_ID` shows no `AD_ID` permission; iOS: no tracking permission prompt ever appears

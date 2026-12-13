@@ -261,7 +261,7 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 - `release-process.md` — production release checklist
 - `ota-modals.md` — Firestore-driven feed modals
 - `design-ux.md` — design rules (alignment first) that the design reviewer measures every visible PR against
-- `analytics.md` — what we track and why, what is never sent (no personal data), how to add an event to the catalogue (`src/lib/analytics/events.ts`), DebugView checks and the opt-out. **Every feature decides what to track while it is built:** events that answer its product question, listed in the PR body's "Tracking" section (or "none, because …"), each added to the catalogue with its question
+- `analytics.md` — what we track and why, what is never sent (no personal data), how to add an event to the catalogue (`src/lib/analytics/events.ts`), DebugView checks and the opt-out. **Every feature decides what to track while it is built:** events that answer its product question, listed in the PR body's "Tracking" section (or "none, because …"), each added to the catalogue with its question. Anything that turns collection off (demo, opt-out, emulators) reads one source of truth (`resolveCollectionEnabled`) and applies it to the SDKs, not only to `track()`. A crash or error report is data too: record a fixed label as the message, never `err.message`
 
 Update these when release workflow or modal behavior changes.
 
