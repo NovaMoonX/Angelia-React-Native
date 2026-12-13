@@ -6,6 +6,7 @@ The one place that says what personal data Angelia sends where, and the answers 
 
 ## Changelog
 
+- 2026-12-13: account deletion in the app (`feature/account-deletion-request`). People request deletion in Account > Delete account and we delete within 14 days (the web Data Deletion page and policy section 8 now say so). The Play "request deletion" answer below names the in-app path. No new data type or third party: the request is a document with the uid, platform and app version, kept as our record.
 - 2026-12-13: owner answered the open questions (see Decisions). Policy page: the analytics sentence now matches the app (none yet); KLIPY's own data use and deletion route added; KLIPY policy URL confirmed live.
 - 2026-12-11: first version. Audited every third party; added KLIPY for GIF reactions (#109, ships with the GIF reactions release), and the Expo update service, Apple push and Google Sign-In to the policy page.
 
@@ -66,7 +67,7 @@ Play Console > the app > **App content** > **Data safety**.
 
 - Does the app collect or share the required data types: **Yes**.
 - Is all data encrypted in transit: **Yes** (HTTPS/TLS for Firebase, Expo and KLIPY).
-- Can users request that data be deleted: **Yes**, https://angelia-020726.web.app/data-deletion (also by email, `angelia-support@moondreams.dev`).
+- Can users request that data be deleted: **Yes**. In the app (Account > Delete account; we delete within 14 days, from `feature/account-deletion-request`), and on the web at https://angelia-020726.web.app/data-deletion (also by email, `angelia-support@moondreams.dev`). Use the web page as the "delete account" URL in Play's "Data deletion" questions, and say the app has an in-app path.
 - Privacy policy URL: `https://angelia-020726.web.app/privacy-policy`.
 
 | Play category > type | Collected | Shared | Required or optional | Purpose |
@@ -94,5 +95,5 @@ Play Console > the app > **App content** > **Data safety**.
 1. **Analytics and crash reporting: add them.** Firebase Analytics and Crashlytics, on both platforms, linked to the signed-in person, no advertising ID, a Settings switch to turn both off. It needs a store build, so it ships in 1.0.11 (`feature/analytics-crash-reporting`). That PR updates this file, both store answers (Usage Data, Diagnostics) and the policy's "Usage data" paragraph. Until then the policy says the app collects none, which is true.
 2. **The unused iOS location prompt: remove it.** Same 1.0.11 build (`NSLocationWhenInUseUsageDescription` out of `app.config.js`). Location stays "Not collected".
 3. **KLIPY retention and use:** read on 2026-12-13 (https://klipy.com/support/privacy-policy). No retention period is stated for API data. Search words and IP may be used for statistics and ad measurement or relevance. Deletion is by request to KLIPY. Hence: Play keeps "Shared" for search history and the hashed id. Apple keeps **Tracking: No**, because ads are off in our integration and the hashed id is specific to Angelia (`angelia:klipy:<uid>`), so it can't be matched with other companies' data. Revisit if we ever turn KLIPY ads on.
-4. **Delete account in the app: add it, as a request.** The person requests deletion in Settings, confirms, and sees the request's status. We carry it out with an admin process within a stated number of days (`feature/account-deletion-request`; JS-only plus a rules deploy). That PR updates the Data Deletion page, the policy and the Play "request deletion" answer.
+4. **Delete account in the app: add it, as a request. Built in `feature/account-deletion-request` (docs/2026/12/13/ACCOUNT_DELETION.md).** The person requests deletion in Settings, confirms, and sees the request's status. We carry it out with an admin process within a stated number of days (`feature/account-deletion-request`; JS-only plus a rules deploy). That PR updates the Data Deletion page, the policy and the Play "request deletion" answer.
 5. **In-app link to the privacy policy: add it** (Settings, and sign-up), in the same PR as 4.

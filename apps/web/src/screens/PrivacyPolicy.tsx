@@ -221,12 +221,14 @@ export default function PrivacyPolicy() {
 
         <Section title='8. Data Retention and Deletion'>
           <p>
-            We retain your account data for as long as your account is active. When you delete your
-            account, your profile, posts, and Circle memberships are permanently removed from our
-            systems within 30 days.
+            We retain your account data for as long as your account is active. You can ask us to
+            delete your account in the app: open Account, tap Delete account, and confirm. Within 14
+            days of your request, your profile, posts, messages, reactions, connections and Circle
+            memberships (and any Circles you host) are permanently removed from our systems. Until
+            then the account keeps working and you can cancel the request in Account.
           </p>
           <p>
-            To request deletion of your data, contact us at{' '}
+            If you can&apos;t use the app, or want specific content removed, contact us at{' '}
             <a href={`mailto:${CONTACT_EMAIL}`} className='text-primary underline underline-offset-2'>
               {CONTACT_EMAIL}
             </a>

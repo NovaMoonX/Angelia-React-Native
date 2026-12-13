@@ -22,6 +22,8 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
   4. Tick this item with the date, and note the date under "Last reviewed" in `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md`.
   5. ~~Answer the five open questions~~ Answered 2026-12-13 (Decisions in the disclosures file).
 
+- [ ] **Account deletion in the app: update the Play answer, once the update is live.** Play Console → Angelia → Policy and programs → App content → Data safety → Manage → "Data deletion": say users can request deletion **in the app and on the web**, with the URL `https://angelia-020726.web.app/data-deletion` (it now says so). No data type changes; Apple needs nothing beyond the update (the Delete account row is in the app). Tick this with the date.
+
 ## One-time production tasks
 
 - [x] **#84: backfill the circle invite previews.** Done 2026-12-11: 49 circles, 31 previews written, 18 Daily circles skipped. Function deleted; code removed in #98.
