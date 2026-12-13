@@ -6,6 +6,7 @@ import {
   formatDuration,
   formatMegabytes,
   formatVideoLimit,
+  meaningfulFileName,
   pickerDurationToSeconds,
 } from '../videoLimits';
 
@@ -77,6 +78,14 @@ describe('checkVideo', () => {
     );
   });
 
+  it('names the gallery app on Android, not Photos', () => {
+    const message = checkVideo({ durationSeconds: 90, thumbnailOk: true, platform: 'android' })?.message;
+    assert.equal(
+      message,
+      `This video is 1:30. Videos can be up to 1${NBSP}minute. Trim it in your gallery app, then add it again.`,
+    );
+  });
+
   it('refuses a video that is too big, naming its size and the limit', () => {
     const problem = checkVideo({ durationSeconds: 50, sizeBytes: 162 * MB, thumbnailOk: true });
     assert.equal(problem?.kind, 'too_large');
@@ -120,5 +129,20 @@ describe('checkVideo', () => {
 
   it('does not size-check a video whose size is unknown', () => {
     assert.equal(checkVideo({ durationSeconds: 30, thumbnailOk: true }), null);
+  });
+});
+
+describe('meaningfulFileName', () => {
+  it('keeps a real name', () => {
+    assert.equal(meaningfulFileName('IMG_0042.MOV'), 'IMG_0042.MOV');
+    assert.equal(meaningfulFileName('VID_20240115_123456.mp4'), 'VID_20240115_123456.mp4');
+  });
+
+  it('drops Android MediaStore ids and missing names', () => {
+    assert.equal(meaningfulFileName('20.mp4'), null);
+    assert.equal(meaningfulFileName('1000012345'), null);
+    assert.equal(meaningfulFileName(''), null);
+    assert.equal(meaningfulFileName(null), null);
+    assert.equal(meaningfulFileName(undefined), null);
   });
 });

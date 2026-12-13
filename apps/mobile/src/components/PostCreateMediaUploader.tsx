@@ -80,7 +80,7 @@ export function PostCreateMediaUploader({
             // Length, size and "can it be opened" are checked before anything is attached.
             const vetted = await vetPickedVideo(asset);
             if (!vetted.ok) {
-              Alert.alert(vetted.name, vetted.problem.message);
+              Alert.alert(vetted.name ?? "Couldn't add this video", vetted.problem.message);
               return null;
             }
             return vetted.file;

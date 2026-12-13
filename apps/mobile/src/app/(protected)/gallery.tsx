@@ -62,7 +62,7 @@ export default function GalleryScreen() {
   const [selected, setSelected] = useState<MediaFile[]>([]);
   // Videos the picker handed over that can't be added (too long, too big, can't open), shown
   // with what to do next. Photos over the size limit still use the toast below.
-  const [problems, setProblems] = useState<{ id: string; name: string; problem: VideoProblem }[]>([]);
+  const [problems, setProblems] = useState<{ id: string; name: string | null; problem: VideoProblem }[]>([]);
   const [preparing, setPreparing] = useState(false);
   const remaining = MAX_FILES - existingCount;
   const isAudioMode = params.pickMode === 'audio';
@@ -130,7 +130,7 @@ export default function GalleryScreen() {
       }
 
       const rejectedPhotos: string[] = [];
-      const newProblems: { id: string; name: string; problem: VideoProblem }[] = [];
+      const newProblems: { id: string; name: string | null; problem: VideoProblem }[] = [];
 
       // Photos are compressed; videos are checked (length, size, can it be opened) and get a thumbnail.
       const prepared = await Promise.all(
@@ -138,7 +138,7 @@ export default function GalleryScreen() {
           if (asset.type === 'video') {
             const vetted = await vetPickedVideo(asset);
             if (!vetted.ok) {
-              newProblems.push({ id: `${Date.now()}-${vetted.name}`, name: vetted.name, problem: vetted.problem });
+              newProblems.push({ id: `${Date.now()}-${newProblems.length}`, name: vetted.name, problem: vetted.problem });
               return null;
             }
             return vetted.file;
@@ -252,9 +252,11 @@ export default function GalleryScreen() {
                   <Feather name="alert-circle" size={18} color={theme.mutedForeground} />
                 </View>
                 <View style={styles.problemTextColumn}>
-                  <Text style={[styles.problemName, { color: theme.mutedForeground }]} numberOfLines={1}>
-                    {name}
-                  </Text>
+                  {name != null && (
+                    <Text style={[styles.problemName, { color: theme.mutedForeground }]} numberOfLines={1}>
+                      {name}
+                    </Text>
+                  )}
                   <Text style={[styles.problemMessage, { color: theme.foreground }]}>{problem.message}</Text>
                 </View>
               </View>

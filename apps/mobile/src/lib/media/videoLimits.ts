@@ -24,6 +24,8 @@ export interface VideoFacts {
    * missing or zero duration only means "unknown".
    */
   requireDuration?: boolean;
+  /** `Platform.OS`; only decides where the "too long" advice says to trim. */
+  platform?: string;
 }
 
 /** 134 -> "2:14", 59.6 -> "1:00". */
@@ -48,8 +50,25 @@ export function formatMegabytes(bytes: number): string {
   return `${Math.ceil(bytes / BYTES_PER_MB)}${NBSP}MB`;
 }
 
-export function videoTooLongMessage(durationSeconds: number): string {
-  return `This video is ${formatDuration(durationSeconds)}. Videos can be up to ${formatVideoLimit()}. Trim it in Photos, then add it again.`;
+/** Where to trim a clip: the Photos app on iOS, whichever gallery app the phone has on Android. */
+export function trimAdvice(platform?: string): string {
+  return platform === 'android' ? 'Trim it in your gallery app' : 'Trim it in Photos';
+}
+
+export function videoTooLongMessage(durationSeconds: number, platform?: string): string {
+  return `This video is ${formatDuration(durationSeconds)}. Videos can be up to ${formatVideoLimit()}. ${trimAdvice(platform)}, then add it again.`;
+}
+
+/**
+ * A picked file's name when it is one a person would recognise, else null. Android's picker can
+ * hand over the MediaStore id ("20.mp4", "1000012345") in place of a name, and a missing name
+ * is just as unhelpful in a message.
+ */
+export function meaningfulFileName(fileName: string | null | undefined): string | null {
+  const name = fileName?.trim();
+  if (!name) return null;
+  const base = name.replace(/\.[^.]*$/, '');
+  return /^\d{1,10}$/.test(base) ? null : name;
 }
 
 export function videoTooLargeMessage(sizeBytes: number): string {
@@ -63,7 +82,7 @@ export const VIDEO_UNREADABLE_MESSAGE = "Angelia can't open this video. Try anot
  * person would fix them: can't open it, then too long, then too big.
  */
 export function checkVideo(facts: VideoFacts): VideoProblem | null {
-  const { durationSeconds, sizeBytes, thumbnailOk, requireDuration = true } = facts;
+  const { durationSeconds, sizeBytes, thumbnailOk, requireDuration = true, platform } = facts;
   const knownDuration =
     typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
       ? durationSeconds
@@ -74,7 +93,7 @@ export function checkVideo(facts: VideoFacts): VideoProblem | null {
   }
 
   if (knownDuration != null && knownDuration > MAX_VIDEO_SECONDS + VIDEO_DURATION_GRACE_SECONDS) {
-    return { kind: 'too_long', message: videoTooLongMessage(knownDuration) };
+    return { kind: 'too_long', message: videoTooLongMessage(knownDuration, platform) };
   }
 
   if (typeof sizeBytes === 'number' && sizeBytes > MAX_VIDEO_MB * BYTES_PER_MB) {

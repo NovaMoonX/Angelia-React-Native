@@ -1,5 +1,5 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react';
-import { ActivityIndicator, Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -12,6 +12,7 @@ import { generateId } from '@/utils/generateId';
 import { compressImage } from '@/utils/compressImage';
 import { generateVideoThumbnailFileUri } from '@/utils/generateVideoThumbnail';
 import { checkVideo } from '@/lib/media/videoLimits';
+import { isPermissionBlocked } from '@/lib/media/permissionBlocked';
 import { deleteAsync, getInfoAsync } from 'expo-file-system/legacy';
 import { useToast } from '@/hooks/useToast';
 import { MAX_FILES, MAX_VIDEO_SECONDS, VIDEO_TARGET_BITRATE_MBPS } from '@/models/constants';
@@ -58,11 +59,11 @@ export default function CameraScreen() {
 	const [recordingSeconds, setRecordingSeconds] = useState(0);
 	const [videoMode, setVideoMode] = useState(false);
 	const [micHintVisible, setMicHintVisible] = useState(false);
-	// True once the system won't ask again (denied or restricted), so the only way on is Settings.
-	const [cameraBlocked, setCameraBlocked] = useState(() => {
-		const status = Camera.getCameraPermissionStatus();
-		return status === 'denied' || status === 'restricted';
-	});
+	// True once the system won't ask again, so the only way on is Settings. Android reports "denied"
+	// for a camera it has never asked about, so this is decided in isPermissionBlocked, not by status alone.
+	const [cameraBlocked, setCameraBlocked] = useState(() =>
+		isPermissionBlocked({ platform: Platform.OS, status: Camera.getCameraPermissionStatus(), requested: false }),
+	);
 	const [capturedPhotos, setCapturedPhotos] = useState<MediaFile[]>([]);
 	const [zoom, setZoom] = useState(1);
 	const [previewOrientation, setPreviewOrientation] = useState<Orientation>('portrait');
@@ -145,9 +146,10 @@ export default function CameraScreen() {
 	const handleRequestPermissions = useCallback(async () => {
 		const granted = await requestCamera();
 		if (!granted) {
-			// Once denied, the system doesn't ask again: show the way to Settings instead of a dead button.
-			const status = Camera.getCameraPermissionStatus();
-			setCameraBlocked(status === 'denied' || status === 'restricted');
+			// Once the system won't ask again, show the way to Settings instead of a dead button.
+			setCameraBlocked(
+				isPermissionBlocked({ platform: Platform.OS, status: Camera.getCameraPermissionStatus(), requested: true }),
+			);
 			return;
 		}
 		await requestMic();
@@ -162,13 +164,11 @@ export default function CameraScreen() {
 			setVideoMode(true);
 			return;
 		}
-		// Video needs the microphone. Ask if the system still will; otherwise say how to turn it on.
-		setMicHintVisible(true);
+		// Video needs the microphone. Ask first (the system prompt is the answer on a first run); only
+		// when it's refused, or won't ask, say how to turn it on.
 		const granted = await requestMic();
-		if (granted) {
-			setMicHintVisible(false);
-			setVideoMode(true);
-		}
+		setMicHintVisible(!granted);
+		if (granted) setVideoMode(true);
 	}, [hasMicPermission, requestMic]);
 
 	// Flash zoom label briefly when zoom changes
@@ -290,6 +290,7 @@ export default function CameraScreen() {
 					sizeBytes,
 					thumbnailOk: thumbnailUri != null || sizeBytes != null,
 					requireDuration: false,
+					platform: Platform.OS,
 				});
 				if (problem) {
 					addToast({ type: 'error', title: problem.message });
