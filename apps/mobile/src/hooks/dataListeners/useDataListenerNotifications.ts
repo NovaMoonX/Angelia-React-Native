@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
+import { useStore } from 'react-redux';
+import type { RootState } from '@/store';
 import { useAppSelector } from '@/store/hooks';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useAuth } from '@/hooks/useAuth';
@@ -49,11 +51,9 @@ export function useDataListenerNotifications() {
   const allUsers = useAppSelector((state) => state.users.users);
   const channels = useAppSelector(selectAllChannels);
   const posts = useAppSelector((state) => state.posts.items);
-  const uploadsByPostId = useAppSelector((state) => state.uploads.byPostId);
-  const uploadsRef = useRef(uploadsByPostId);
-  useEffect(() => {
-    uploadsRef.current = uploadsByPostId;
-  }, [uploadsByPostId]);
+  // Not a selector on uploads.byPostId: progress ticks would re-render this root hook. The error
+  // text is only needed at the moment a post flips to 'error', so it is read from the store then.
+  const store = useStore<RootState>();
   const incomingConnectionRequests = useAppSelector((state) => state.connections.incomingRequests);
   const incomingJoinRequests = useAppSelector((state) => state.invites.incoming);
   const incomingCircleInvites = useAppSelector((state) => state.invites.incomingCircleInvites);
@@ -527,7 +527,7 @@ export function useDataListenerNotifications() {
         if (prevStatus === 'uploading' && nextStatus === 'error') {
           // The upload gave up: say so in plain words (never the raw error), including the
           // "too large or unsupported" refusal that can't be fixed by trying again.
-          const rawError = uploadsRef.current[postId]?.errorMessage ?? null;
+          const rawError = store.getState().uploads.byPostId[postId]?.errorMessage ?? null;
           addToast({
             type: 'error',
             title: describeUploadFailure(rawError, { queued: true }).message,
@@ -537,5 +537,5 @@ export function useDataListenerNotifications() {
     }
 
     ownPostStatusRef.current = nextStatuses;
-  }, [addToast, currentUser, isDemo, posts]);
+  }, [addToast, currentUser, isDemo, posts, store]);
 }

@@ -14,7 +14,9 @@ import { selectAllChannels } from '@/store/slices/channelsSlice';
 import {
   selectCurrentUserUploadingPosts,
   selectCurrentUserUploadProgressMap,
+  selectCurrentUserWaitingUploadIds,
 } from '@/store/crossSelectors/activitySelectors';
+import { WAITING_FOR_CONNECTION_MESSAGE } from '@/lib/media/uploadErrors';
 import type { Post } from '@/models/types';
 
 type SortOrder = 'newest' | 'oldest';
@@ -30,6 +32,7 @@ export default function PostActivityScreen() {
   const channels = useAppSelector(selectAllChannels);
   const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
   const uploadProgressMap = useAppSelector(selectCurrentUserUploadProgressMap);
+  const waitingUploadIds = useAppSelector(selectCurrentUserWaitingUploadIds);
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const [selectedCircleId, setSelectedCircleId] = useState<string>('all');
   const [activityScope, setActivityScope] = useState<'all' | 'unread' | 'uploading' | 'expiring'>(
@@ -207,10 +210,12 @@ export default function PostActivityScreen() {
             });
           }}
         />
-        <Text style={[styles.newActivityText, { color: theme.primary }]}>Uploading now... {progress}% complete.</Text>
+        <Text style={[styles.newActivityText, { color: theme.primary }]}>
+          {waitingUploadIds.includes(item.id) ? WAITING_FOR_CONNECTION_MESSAGE : `Uploading now... ${progress}% complete.`}
+        </Text>
       </View>
     );
-  }, [router, theme.primary, uploadProgressMap]);
+  }, [router, theme.primary, uploadProgressMap, waitingUploadIds]);
 
   const listHeader = (
     <View style={styles.filterSection}>

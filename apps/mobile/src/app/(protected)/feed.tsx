@@ -46,8 +46,10 @@ import { completeTask } from '@/store/actions/taskActions';
 import {
 	selectCurrentUserUploadingPosts,
 	selectCurrentUserUploadAggregateProgress,
+	selectCurrentUserWaitingUploadIds,
 	selectHasAnyPendingActivity,
 } from '@/store/crossSelectors/activitySelectors';
+import { WAITING_FOR_CONNECTION_MESSAGE } from '@/lib/media/uploadErrors';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -94,6 +96,7 @@ export default function FeedScreen() {
 	const hasPendingActivity = useAppSelector(selectHasAnyPendingActivity);
 	const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
 	const uploadAggregateProgress = useAppSelector(selectCurrentUserUploadAggregateProgress);
+	const waitingUploadCount = useAppSelector((state) => selectCurrentUserWaitingUploadIds(state).length);
 	const pendingTasks = useAppSelector((state) => state.tasks.items);
 	const { hasUnread: hasUnreadPostActivity, unreadPostIds } = useAuthorPostActivity();
 
@@ -499,6 +502,8 @@ export default function FeedScreen() {
 	const hasActiveFilters = isChannelFiltered || priorityFilter.length > 0 || expiringSoonMenuFilter || expiringUnreactedQuickFilter;
 	const uploadingCount = uploadingPosts.length;
 	const uploadPercentLabel = Math.round(uploadAggregateProgress * 100);
+	// Every upload is waiting for a connection: say so instead of showing a stuck percentage.
+	const allUploadsWaiting = uploadingCount > 0 && waitingUploadCount === uploadingCount;
 
 	const clearFilters = useCallback(() => {
 		setChannelFilter({ mode: 'all', specificIds: [] });
@@ -945,22 +950,26 @@ export default function FeedScreen() {
 					>
 						<Feather name='upload-cloud' size={14} color={theme.secondaryForeground} />
 						<Text style={[styles.uploadingBannerText, { color: theme.secondaryForeground }]}> 
-							{uploadingCount === 1
-								? `Uploading 1 post... ${uploadPercentLabel}%`
-								: `Uploading ${uploadingCount} posts... ${uploadPercentLabel}%`}
+							{allUploadsWaiting
+								? WAITING_FOR_CONNECTION_MESSAGE
+								: uploadingCount === 1
+									? `Uploading 1 post... ${uploadPercentLabel}%`
+									: `Uploading ${uploadingCount} posts... ${uploadPercentLabel}%`}
 						</Text>
 						<Feather name='chevron-right' size={14} color={theme.secondaryForeground} />
-						<View style={[styles.uploadingProgressTrack, { backgroundColor: `${theme.secondaryForeground}33` }]}>
-							<View
-								style={[
-									styles.uploadingProgressFill,
-									{
-										backgroundColor: theme.secondaryForeground,
-										width: `${uploadPercentLabel}%`,
-									},
-								]}
-							/>
-						</View>
+						{!allUploadsWaiting && (
+							<View style={[styles.uploadingProgressTrack, { backgroundColor: `${theme.secondaryForeground}33` }]}>
+								<View
+									style={[
+										styles.uploadingProgressFill,
+										{
+											backgroundColor: theme.secondaryForeground,
+											width: `${uploadPercentLabel}%`,
+										},
+									]}
+								/>
+							</View>
+						)}
 					</Pressable>
 				)}
 

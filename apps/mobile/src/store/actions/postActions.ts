@@ -42,6 +42,7 @@ import {
   setPostUploadQueued,
   setPostUploadProgress,
   setPostUploadFinalizing,
+  setPostUploadWaiting,
   setPostUploadError,
   clearPostUploadProgress,
 } from '@/store/slices/uploadsSlice';
@@ -329,11 +330,17 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
     await sendPostReadyNotificationFromQueue();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Upload failed';
-    dispatch(setPostUploadError({ postId: job.postId, errorMessage: message }));
 
-    // Being offline isn't the post's fault: keep the job and try again when they're back
-    // (the queue resumes on launch and from the background task), without using up a retry.
+    // Being clearly offline isn't the post's fault: keep the job and try again when they're back
+    // (app foreground, the 30 s retry while the app is open, launch and the background task),
+    // without using up a retry. Timeouts and unknown errors do spend one, so a stuck job at the
+    // head of the queue can't block the posts behind it forever.
     const isOffline = classifyUploadError(error) === 'offline';
+    dispatch(
+      isOffline
+        ? setPostUploadWaiting({ postId: job.postId })
+        : setPostUploadError({ postId: job.postId, errorMessage: message }),
+    );
     if (!isOffline && job.retries + 1 >= MAX_UPLOAD_RETRIES) {
       await updatePost(job.postId, { status: 'error' });
       // The upload entry stays (with its error) so the app can tell the person why.
@@ -354,11 +361,31 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
   }
 }
 
+// While a job is waiting (offline or a failed attempt with retries left) and the app is open,
+// look at the queue again every 30 s. No native network-state module is installed, so this
+// stands in for "on reconnect". It stops by itself when the queue is empty or the app leaves
+// the foreground (the foreground listener starts it again).
+const QUEUE_RETRY_INTERVAL_MS = 30_000;
+let queueRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleQueueRetry(dispatch: Dispatch<UnknownAction>): void {
+  if (queueRetryTimer) {
+    return;
+  }
+  queueRetryTimer = setTimeout(() => {
+    queueRetryTimer = null;
+    if (AppState.currentState === 'active') {
+      void runUploadQueue(dispatch);
+    }
+  }, QUEUE_RETRY_INTERVAL_MS);
+}
+
 async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> {
   if (queueProcessing) {
     return;
   }
   queueProcessing = true;
+  let jobWaiting = false;
   try {
     while (true) {
       const queue = await readUploadQueue();
@@ -375,11 +402,15 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
         const isOffline = classifyUploadError(error) === 'offline';
         retryQueue[0] = isOffline ? next : { ...next, retries: next.retries + 1 };
         await writeUploadQueue(retryQueue);
+        jobWaiting = true;
         break;
       }
     }
   } finally {
     queueProcessing = false;
+    if (jobWaiting) {
+      scheduleQueueRetry(dispatch);
+    }
   }
 }
 
