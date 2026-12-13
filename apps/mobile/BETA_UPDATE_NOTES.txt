@@ -3,7 +3,7 @@ Beta update notes
 Last updated: 2026-12-02
 Current version: 1.0.10
 Next version:
-Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version
+Related PRs: feature/message-reactions-actions (#87) <- claude/fervent-knuth-g6g5wq (#88) <- fix/inbox-startup-prune-race (#89) <- chore/standardize-testing-and-release (#90) <- fix/feed-open-at-top (#91) <- fix/section-1-core-bug-fixes (#84) <- feature/emoji-reactions-skin-tones (#92) <- feature/message-images-gifs <- feature/whats-new-per-version <- feature/account-deletion-request
 
 Each PR adds its user-visible changes here. A PR that ships over the air (label `ota`) puts its bullets under "Shipped over the air" with its update number instead: people already have those, so they're not part of the next version's "What's new". The version-bump PR boils "Current branch highlights" down into that version's entry (WHATS_NEW in src/constants/whatsNew.ts), then clears both lists so the next version starts empty. Keep bullets short, warm, and focused on what changed for beta testers.
 
@@ -34,4 +34,5 @@ Current branch highlights (1.0.10):
 
 Shipped over the air (left out of the next What's new):
 Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10 update 2: ...". The version-bump PR writes What's new from "Current branch highlights" only.
-- (none yet)
+- 1.0.10 update N (feature/account-deletion-request): You can now ask us to delete your account from Account. Tap "Delete account" to see what goes (your profile, posts, messages, reactions, connections, and any Circles you host), then send the request. Account shows where it stands and a "Cancel request" button, and Angelia works as usual until we've deleted everything, within 14 days.
+- 1.0.10 update N (feature/account-deletion-request): Our privacy policy is now one tap away, at the bottom of Account and on the sign-in screen.

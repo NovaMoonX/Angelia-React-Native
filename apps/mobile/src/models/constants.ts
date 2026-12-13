@@ -24,6 +24,13 @@ export const CUSTOM_POST_EXPIRY_WARNING_DAYS = 7;
 
 export const DAILY_CHANNEL_SUFFIX = '-daily';
 export const ANGELIA_WEB_BASE_URL = 'https://angelia.moondreams.dev';
+/** The privacy policy page (the web app's `/privacy-policy` route), opened in the in-app browser. */
+export const PRIVACY_POLICY_URL = 'https://angelia-020726.web.app/privacy-policy';
+/**
+ * How long we take, at most, to delete an account after the person requests it in the app. Shown
+ * in the app and promised on the web Data Deletion page and privacy policy: change all together.
+ */
+export const ACCOUNT_DELETION_WINDOW_DAYS = 14;
 export const MAX_FILES = 5;
 export const MAX_FILE_SIZE_MB = 10;
 export const MAX_VIDEO_SECONDS = 30;

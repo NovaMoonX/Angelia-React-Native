@@ -16,6 +16,8 @@ import { Textarea } from '@/components/ui/Textarea';
 import { NowStatusModal } from '@/components/NowStatusModal';
 import { WhatsNewHistoryModal } from '@/components/account/WhatsNewHistoryModal';
 import { AppVersionFooter } from '@/components/account/AppVersionFooter';
+import { AccountDeletionStatusCard } from '@/components/account/AccountDeletionStatusCard';
+import { useAccountDeletionRequest } from '@/hooks/useAccountDeletionRequest';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
@@ -28,6 +30,7 @@ import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
 import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
 import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { formatExactExpiry } from '@/lib/timeUtils';
+import { openPrivacyPolicy } from '@/lib/privacyPolicy';
 
 export function AccountTab() {
   const router = useRouter();
@@ -52,6 +55,8 @@ export function AccountTab() {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
 
   const feedbackFormUrl = mobileAppConfig?.feedbackForm.url ?? BETA_FEEDBACK_FORM_URL;
+  const { request: deletionRequest } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
+  const hasActiveDeletionRequest = deletionRequest?.status === 'requested' || deletionRequest?.status === 'processing';
 
   if (!currentUser) return null;
 
@@ -184,6 +189,15 @@ export function AccountTab() {
       } catch {
         addToast({ type: 'error', title: 'Could not open or copy the feedback link right now.' });
       }
+    }
+  };
+
+  const handleOpenPrivacyPolicy = async () => {
+    const result = await openPrivacyPolicy();
+    if (result === 'copied') {
+      addToast({ type: 'success', title: 'Could not open link, so we copied it for you.' });
+    } else if (result === 'failed') {
+      addToast({ type: 'error', title: 'Could not open or copy the privacy policy link right now.' });
     }
   };
 
@@ -386,19 +400,43 @@ export function AccountTab() {
         </Button>
       </View>
 
-      {/* A light row rather than a fourth full button: opened rarely. The version sits just below
-          (AppVersionFooter), handy for beta feedback. */}
+      {/* Light rows rather than more full buttons: opened rarely. */}
+      <Pressable
+        onPress={() => { void handleOpenPrivacyPolicy(); }}
+        accessibilityRole="link"
+        accessibilityLabel="Privacy policy"
+        style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>Privacy policy</Text>
+        <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
+      </Pressable>
+      {/* The version sits just below What's new (AppVersionFooter), handy for beta feedback. */}
       <Pressable
         onPress={() => setWhatsNewOpen(true)}
         accessibilityRole="button"
         accessibilityLabel="What's new"
-        style={({ pressed }) => [styles.whatsNewRow, { opacity: pressed ? 0.6 : 1 }]}
+        style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
       >
-        <Text style={[styles.whatsNewRowText, { color: theme.mutedForeground }]}>What's new</Text>
+        <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>What's new</Text>
         <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
       </Pressable>
       {/* Tucked under the What's new row so the two read as one footer. */}
       <AppVersionFooter style={{ marginTop: -10, paddingTop: 0 }} />
+
+      {/* Not in demo mode: a demo isn't a real account. Once requested, the row gives way to the status. */}
+      {isDemo ? null : hasActiveDeletionRequest && deletionRequest ? (
+        <AccountDeletionStatusCard uid={currentUser.id} request={deletionRequest} />
+      ) : (
+        <Pressable
+          onPress={() => router.push('/(protected)/delete-account')}
+          accessibilityRole="button"
+          accessibilityLabel="Delete account"
+          style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={[styles.footerRowText, { color: theme.destructive }]}>Delete account</Text>
+          <Feather name="chevron-right" size={14} color={theme.destructive} />
+        </Pressable>
+      )}
 
       <WhatsNewHistoryModal visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
 
@@ -418,14 +456,14 @@ const styles = StyleSheet.create({
   bottomButton: {
     minHeight: 44,
   },
-  whatsNewRow: {
+  footerRow: {
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
   },
-  whatsNewRowText: {
+  footerRowText: {
     fontSize: 13,
     lineHeight: 18,
   },
