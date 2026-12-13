@@ -1,6 +1,8 @@
 import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, VIDEO_DURATION_GRACE_SECONDS } from '../../models/constants';
 
 const BYTES_PER_MB = 1024 * 1024;
+/** Between a number and its unit, so "150 MB" never wraps with the unit alone on the next line. */
+const NBSP = '\u00A0';
 
 export type VideoProblemKind = 'unreadable' | 'too_long' | 'too_large';
 
@@ -36,14 +38,14 @@ export function formatDuration(seconds: number): string {
 export function formatVideoLimit(limitSeconds: number = MAX_VIDEO_SECONDS): string {
   if (limitSeconds % 60 === 0) {
     const minutes = limitSeconds / 60;
-    return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+    return minutes === 1 ? `1${NBSP}minute` : `${minutes}${NBSP}minutes`;
   }
-  return `${limitSeconds} seconds`;
+  return `${limitSeconds}${NBSP}seconds`;
 }
 
 /** Size of a file for a message. Rounds up, so "162 MB, limit 150 MB" never reads "150 MB, limit 150 MB". */
 export function formatMegabytes(bytes: number): string {
-  return `${Math.ceil(bytes / BYTES_PER_MB)} MB`;
+  return `${Math.ceil(bytes / BYTES_PER_MB)}${NBSP}MB`;
 }
 
 export function videoTooLongMessage(durationSeconds: number): string {
@@ -51,7 +53,7 @@ export function videoTooLongMessage(durationSeconds: number): string {
 }
 
 export function videoTooLargeMessage(sizeBytes: number): string {
-  return `This video is too big to share (${formatMegabytes(sizeBytes)}, limit ${MAX_VIDEO_MB} MB). Try a shorter clip.`;
+  return `This video is too big to share (${formatMegabytes(sizeBytes)}, limit ${MAX_VIDEO_MB}${NBSP}MB). Try a shorter clip.`;
 }
 
 export const VIDEO_UNREADABLE_MESSAGE = "Angelia can't open this video. Try another one.";

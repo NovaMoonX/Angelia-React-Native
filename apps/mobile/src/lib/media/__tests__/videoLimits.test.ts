@@ -10,6 +10,8 @@ import {
 } from '../videoLimits';
 
 const MB = 1024 * 1024;
+// Copy keeps a number and its unit together with a non-breaking space.
+const NBSP = '\u00A0';
 
 describe('limits', () => {
   it('one size cap for both platforms: 150 MB and a minute', () => {
@@ -19,6 +21,18 @@ describe('limits', () => {
 });
 
 describe('formatting', () => {
+  it('never leaves a plain space between a number and its unit', () => {
+    const copy = [
+      formatVideoLimit(60),
+      formatVideoLimit(120),
+      formatVideoLimit(45),
+      formatMegabytes(150 * MB),
+      checkVideo({ durationSeconds: 134, thumbnailOk: true })?.message ?? '',
+      checkVideo({ durationSeconds: 50, sizeBytes: 162 * MB, thumbnailOk: true })?.message ?? '',
+    ].join(' | ');
+    assert.doesNotMatch(copy, /\d (minutes?|seconds?|MB)/);
+  });
+
   it('formats a duration as m:ss', () => {
     assert.equal(formatDuration(134), '2:14');
     assert.equal(formatDuration(65.2), '1:05');
@@ -26,14 +40,14 @@ describe('formatting', () => {
   });
 
   it('words the limit as a sentence', () => {
-    assert.equal(formatVideoLimit(60), '1 minute');
-    assert.equal(formatVideoLimit(120), '2 minutes');
-    assert.equal(formatVideoLimit(45), '45 seconds');
+    assert.equal(formatVideoLimit(60), `1${NBSP}minute`);
+    assert.equal(formatVideoLimit(120), `2${NBSP}minutes`);
+    assert.equal(formatVideoLimit(45), `45${NBSP}seconds`);
   });
 
   it('rounds a size up so it never reads equal to the limit it broke', () => {
-    assert.equal(formatMegabytes(150.2 * MB), '151 MB');
-    assert.equal(formatMegabytes(162 * MB), '162 MB');
+    assert.equal(formatMegabytes(150.2 * MB), `151${NBSP}MB`);
+    assert.equal(formatMegabytes(162 * MB), `162${NBSP}MB`);
   });
 
   it('converts picker milliseconds to seconds', () => {
@@ -59,7 +73,7 @@ describe('checkVideo', () => {
     assert.equal(problem?.kind, 'too_long');
     assert.equal(
       problem?.message,
-      'This video is 2:14. Videos can be up to 1 minute. Trim it in Photos, then add it again.',
+      `This video is 2:14. Videos can be up to 1${NBSP}minute. Trim it in Photos, then add it again.`,
     );
   });
 
@@ -68,7 +82,7 @@ describe('checkVideo', () => {
     assert.equal(problem?.kind, 'too_large');
     assert.equal(
       problem?.message,
-      'This video is too big to share (162 MB, limit 150 MB). Try a shorter clip.',
+      `This video is too big to share (162${NBSP}MB, limit 150${NBSP}MB). Try a shorter clip.`,
     );
   });
 
