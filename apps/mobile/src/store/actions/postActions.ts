@@ -15,6 +15,7 @@ import type {
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import {
   createPost,
+  getPost,
   updatePost,
   joinConversation as firestoreJoinConversation,
   addReactionToPost,
@@ -52,7 +53,14 @@ import {
 } from '@/store/slices/commentsSlice';
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
-import { classifyUploadError } from '@/lib/media/uploadErrors';
+import {
+  MAX_UPLOAD_RETRIES,
+  applyJobFailure,
+  decideAfterMarkErrorFailure,
+  decideAfterUploadFailure,
+  decideQueuedPostState,
+  removeJob,
+} from '@/lib/media/uploadQueue';
 import { isDemoActive } from './globalActions';
 
 // ── Post notification helper ───────────────────────────────────────────────
@@ -197,7 +205,6 @@ interface QueuedPostUploadJob {
   queuedAt: number;
 }
 
-const MAX_UPLOAD_RETRIES = 3;
 let queueProcessing = false;
 const pendingReactionKeys = new Set<string>();
 
@@ -247,9 +254,63 @@ async function sendPostReadyNotificationFromQueue(): Promise<void> {
   }
 }
 
+async function deleteUploadedMedia(urls: string[]): Promise<void> {
+  await Promise.all(
+    urls.map(async (url) => {
+      try {
+        await deletePostMediaByUrl(url);
+      } catch {
+        // ignore cleanup failures
+      }
+    }),
+  );
+}
+
+/**
+ * The end of a job that ran out of attempts: mark its post `error` and clean up. Returns when the
+ * job should leave the queue. The mark can fail; the job is then kept for a later try only when
+ * that could still work (offline, or a few more tries), never because the post is gone, and a
+ * kept job goes to the back of the queue (see `runUploadQueue`), so it can't hold up the rest.
+ */
+async function giveUpOnQueuedUpload(
+  job: QueuedPostUploadJob,
+  dispatch: Dispatch<UnknownAction>,
+  uploadedUrls: string[],
+): Promise<void> {
+  try {
+    await updatePost(job.postId, { status: 'error' });
+  } catch (markError) {
+    if (decideAfterMarkErrorFailure(markError, job.retries) !== 'drop') {
+      throw markError;
+    }
+    // The post is gone, or marking it keeps failing: let the job go. If it is gone there is
+    // nothing left to tell anyone about, so its upload entry goes too.
+    dispatch(clearPostUploadProgress({ postId: job.postId }));
+    dispatch(removePost({ postId: job.postId }));
+    await deleteUploadedMedia(uploadedUrls);
+    return;
+  }
+  // The upload entry stays (with its error) so the app can tell the person why.
+  dispatch(updatePostFields({ postId: job.postId, data: { status: 'error' } }));
+  await deleteUploadedMedia(uploadedUrls);
+}
+
 async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dispatch<UnknownAction>): Promise<void> {
   const uploadedUrls: string[] = [];
   try {
+    // A job whose post was deleted (or never existed) has nothing to upload to. Dropping it here
+    // also clears its local state; nothing has been uploaded yet, so there are no files to remove.
+    if (decideQueuedPostState(await getPost(job.postId)) === 'drop') {
+      dispatch(clearPostUploadProgress({ postId: job.postId }));
+      dispatch(removePost({ postId: job.postId }));
+      return;
+    }
+
+    // Already given up on (marking the post failed last time): go straight to finishing that.
+    if (job.retries >= MAX_UPLOAD_RETRIES) {
+      throw new Error('Upload failed');
+    }
+
     dispatch(setPostUploadQueued({ postId: job.postId }));
 
     const totalUploadSteps = job.media.reduce((count, mediaItem) => {
@@ -333,31 +394,18 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
 
     // Being clearly offline isn't the post's fault: keep the job and try again when they're back
     // (app foreground, the 30 s retry while the app is open, launch and the background task),
-    // without using up a retry. Timeouts and unknown errors do spend one, so a stuck job at the
-    // head of the queue can't block the posts behind it forever.
-    const isOffline = classifyUploadError(error) === 'offline';
+    // without using up a retry. Timeouts and unknown errors do spend one, so a stuck job can't
+    // keep the posts behind it waiting forever (the queue also moves a failed job to the back).
+    const action = decideAfterUploadFailure(error, job.retries);
     dispatch(
-      isOffline
+      action === 'wait'
         ? setPostUploadWaiting({ postId: job.postId })
         : setPostUploadError({ postId: job.postId, errorMessage: message }),
     );
-    if (!isOffline && job.retries + 1 >= MAX_UPLOAD_RETRIES) {
-      await updatePost(job.postId, { status: 'error' });
-      // The upload entry stays (with its error) so the app can tell the person why.
-      dispatch(updatePostFields({ postId: job.postId, data: { status: 'error' } }));
-    } else {
+    if (action !== 'give-up') {
       throw error;
     }
-
-    await Promise.all(
-      uploadedUrls.map(async (url) => {
-        try {
-          await deletePostMediaByUrl(url);
-        } catch {
-          // ignore cleanup failures
-        }
-      }),
-    );
+    await giveUpOnQueuedUpload(job, dispatch, uploadedUrls);
   }
 }
 
@@ -386,24 +434,33 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
   }
   queueProcessing = true;
   let jobWaiting = false;
+  // Each job gets one attempt per run, so a failing job can't spin the loop; the retry timer
+  // (and the next foreground, launch or background task) gives it its next one.
+  const attempted = new Set<string>();
   try {
     while (true) {
       const queue = await readUploadQueue();
-      const next = queue[0];
+      const next = queue.find((job) => {
+        return !attempted.has(job.postId);
+      });
       if (!next) {
         break;
       }
+      attempted.add(next.postId);
 
       try {
         await processSingleQueuedUpload(next, dispatch);
-        await writeUploadQueue(queue.slice(1));
+        // Read again: a post queued while this one uploaded must not be written over.
+        await writeUploadQueue(removeJob(await readUploadQueue(), next.postId));
       } catch (error) {
-        const retryQueue = [...queue];
-        const isOffline = classifyUploadError(error) === 'offline';
-        retryQueue[0] = isOffline ? next : { ...next, retries: next.retries + 1 };
-        await writeUploadQueue(retryQueue);
+        // A failing job spends a retry and goes to the back so the jobs behind it still run.
+        // Offline, nothing would upload: stop and wait (no retry is spent).
+        const failure = applyJobFailure(await readUploadQueue(), next.postId, error);
+        await writeUploadQueue(failure.queue);
         jobWaiting = true;
-        break;
+        if (failure.stop) {
+          break;
+        }
       }
     }
   } finally {

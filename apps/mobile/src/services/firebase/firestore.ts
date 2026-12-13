@@ -943,6 +943,12 @@ export async function createPost(post: Post): Promise<void> {
   await setDoc(doc(getDb(), 'posts', post.id), post);
 }
 
+/** One post document, or `null` when it doesn't exist. A failed read throws (unknown, not "gone"). */
+export async function getPost(postId: string): Promise<Post | null> {
+  const snap = await getDoc(doc(getDb(), 'posts', postId));
+  return snap.exists ? (snap.data() as Post) : null;
+}
+
 export async function updatePost(postId: string, data: Partial<Post>): Promise<void> {
   await updateDoc(doc(getDb(), 'posts', postId), data);
 }
