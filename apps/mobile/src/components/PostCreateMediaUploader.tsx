@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { resolveImageMimeType } from '@/lib/media/gif';
 import {
   Alert,
@@ -43,6 +43,9 @@ export function PostCreateMediaUploader({
   onValueChange,
 }: PostCreateMediaUploaderProps) {
   const { theme } = useTheme();
+  // True from the moment the picker opens until the files are ready: on iOS the picker converts
+  // each video before it returns, which takes several seconds.
+  const [preparing, setPreparing] = useState(false);
 
   const pickMedia = async () => {
     if (value.length >= MAX_FILES) {
@@ -50,6 +53,15 @@ export function PostCreateMediaUploader({
       return;
     }
 
+    setPreparing(true);
+    try {
+      await pickAndPrepare();
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const pickAndPrepare = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
       allowsMultipleSelection: true,
@@ -133,7 +145,7 @@ export function PostCreateMediaUploader({
         />
       )}
       {value.length < MAX_FILES && (
-        <Button variant="outline" onPress={pickMedia}>
+        <Button variant="outline" onPress={pickMedia} loading={preparing}>
           <View style={styles.uploadRow}>
             <Feather name="image" size={16} color={theme.foreground} />
             <Text style={{ color: theme.foreground, marginLeft: 6 }}>

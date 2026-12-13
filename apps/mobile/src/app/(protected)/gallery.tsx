@@ -82,6 +82,9 @@ export default function GalleryScreen() {
   };
 
   const openPicker = async () => {
+    if (preparing) {
+      return;
+    }
     if (remaining <= 0) {
       addToast({ type: 'warning', title: `Maximum ${MAX_FILES} files already attached` });
       returnToComposer();
@@ -103,27 +106,29 @@ export default function GalleryScreen() {
       return;
     }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images', 'videos'],
-      allowsMultipleSelection: true,
-      selectionLimit: remaining - selected.length,
-      // Full quality and the original file: we compress JPEGs ourselves (compressImage), and
-      // anything lower makes iOS re-encode, which turns an animated GIF into a still JPEG.
-      quality: 1,
-      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-      // iOS converts each video to H.264 1080p here; Android hands over the original.
-      ...VIDEO_PICKER_OPTIONS,
-    });
-
-    if (result.canceled) {
-      if (selected.length === 0) {
-        returnToComposer();
-      }
-      return;
-    }
-
+    // Shown from the moment the picker opens: on iOS the picker converts each video before it
+    // returns (6-10 s), and the screen behind it would otherwise read "No media selected".
     setPreparing(true);
     try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images', 'videos'],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining - selected.length,
+        // Full quality and the original file: we compress JPEGs ourselves (compressImage), and
+        // anything lower makes iOS re-encode, which turns an animated GIF into a still JPEG.
+        quality: 1,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+        // iOS converts each video to H.264 1080p here; Android hands over the original.
+        ...VIDEO_PICKER_OPTIONS,
+      });
+
+      if (result.canceled) {
+        if (selected.length === 0) {
+          returnToComposer();
+        }
+        return;
+      }
+
       const rejectedPhotos: string[] = [];
       const newProblems: { id: string; name: string; problem: VideoProblem }[] = [];
 
