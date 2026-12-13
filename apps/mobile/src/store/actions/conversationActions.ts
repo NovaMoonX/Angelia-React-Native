@@ -33,8 +33,10 @@ import {
   validateMessageContent,
 } from '@/lib/message/messageImageUpload';
 import { deleteMessageImages } from '@/services/firebase/storage';
+import { isGifMimeType } from '@/lib/media/gif';
 import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
 
 const pendingMessageReactionKeys = new Set<string>();
 
@@ -178,6 +180,13 @@ export const sendMessage = createAsyncThunk(
         createAppNotification(messageNotification).catch(() => {});
       }
 
+      track('reply_sent', {
+        surface: 'conversation',
+        is_reply: parentId !== null,
+        starts_conversation: shouldSendJoinMessage,
+        image_count: pendingImages.length,
+        has_gif: pendingImages.some((image) => isGifMimeType(image.mimeType)),
+      });
       return sentMessage;
     } catch (err) {
       dispatch(removeMessageOptimistic({ postId, messageId }));

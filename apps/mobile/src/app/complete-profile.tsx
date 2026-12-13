@@ -30,6 +30,7 @@ import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { createUserProfile, updateAccountProgress } from '@/store/actions/userActions';
+import { track } from '@/lib/analytics/analytics';
 import { createDailyChannel, createCustomChannel } from '@/store/actions/channelActions';
 import { saveNotificationSettings } from '@/store/actions/notificationActions';
 import { createInviteCircleTask, createSetFunFactTask, createSetStatusTask, createCustomCircleTask, createMakeFirstPostTask } from '@/store/actions/taskActions';
@@ -469,6 +470,11 @@ export default function CompleteProfileScreen() {
     [fadeAnim],
   );
 
+  // Which step people reach: shows where new people stop (docs/analytics.md).
+  useEffect(() => {
+    track('onboarding_step_viewed', { step });
+  }, [step]);
+
   const goNext = useCallback(() => {
     if (step < TOTAL_STEPS) animateTransition(() => setStep((s) => s + 1));
   }, [step, animateTransition]);
@@ -623,7 +629,7 @@ export default function CompleteProfileScreen() {
       // 3b — Create first post from fun fact (if provided)
       if (funFact) {
         try {
-          await dispatch(uploadPost({ channelId: dailyChannel.id, text: funFact, media: [], tier: 'everyday' })).unwrap();
+          await dispatch(uploadPost({ channelId: dailyChannel.id, text: funFact, media: [], tier: 'everyday', origin: 'onboarding' })).unwrap();
         } catch {
           // Non-fatal: fun fact post creation failure shouldn't block onboarding
         }
@@ -706,6 +712,7 @@ export default function CompleteProfileScreen() {
         // Non-fatal
       }
 
+      track('onboarding_completed', { invited: invitedAnswer === 'yes', custom_circles: pendingCircles.length });
       addToast({ type: 'success', title: "You're all set! 🎉" });
       if (invitedAnswer === 'yes') {
         router.replace({ pathname: '/join-channel', params: { fromOnboarding: '1' } });

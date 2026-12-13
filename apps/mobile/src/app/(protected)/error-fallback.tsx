@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
+import { track } from '@/lib/analytics/analytics';
 import { useAppSelector } from '@/store/hooks';
 
 export default function ErrorFallbackScreen() {
@@ -13,6 +14,10 @@ export default function ErrorFallbackScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const isDemo = useAppSelector((state) => state.demo.isActive);
+
+  useEffect(() => {
+    track('error_screen_shown', { kind: 'error_fallback' });
+  }, []);
 
   const handleGoHome = () => {
     router.replace('/');

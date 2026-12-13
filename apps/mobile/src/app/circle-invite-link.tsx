@@ -166,6 +166,7 @@ export default function CircleInviteLinkScreen() {
           inviteCode: preview.inviteCode,
           channelOwnerId: preview.ownerId,
           message: message.trim(),
+          via: 'link',
         }),
       ).unwrap();
       addToast({ type: 'success', title: 'Join request sent!' });

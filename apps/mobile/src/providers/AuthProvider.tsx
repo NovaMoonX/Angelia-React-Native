@@ -17,6 +17,8 @@ import { fetchUserProfile, updateAccountProgress } from '@/store/actions/userAct
 import { ensureDailyChannelExists } from '@/store/actions/channelActions';
 import { resetAllState } from '@/store/actions/globalActions';
 import type { User } from '@/models/types';
+import { setAnalyticsUser, track } from '@/lib/analytics/analytics';
+import { authFailureReason } from '@/lib/analytics/helpers';
 import { FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
 const DEMO_MODE_KEY = '@angelia/demo_mode';
@@ -100,6 +102,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         dispatch(resetAllState());
       }
+      // Events and crashes are linked to the Firebase uid while signed in, and unlinked on sign-out.
+      setAnalyticsUser(user?.uid ?? null);
       setFirebaseUser(user);
       setLoading(false);
     });
@@ -107,13 +111,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [dispatch]);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const result = await signInWithEmailAndPassword(getAuth(), email, password);
-    return result.user;
+    try {
+      const result = await signInWithEmailAndPassword(getAuth(), email, password);
+      track('login', { method: 'email' });
+      return result.user;
+    } catch (err) {
+      track('auth_failed', { action: 'login', method: 'email', reason: authFailureReason(err) });
+      throw err;
+    }
   }, []);
 
   const signUp = useCallback(async (email: string, password: string) => {
-    const result = await createUserWithEmailAndPassword(getAuth(), email, password);
-    return result.user;
+    try {
+      const result = await createUserWithEmailAndPassword(getAuth(), email, password);
+      track('sign_up', { method: 'email' });
+      return result.user;
+    } catch (err) {
+      track('auth_failed', { action: 'sign_up', method: 'email', reason: authFailureReason(err) });
+      throw err;
+    }
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
@@ -126,6 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!idToken) throw new Error('Google sign-in failed — no ID token');
     const googleCredential = GoogleAuthProvider.credential(idToken);
     const result = await signInWithCredential(getAuth(), googleCredential);
+    track(result.additionalUserInfo?.isNewUser ? 'sign_up' : 'login', { method: 'google' });
     return result.user;
   }, []);
 

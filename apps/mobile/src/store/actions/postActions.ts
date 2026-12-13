@@ -52,6 +52,8 @@ import {
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
+import { postMediaType } from '@/lib/analytics/helpers';
 
 // ── Post notification helper ───────────────────────────────────────────────
 
@@ -325,10 +327,22 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
     );
 
     dispatch(clearPostUploadProgress({ postId: job.postId }));
+    track('post_upload_completed', {
+      media_type: postMediaType(job.media.map((file) => file.type)),
+      media_count: job.media.length,
+      duration_ms: Date.now() - job.queuedAt,
+      retries: job.retries,
+    });
     await sendPostReadyNotificationFromQueue();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Upload failed';
     dispatch(setPostUploadError({ postId: job.postId, errorMessage: message }));
+
+    track('post_upload_failed', {
+      media_type: postMediaType(job.media.map((file) => file.type)),
+      attempt: job.retries + 1,
+      will_retry: job.retries + 1 < MAX_UPLOAD_RETRIES,
+    });
 
     if (job.retries + 1 >= MAX_UPLOAD_RETRIES) {
       await updatePost(job.postId, { status: 'error' });
@@ -381,7 +395,13 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
 export const uploadPost = createAsyncThunk(
   'posts/uploadPost',
   async (
-    { channelId, text, media, tier = 'everyday' }: { channelId: string; text: string; media: MediaFile[]; tier?: PostTier },
+    {
+      channelId,
+      text,
+      media,
+      tier = 'everyday',
+      origin = 'composer',
+    }: { channelId: string; text: string; media: MediaFile[]; tier?: PostTier; origin?: 'composer' | 'onboarding' },
     { rejectWithValue, getState, dispatch },
   ) => {
     const state = getState() as RootState;
@@ -424,6 +444,18 @@ export const uploadPost = createAsyncThunk(
 
       dispatch(addPost(uploadingPost));
       await createPost(uploadingPost);
+      track('post_created', {
+        media_type: postMediaType(media.map((file) => file.type)),
+        media_count: media.length,
+        tier,
+        circle_kind: channelIsDaily
+          ? 'daily'
+          : state.channels.connectionChannels.some((c) => c.id === channelId)
+            ? 'connection'
+            : 'custom',
+        origin,
+        has_text: text.trim().length > 0,
+      });
 
       if (!hasMedia) {
         void sendPostNotification(

@@ -2,10 +2,15 @@ import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { track } from '@/lib/analytics/analytics';
 
 export default function NotFoundScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+
+  useEffect(() => {
+    track('error_screen_shown', { kind: 'not_found' });
+  }, []);
 
   useEffect(() => {
     const timeout = setTimeout(() => {

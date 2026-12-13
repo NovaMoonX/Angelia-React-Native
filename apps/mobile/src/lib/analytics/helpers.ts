@@ -17,6 +17,16 @@ export function attachMediaType(mimeType: string | null | undefined): AttachMedi
   return 'unknown';
 }
 
+/** Counts attachments by kind, e.g. [photo, photo, gif] -> [['photo', 2], ['gif', 1]]; one event is sent per kind. */
+export function countByKind(mimeTypes: readonly (string | null | undefined)[]): Array<[AttachMediaType, number]> {
+  const counts = new Map<AttachMediaType, number>();
+  for (const mime of mimeTypes) {
+    const kind = attachMediaType(mime);
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return [...counts.entries()];
+}
+
 /** The kind of a whole post's media: one kind, 'mixed' for several, 'none' for text only. */
 export function postMediaType(mimeTypes: readonly (string | null | undefined)[]): PostMediaType {
   if (mimeTypes.length === 0) return 'none';

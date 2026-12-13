@@ -6,6 +6,9 @@ import {
 import { pushRouteWhenNavigatorReady } from '@/lib/pushRouteWhenReady';
 import { navigateFromNotification } from '@/lib/notification/navigateFromNotification';
 import { extractNotificationData } from '@/lib/notification/notificationRouting';
+import { NOTIFICATION_ID, WIND_DOWN_NOTIFICATION_ID } from '@/services/notifications';
+import { track } from '@/lib/analytics/analytics';
+import { pushTypeFor } from '@/lib/analytics/helpers';
 
 /**
  * Handles a tapped notification exactly once: claims it (so the warm-tap listener and
@@ -31,5 +34,10 @@ export async function handleNotificationResponse(
 
   if (!didNavigate) {
     await releaseNotificationResponse(response);
+    return;
   }
+
+  track('push_opened', {
+    notification_type: pushTypeFor(identifier, data, NOTIFICATION_ID, WIND_DOWN_NOTIFICATION_ID),
+  });
 }

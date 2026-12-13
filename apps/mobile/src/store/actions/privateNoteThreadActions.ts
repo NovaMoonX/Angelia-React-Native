@@ -29,7 +29,9 @@ import {
   validateMessageContent,
 } from '@/lib/message/messageImageUpload';
 import { deleteMessageImages } from '@/services/firebase/storage';
+import { isGifMimeType } from '@/lib/media/gif';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
 
 const pendingPrivateNoteReactionKeys = new Set<string>();
 
@@ -123,6 +125,13 @@ export const sendPrivateNoteReply = createAsyncThunk(
         createAppNotification(notification).catch(() => {});
       }
 
+      track('reply_sent', {
+        surface: 'private_note_thread',
+        is_reply: true,
+        starts_conversation: false,
+        image_count: pendingImages.length,
+        has_gif: pendingImages.some((image) => isGifMimeType(image.mimeType)),
+      });
       return sentMessage;
     } catch (err) {
       dispatch(removePrivateNoteThreadMessageOptimistic({ postId, noteId, messageId: message.id }));

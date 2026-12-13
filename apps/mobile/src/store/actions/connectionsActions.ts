@@ -11,6 +11,7 @@ import { updateChannel } from '@/store/slices/channelsSlice';
 import type { RootState } from '@/store';
 import type { ConnectionRequestNotification } from '@/models/types';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
 import { generateId } from '@/utils/generateId';
 import { dismissNotificationsByData } from '@/services/notifications';
 
@@ -75,6 +76,7 @@ export const sendConnectionRequest = createAsyncThunk(
       // Fire-and-forget — delivery failure must not block the request
       createAppNotification(notification).catch(() => {});
 
+      track('connection_request_sent');
       return request;
     } catch (err) {
       return rejectWithValue(err instanceof Error ? err.message : err);
@@ -113,6 +115,7 @@ export const respondToConnectionRequest = createAsyncThunk(
       dispatch(updateConnectionRequest(updatedRequest));
       // Dismiss the matching FCM push from the tray regardless of accept/decline
       dismissNotificationsByData({ type: 'connection_request', connectionRequestId: requestId });
+      track('connection_request_responded', { outcome: accept ? 'accepted' : 'declined' });
       return updatedRequest;
     } catch (err) {
       return rejectWithValue(err instanceof Error ? err.message : err);

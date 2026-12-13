@@ -14,6 +14,7 @@ import {
 import { AudioAttachmentPlayer } from '@/components/AudioAttachmentPlayer';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { trackMediaAttached, trackMediaRefused } from '@/lib/analytics/media';
 import { MAX_FILES, AUDIO_TITLE_MAX_LENGTH, AUDIO_CAPTION_MAX_LENGTH } from '@/models/constants';
 import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
@@ -148,6 +149,7 @@ export default function AudioRecordScreen() {
     const result = await requestRecordingPermissionsAsync();
     setPermissionReady(result.granted);
     if (!result.granted) {
+      trackMediaRefused('post', 'permission_denied', 'audio/m4a');
       addToast({ type: 'warning', title: 'Microphone permission is required to record audio' });
       return false;
     }
@@ -161,6 +163,7 @@ export default function AudioRecordScreen() {
       return;
     }
     if (slotsRemaining <= 0) {
+      trackMediaRefused('post', 'too_many', 'audio/m4a');
       addToast({ type: 'warning', title: `Maximum ${MAX_FILES} files already attached` });
       return;
     }
@@ -213,7 +216,10 @@ export default function AudioRecordScreen() {
         return next;
       });
 
+      trackMediaAttached('post', 'audio_recorder', [nextClip.type]);
+
       if (showLimitToast) {
+        trackMediaRefused('post', 'too_long', nextClip.type);
         addToast({ type: 'info', title: 'Recording capped at 3 minutes ⏱️' });
       }
     } catch (error) {

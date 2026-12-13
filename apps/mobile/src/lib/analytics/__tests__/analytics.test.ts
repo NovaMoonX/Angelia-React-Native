@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { EVENTS, EVENT_NAMES, type ParamSpec } from '../events';
 import { MAX_PARAMS, createTrack, routePatternFromSegments, sanitizeEvent, type LoggedParams } from '../track';
 import { parseShareReports, resolveCollectionEnabled } from '../collection';
-import { attachMediaType, authFailureReason, postMediaType, pushTypeFor } from '../helpers';
+import { attachMediaType, authFailureReason, countByKind, postMediaType, pushTypeFor } from '../helpers';
 
 // GA4 reserved event names: logging one is rejected or ignored by Firebase.
 const RESERVED_EVENT_NAMES = [
@@ -194,6 +194,10 @@ describe('helpers', () => {
     assert.equal(attachMediaType('video/mp4'), 'video');
     assert.equal(attachMediaType('audio/m4a'), 'audio');
     assert.equal(attachMediaType(undefined), 'unknown');
+  });
+  it('counts attachments by kind', () => {
+    assert.deepEqual(countByKind(['image/jpeg', 'image/gif', 'image/png']), [['photo', 2], ['gif', 1]]);
+    assert.deepEqual(countByKind([]), []);
   });
   it('classifies a whole post', () => {
     assert.equal(postMediaType([]), 'none');

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, View, StyleSheet } from 'react-native';
+import { reportError, track } from '@/lib/analytics/analytics';
 
 interface Props {
   fallback: React.ReactNode;
@@ -22,6 +23,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary caught:', error, errorInfo);
+    reportError(error, 'error_boundary');
+    track('error_screen_shown', { kind: 'error_boundary' });
   }
 
   render() {

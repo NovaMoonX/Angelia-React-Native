@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useToast } from '@/hooks/useToast';
+import { trackMediaAttached, trackMediaRefused } from '@/lib/analytics/media';
 import { resolveImageMimeType } from '@/lib/media/gif';
 import { MAX_MESSAGE_IMAGES, MAX_MESSAGE_IMAGE_MB } from '@/models/constants';
 import type { PendingMessageImage } from '@/models/types';
@@ -29,6 +30,7 @@ export function useMessageImagePicker() {
     }
     if (room <= 0) {
       // The button stays tappable (dimmed) at the limit so a tap explains itself.
+      trackMediaRefused('message', 'too_many', 'image/jpeg');
       addToast({ type: 'info', title: `A message can have up to ${MAX_MESSAGE_IMAGES} photos.` });
       return;
     }
@@ -42,6 +44,7 @@ export function useMessageImagePicker() {
           ? await ImagePicker.requestMediaLibraryPermissionsAsync()
           : permission;
         if (!asked.granted && asked.status === ImagePicker.PermissionStatus.DENIED) {
+          trackMediaRefused('message', 'permission_denied', 'image/jpeg');
           addToast({
             type: 'error',
             title: 'Photo access is off',
@@ -74,6 +77,7 @@ export function useMessageImagePicker() {
       for (const asset of result.assets) {
         if (asset.fileSize && asset.fileSize > maxBytes) {
           skipped += 1;
+          trackMediaRefused('message', 'too_large', resolveImageMimeType(asset.mimeType, asset.fileName));
           continue;
         }
         picked.push({
@@ -95,6 +99,7 @@ export function useMessageImagePicker() {
         });
       }
       if (picked.length > 0) {
+        trackMediaAttached('message', 'library', picked.map((image) => image.mimeType));
         setImages((prev) => {
           // The same file picked twice would share a key, and removing one would remove both.
           const have = new Set(prev.map((image) => image.uri));

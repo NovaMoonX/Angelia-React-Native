@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useAppDispatch } from '@/store/hooks';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
+import { track } from '@/lib/analytics/analytics';
 import {
   deleteConversationMessage,
   removeConversationMessageImage,
@@ -65,10 +66,16 @@ export function useMessageActions({
     setEmojiPickerMessage(null);
   }, []);
 
-  const toggleReaction = useCallback(async (message: Message, emoji: string) => {
+  const toggleReaction = useCallback(async (
+    message: Message,
+    emoji: string,
+    source: 'quick' | 'picker' | 'joined' = 'joined',
+  ) => {
     if (!currentUserId || message.isSystem || !isPersistedMessage(message)) {
       return;
     }
+    // Toggling an emoji you already used removes it; only an added reaction counts.
+    const isAdding = !(message.reactions?.[emoji] ?? []).includes(currentUserId);
 
     try {
       if (context.kind === 'conversation') {
@@ -79,6 +86,7 @@ export function useMessageActions({
             emoji,
           }),
         ).unwrap();
+        if (isAdding) track('reaction_added', { target: 'message', source });
         return;
       }
 
@@ -90,6 +98,7 @@ export function useMessageActions({
           emoji,
         }),
       ).unwrap();
+      if (isAdding) track('reaction_added', { target: 'message', source });
     } catch (err) {
       addToast({
         type: 'error',
@@ -106,7 +115,7 @@ export function useMessageActions({
     if (!target) {
       return;
     }
-    void toggleReaction(target, emoji);
+    void toggleReaction(target, emoji, emojiPickerMessage ? 'picker' : 'quick');
     setEmojiPickerMessage(null);
   }, [actionMessage, emojiPickerMessage, toggleReaction]);
 

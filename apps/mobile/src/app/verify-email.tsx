@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { updateAccountProgress } from '@/store/actions/userActions';
 import { ensureDailyChannelExists } from '@/store/actions/channelActions';
+import { track } from '@/lib/analytics/analytics';
 
 export default function VerifyEmailScreen() {
   const router = useRouter();
@@ -19,6 +20,7 @@ export default function VerifyEmailScreen() {
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const verifiedTrackedRef = useRef(false);
   const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
 
@@ -33,6 +35,10 @@ export default function VerifyEmailScreen() {
     // Fall back to false (not verified) if no current user is found.
     const verified = getAuth().currentUser?.emailVerified ?? false;
     if (verified) {
+      if (!verifiedTrackedRef.current) {
+        verifiedTrackedRef.current = true;
+        track('email_verified');
+      }
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { ErrorBoundary as DefaultRouteErrorBoundary, Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -12,8 +12,10 @@ import { ThemeProvider } from '@/providers/ThemeProvider';
 import { ToastProvider } from '@/providers/ToastProvider';
 import { ActionModalProvider } from '@/providers/ActionModalProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
-import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { ErrorBoundary as RenderErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { useTheme } from '@/hooks/useTheme';
+import { initAnalytics, reportError, track, trackScreen } from '@/lib/analytics/analytics';
+import { routePatternFromSegments } from '@/lib/analytics/track';
 import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
@@ -78,8 +80,27 @@ Notifications.setNotificationHandler({
 	},
 });
 
+/**
+ * Expo Router shows this when a screen throws while rendering. It is the stock error screen, plus a
+ * Crashlytics report (the error is otherwise caught and never reaches the crash handler) and an event.
+ */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+	const { error } = props;
+	useEffect(() => {
+		reportError(error, 'error_boundary');
+		track('error_screen_shown', { kind: 'error_boundary' });
+	}, [error]);
+	return <DefaultRouteErrorBoundary {...props} />;
+}
+
 function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
+	const segments = useSegments();
+	// One screen view per route change, by route pattern ("/post/[id]"), never the real path.
+	const screenPattern = routePatternFromSegments(segments);
+	useEffect(() => {
+		trackScreen(screenPattern);
+	}, [screenPattern]);
 
 	useEffect(() => {
 		void setAudioModeAsync({
@@ -119,12 +140,17 @@ function NavigationLayout() {
 }
 
 export default function RootLayout() {
+	// Reads the person's "Share usage and crash reports" choice and turns collection on or off.
+	useEffect(() => {
+		void initAnalytics();
+	}, []);
+
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
 			<ReduxProvider store={store}>
 				<SafeAreaProvider>
 					<ThemeProvider>
-						<ErrorBoundary fallback={null}>
+						<RenderErrorBoundary fallback={null}>
 							<ToastProvider>
 								<ActionModalProvider>
 									<AuthProvider>
@@ -132,7 +158,7 @@ export default function RootLayout() {
 									</AuthProvider>
 								</ActionModalProvider>
 							</ToastProvider>
-						</ErrorBoundary>
+						</RenderErrorBoundary>
 					</ThemeProvider>
 				</SafeAreaProvider>
 			</ReduxProvider>

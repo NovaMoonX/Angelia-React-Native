@@ -156,6 +156,7 @@ export default function JoinChannelScreen() {
           inviteCode: preview.inviteCode,
           channelOwnerId: preview.ownerId,
           message: message.trim(),
+          via: 'code',
         }),
       ).unwrap();
       dispatch(clearPendingInvite());

@@ -13,6 +13,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { trackMediaAttached, trackMediaRefused } from '@/lib/analytics/media';
 import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { compressImage } from '@/utils/compressImage';
@@ -77,6 +78,7 @@ export default function GalleryScreen() {
 
   const openPicker = async () => {
     if (remaining <= 0) {
+      trackMediaRefused('post', 'too_many', null);
       addToast({ type: 'warning', title: `Maximum ${MAX_FILES} files already attached` });
       returnToComposer();
       return;
@@ -122,6 +124,7 @@ export default function GalleryScreen() {
           asset.fileSize > MAX_FILE_SIZE_MB * 1024 * 1024
         ) {
           rejected.push(asset.fileName || 'file');
+          trackMediaRefused('post', 'too_large', asset.type === 'video' ? 'video/mp4' : resolveImageMimeType(asset.mimeType, asset.fileName));
           return false;
         }
         return true;
@@ -155,6 +158,7 @@ export default function GalleryScreen() {
       });
     }
 
+    trackMediaAttached('post', 'library', files.map((file) => file.type));
     const merged = [...selected, ...files].slice(0, remaining);
     setSelected(merged);
   };
