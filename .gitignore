@@ -72,6 +72,10 @@ apps/mobile/scripts/*
 !apps/mobile/scripts/checkWhatsNew.ts
 !apps/mobile/scripts/rollbackAppVersion.ts
 !apps/mobile/scripts/distributeTestFlight.ts
+# Account deletion: the admin script and its emulator checks. They hold no keys (Application Default Credentials in production).
+!apps/mobile/scripts/accountDeletion.ts
+!apps/mobile/scripts/testAccountDeletion.ts
+!apps/mobile/scripts/testAccountDeletionRules.ts
 
 # Firebase emulator logs and local QA output (screenshots, Maestro runs)
 *-debug.log
