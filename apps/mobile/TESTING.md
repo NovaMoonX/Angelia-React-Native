@@ -561,7 +561,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Account tab, bottom: "Privacy policy", "What's new" with the version under it, then a red "Delete account" row; all three centred rows share one left/right edge and are 44pt tall
 - [ ] Tap "Delete account" → the screen lists what is deleted (profile, posts, messages, reactions, connections, Circles you host) and how it works (14 days, cancel from Account); the bullets line up; nothing clips at the largest font size
 - [ ] Tap "Request account deletion" → a confirm with a red "Request deletion" button → Cancel keeps you on the screen with nothing written
-- [ ] Confirm → toast, back to Account; the red row is replaced by "Account deletion requested" with today's date, "within 14 days" and a "Cancel request" button
+- [ ] Confirm → toast, back to Account; the red row is replaced by an "Account deletion requested" card at the very top of Account (above the profile card) with today's date, "within 14 days" and a filled "Cancel request" button
 - [ ] In the Emulator UI, `accountDeletionRequests/{uid}` has `status: requested`, `platform`, `appVersion`, `requestedAt`, `cancelledAt: null`
 - [ ] The app keeps working while requested (feed, posting, messages)
 - [ ] Kill and reopen the app → the status card is still there

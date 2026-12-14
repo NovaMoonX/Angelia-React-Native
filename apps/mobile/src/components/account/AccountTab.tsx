@@ -215,6 +215,11 @@ export function AccountTab() {
 
   return (
     <>
+      {/* First thing on the tab: it is the only way to cancel and it holds the 14-day clock. Not in demo mode: a demo isn't a real account. */}
+      {isDemo || !hasActiveDeletionRequest || !deletionRequest ? null : (
+        <AccountDeletionStatusCard uid={currentUser.id} request={deletionRequest} style={styles.deletionStatusCard} />
+      )}
+
       <Card style={styles.profileCard}>
         <View style={styles.profileHeader}>
           <View style={styles.avatarWrapper}>
@@ -395,7 +400,8 @@ export function AccountTab() {
             </View>
           </Button>
         )}
-        <Button variant="destructive" textStyle={{ flex: 1 }} style={styles.bottomButton} onPress={handleSignOut}>
+        {/* Outlined: red is kept for deleting the account, which sits just below. */}
+        <Button variant="outline" textStyle={{ flex: 1 }} style={styles.bottomButton} onPress={handleSignOut}>
           Sign Out
         </Button>
       </View>
@@ -423,10 +429,8 @@ export function AccountTab() {
       {/* Tucked under the What's new row so the two read as one footer. */}
       <AppVersionFooter style={{ marginTop: -10, paddingTop: 0 }} />
 
-      {/* Not in demo mode: a demo isn't a real account. Once requested, the row gives way to the status. */}
-      {isDemo ? null : hasActiveDeletionRequest && deletionRequest ? (
-        <AccountDeletionStatusCard uid={currentUser.id} request={deletionRequest} />
-      ) : (
+      {/* Not in demo mode: a demo isn't a real account. Once requested, the row gives way to the status card at the top. */}
+      {isDemo || hasActiveDeletionRequest ? null : (
         <Pressable
           onPress={() => router.push('/(protected)/delete-account')}
           accessibilityRole="button"
@@ -497,6 +501,9 @@ const styles = StyleSheet.create({
   skinToneEmoji: {
     fontSize: 24,
     transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET }],
+  },
+  deletionStatusCard: {
+    marginBottom: 16,
   },
   profileCard: {
     padding: 20,

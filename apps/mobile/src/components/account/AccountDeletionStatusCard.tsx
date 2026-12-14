@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, type ViewStyle } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useTheme } from '@/hooks/useTheme';
@@ -13,13 +13,17 @@ interface AccountDeletionStatusCardProps {
   uid: string;
   /** A request that is `requested` or `processing` (the caller hides the card otherwise). */
   request: AccountDeletionRequest;
+  /** Outer spacing, set by the screen that places the card. */
+  style?: ViewStyle;
 }
 
 /**
  * Where a deletion request stands, with "Cancel request" while it can still be cancelled. The
- * account keeps working until we delete it, so this sits in the Account tab as a calm notice.
+ * account keeps working until we delete it, so it is a calm notice, but it sits at the top of the
+ * Account tab: it is the only way to cancel and it holds a clock. "Cancel request" is its one
+ * filled primary and a normal action, not a destructive one.
  */
-export function AccountDeletionStatusCard({ uid, request }: AccountDeletionStatusCardProps) {
+export function AccountDeletionStatusCard({ uid, request, style }: AccountDeletionStatusCardProps) {
   const { theme } = useTheme();
   const { addToast } = useToast();
   const [cancelling, setCancelling] = useState(false);
@@ -39,7 +43,7 @@ export function AccountDeletionStatusCard({ uid, request }: AccountDeletionStatu
   };
 
   return (
-    <Card style={styles.card}>
+    <Card style={{ ...styles.card, ...style }}>
       <Text style={[styles.title, { color: theme.foreground }]}>
         {isProcessing ? 'Deleting your account' : 'Account deletion requested'}
       </Text>
@@ -49,7 +53,7 @@ export function AccountDeletionStatusCard({ uid, request }: AccountDeletionStatu
           : `Deletion requested on ${formatLongDate(request.requestedAt)}. We'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days. Until then, Angelia works as usual.`}
       </Text>
       {isProcessing ? null : (
-        <Button variant="outline" onPress={handleCancel} loading={cancelling} style={styles.button}>
+        <Button onPress={handleCancel} loading={cancelling} style={styles.button}>
           Cancel request
         </Button>
       )}
@@ -59,7 +63,6 @@ export function AccountDeletionStatusCard({ uid, request }: AccountDeletionStatu
 
 const styles = StyleSheet.create({
   card: {
-    marginTop: 16,
     padding: 16,
     gap: 8,
   },

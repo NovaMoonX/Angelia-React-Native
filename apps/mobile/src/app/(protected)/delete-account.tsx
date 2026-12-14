@@ -95,7 +95,7 @@ export default function DeleteAccountScreen() {
 
         {/* Until the request's status loads, the button shows its loading state rather than nothing. */}
         {loaded && hasActiveRequest && request && currentUser ? (
-          <AccountDeletionStatusCard uid={currentUser.id} request={request} />
+          <AccountDeletionStatusCard uid={currentUser.id} request={request} style={styles.statusCard} />
         ) : (
           <Button
             variant="destructive"
@@ -114,6 +114,9 @@ export default function DeleteAccountScreen() {
 
 // Every Text here shares a lineHeight per size so the bullet sits on its line's first baseline.
 const styles = StyleSheet.create({
+  statusCard: {
+    marginTop: 16,
+  },
   content: {
     paddingHorizontal: 20,
     paddingTop: 20,
