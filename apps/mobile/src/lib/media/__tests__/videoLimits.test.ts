@@ -8,6 +8,9 @@ import {
   formatVideoLimit,
   meaningfulFileName,
   pickerDurationToSeconds,
+  videoLimitsHint,
+  VIDEO_UNREADABLE_MESSAGE,
+  VIDEO_UNREADABLE_PROBLEM,
 } from '../videoLimits';
 
 const MB = 1024 * 1024;
@@ -129,6 +132,20 @@ describe('checkVideo', () => {
 
   it('does not size-check a video whose size is unknown', () => {
     assert.equal(checkVideo({ durationSeconds: 30, thumbnailOk: true }), null);
+  });
+});
+
+describe('videoLimitsHint', () => {
+  it('tells both limits, built from the constants, with non-breaking spaces', () => {
+    assert.equal(videoLimitsHint(), `Videos can be up to 1${NBSP}minute and 150${NBSP}MB.`);
+  });
+});
+
+describe('VIDEO_UNREADABLE_PROBLEM', () => {
+  it('is the unreadable problem a failed pick shows', () => {
+    assert.equal(VIDEO_UNREADABLE_PROBLEM.kind, 'unreadable');
+    assert.equal(VIDEO_UNREADABLE_PROBLEM.message, VIDEO_UNREADABLE_MESSAGE);
+    assert.deepEqual(checkVideo({ durationSeconds: null, thumbnailOk: true }), VIDEO_UNREADABLE_PROBLEM);
   });
 });
 

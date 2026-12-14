@@ -15,9 +15,9 @@ import { selectAllChannels } from '@/store/slices/channelsSlice';
 import {
   selectCurrentUserUploadingPosts,
   selectCurrentUserUploadProgressMap,
-  selectCurrentUserWaitingUploadIds,
 } from '@/store/crossSelectors/activitySelectors';
 import { WAITING_FOR_CONNECTION_MESSAGE } from '@/lib/media/uploadErrors';
+import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import type { Post } from '@/models/types';
 
 type SortOrder = 'newest' | 'oldest';
@@ -33,7 +33,7 @@ export default function PostActivityScreen() {
   const channels = useAppSelector(selectAllChannels);
   const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
   const uploadProgressMap = useAppSelector(selectCurrentUserUploadProgressMap);
-  const waitingUploadIds = useAppSelector(selectCurrentUserWaitingUploadIds);
+  const waitingUploadIds = useWaitingUploadIds();
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const [selectedCircleId, setSelectedCircleId] = useState<string>('all');
   const [activityScope, setActivityScope] = useState<'all' | 'unread' | 'uploading' | 'expiring'>(

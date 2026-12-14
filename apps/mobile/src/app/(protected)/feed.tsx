@@ -46,10 +46,10 @@ import { completeTask } from '@/store/actions/taskActions';
 import {
 	selectCurrentUserUploadingPosts,
 	selectCurrentUserUploadAggregateProgress,
-	selectCurrentUserWaitingUploadIds,
 	selectHasAnyPendingActivity,
 } from '@/store/crossSelectors/activitySelectors';
 import { WAITING_FOR_CONNECTION_BANNER } from '@/lib/media/uploadErrors';
+import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -96,7 +96,7 @@ export default function FeedScreen() {
 	const hasPendingActivity = useAppSelector(selectHasAnyPendingActivity);
 	const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
 	const uploadAggregateProgress = useAppSelector(selectCurrentUserUploadAggregateProgress);
-	const waitingUploadCount = useAppSelector((state) => selectCurrentUserWaitingUploadIds(state).length);
+	const waitingUploadCount = useWaitingUploadIds().length;
 	const pendingTasks = useAppSelector((state) => state.tasks.items);
 	const { hasUnread: hasUnreadPostActivity, unreadPostIds } = useAuthorPostActivity();
 

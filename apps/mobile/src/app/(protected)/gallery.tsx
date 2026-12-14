@@ -20,7 +20,7 @@ import { compressImage } from '@/utils/compressImage';
 import { withExtensionForMimeType } from '@/lib/media/imageFormat';
 import { resolveImageMimeType } from '@/lib/media/gif';
 import { VIDEO_PICKER_OPTIONS, vetPickedVideo } from '@/utils/pickedVideo';
-import type { VideoProblem } from '@/lib/media/videoLimits';
+import { VIDEO_UNREADABLE_PROBLEM, videoLimitsHint, type VideoProblem } from '@/lib/media/videoLimits';
 
 function decodeMediaParam(value: string): MediaFile[] {
   try {
@@ -110,18 +110,28 @@ export default function GalleryScreen() {
     // Shown from the moment the picker opens: on iOS the picker converts each video before it
     // returns (6-10 s), and the screen behind it would otherwise read "No media selected".
     setPreparing(true);
+    // Cards belong to the latest pick: an old refusal must not read as if this pick was refused.
+    setProblems([]);
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images', 'videos'],
-        allowsMultipleSelection: true,
-        selectionLimit: remaining - selected.length,
-        // Full quality and the original file: we compress opaque stills ourselves (compressImage), and
-        // anything lower makes iOS re-encode, which turns an animated GIF or a transparent PNG into a flat JPEG.
-        quality: 1,
-        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-        // iOS converts each video to H.264 1080p here; Android hands over the original.
-        ...VIDEO_PICKER_OPTIONS,
-      });
+      let result: ImagePicker.ImagePickerResult;
+      try {
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images', 'videos'],
+          allowsMultipleSelection: true,
+          selectionLimit: remaining - selected.length,
+          // Full quality and the original file: we compress opaque stills ourselves (compressImage), and
+          // anything lower makes iOS re-encode, which turns an animated GIF or a transparent PNG into a flat JPEG.
+          quality: 1,
+          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+          // iOS converts each video to H.264 1080p here; Android hands over the original.
+          ...VIDEO_PICKER_OPTIONS,
+        });
+      } catch {
+        // Android rejects here for a file the system can't read (damaged, or only in the cloud:
+        // "setDataSource failed"). Show the same card as an unreadable video instead of nothing.
+        setProblems([{ id: `${Date.now()}-picker`, name: null, problem: VIDEO_UNREADABLE_PROBLEM }]);
+        return;
+      }
 
       if (result.canceled) {
         if (selected.length === 0) {
@@ -173,7 +183,7 @@ export default function GalleryScreen() {
         });
       }
       if (newProblems.length > 0) {
-        setProblems((prev) => [...prev, ...newProblems].slice(-3));
+        setProblems(newProblems.slice(-3));
       }
 
       const merged = [...selected, ...files].slice(0, remaining);
@@ -353,6 +363,7 @@ export default function GalleryScreen() {
           <Text style={[styles.emptyText, { color: theme.mutedForeground }]}>
             No media selected
           </Text>
+          <Text style={[styles.limitsHint, { color: theme.mutedForeground }]}>{videoLimitsHint()}</Text>
           {/* A problem card's "Pick another" does this job and is the screen's one primary */}
           {problems.length === 0 && (
             <Pressable
@@ -533,6 +544,14 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 15,
+  },
+  limitsHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+    paddingHorizontal: 32,
+    // Sits close under "No media selected" rather than a full gap away.
+    marginTop: -8,
   },
   pickButton: {
     paddingHorizontal: 24,

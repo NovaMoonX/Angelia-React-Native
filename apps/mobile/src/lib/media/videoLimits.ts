@@ -77,6 +77,14 @@ export function videoTooLargeMessage(sizeBytes: number): string {
 
 export const VIDEO_UNREADABLE_MESSAGE = "Angelia can't open this video. Try another one.";
 
+/** The problem for a video the system picker itself couldn't hand over (damaged, or only in the cloud). */
+export const VIDEO_UNREADABLE_PROBLEM: VideoProblem = { kind: 'unreadable', message: VIDEO_UNREADABLE_MESSAGE };
+
+/** Told before picking, so the limits aren't a surprise afterwards. */
+export function videoLimitsHint(): string {
+  return `Videos can be up to ${formatVideoLimit()} and ${MAX_VIDEO_MB}${NBSP}MB.`;
+}
+
 /**
  * What's wrong with a video before it is added, or null when it's fine. Checked in the order a
  * person would fix them: can't open it, then too long, then too big.
@@ -89,7 +97,7 @@ export function checkVideo(facts: VideoFacts): VideoProblem | null {
       : null;
 
   if (thumbnailOk === false || (knownDuration == null && requireDuration)) {
-    return { kind: 'unreadable', message: VIDEO_UNREADABLE_MESSAGE };
+    return VIDEO_UNREADABLE_PROBLEM;
   }
 
   if (knownDuration != null && knownDuration > MAX_VIDEO_SECONDS + VIDEO_DURATION_GRACE_SECONDS) {

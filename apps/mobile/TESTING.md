@@ -619,6 +619,8 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ### Failures after you tap Post
 - [ ] Turn on airplane mode right as a video post starts uploading → plain words, no `[storage/...]` text; the feed banner and the upload activity list say "Waiting for a connection. Your post will upload when you're back."; reconnect with the app open → within about 30 s the post finishes by itself; repeat, but background the app while offline and reopen it online → it resumes on foreground (no restart needed)
+- [ ] Airplane mode on, then start a video post: within about 20 s the feed banner and the upload activity list stop saying "Uploading... 0%" and say "Waiting for a connection"; turn it off and the progress moves and the wording goes back to "Uploading"
+- [ ] Android: pick a damaged or cloud-only video in the gallery screen → a card says "Angelia can't open this video. Try another one." (not silence); after a refusal, tap **Pick another** and choose a good video → the old card is gone; the empty state reads "Videos can be up to 1 minute and 150 MB."
 - [ ] Two posts queued offline → both go live after reconnecting, in order; a post that keeps failing for another reason (not offline) gives up after a few tries and does not block the one behind it
 - [ ] Make the post fail on the post-creation screen (airplane mode before tapping Post) → "Hmm, that didn't post", "You're offline. Check your connection, then try again.", **Try again** re-runs it in place, **Discard** asks first and then goes to the feed
 - [ ] (Emulator or rules only) upload a non-media file or one over 200 MB to `posts/<id>/file` as the author → refused; the app shows "This file is too large or isn't a supported type, so it wasn't posted." and offers no retry
