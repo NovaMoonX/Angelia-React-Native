@@ -32,6 +32,9 @@ export function ReactionPill({
   const gap = isCompact ? 4 : 6;
   const baseButton = isCompact ? 36 : 44;
   const fontSize = isCompact ? 20 : 24;
+  // The buttons are fixed-size, so the emoji don't scale with Dynamic Type (they'd outgrow the
+  // button and clip), and an explicit lineHeight keeps iOS from clipping the glyph's lower half.
+  const emojiLineHeight = Math.round(fontSize * 1.25);
   const containerPadding = isCompact ? 6 : 8;
   // An emoji glyph sits inside a wider tap target, but the add button's circle fills its target,
   // so centring the buttons leaves more space on the left of the first emoji than on the right of
@@ -95,7 +98,9 @@ export function ReactionPill({
                 },
               ]}
             >
-              <Text style={[styles.emojiText, { fontSize }]}>{emoji}</Text>
+              <Text allowFontScaling={false} style={[styles.emojiText, { fontSize, lineHeight: emojiLineHeight }]}>
+                {emoji}
+              </Text>
             </Pressable>
           );
         })}
@@ -144,5 +149,6 @@ const styles = StyleSheet.create({
   },
   emojiText: {
     fontSize: 24,
+    lineHeight: 30,
   },
 });
