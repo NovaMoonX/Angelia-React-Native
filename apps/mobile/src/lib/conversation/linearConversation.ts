@@ -34,8 +34,6 @@ export interface LinearConversationRow {
   quote: ReplyQuote | null;
   /** Continues the previous row's burst (no avatar or name line). */
   isContinuation: boolean;
-  /** The next row continues this one's burst. */
-  isFollowedByContinuation: boolean;
 }
 
 /** Oldest first; ties broken by id so the order is stable between snapshots. */
@@ -149,12 +147,10 @@ export function buildConversationRows(messages: Message[]): LinearConversationRo
 
   return sorted.map((message, index) => {
     const previous = index > 0 ? sorted[index - 1] : null;
-    const next = index + 1 < sorted.length ? sorted[index + 1] : null;
     return {
       message,
       quote: resolveReplyQuote(message, byId),
       isContinuation: isMessageContinuation(previous, message),
-      isFollowedByContinuation: next != null && isMessageContinuation(message, next),
     };
   });
 }

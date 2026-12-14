@@ -55,12 +55,11 @@ export const AUDIO_CAPTION_MAX_LENGTH = 300;
 export const COMMON_EMOJIS = ['❤️', '😂', '👀', '😊', '🎉', '😮', '😢', '😄', '🔥'];
 
 /**
- * Default quick reactions for conversation and private-note messages: the familiar message
- * tapbacks (love, laugh, thumbs up/down, emphasis) plus a few warm extras.
- * Shown in the user's skin tone where it applies (👍 👎).
+ * The quick reactions for conversation and private-note messages, in a fixed order (like Slack's):
+ * love, thumbs up/down, emphasis, question, surprise. The order never changes per message, so a
+ * reaction is always in the same spot. Shown in the user's skin tone where it applies (👍 👎).
  */
-// The menu shows up to 8, skipping ones you already used, so 🎉 appears once one of the others is taken.
-export const MESSAGE_QUICK_REACTIONS = ['❤️', '😂', '👍', '👎', '‼️', '❓', '😮', '😢', '🎉'];
+export const MESSAGE_QUICK_REACTIONS = ['❤️', '👍', '👎', '‼️', '❓', '😮'];
 
 /** Default values for the wind-down prompt settings. */
 export const DEFAULT_WIND_DOWN_PROMPT: NotificationSettings['windDownPrompt'] = {

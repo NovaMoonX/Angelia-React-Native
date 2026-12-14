@@ -6,8 +6,14 @@ import { useTheme } from '@/hooks/useTheme';
 
 interface ReactionPillProps {
   emojis: string[];
+  /** Emoji (as they appear in `emojis`) shown selected: you've already reacted with them. */
+  selectedEmojis?: string[];
   onSelect: (emoji: string) => void;
   onOpenPicker?: () => void;
+  /** Spoken label for each emoji button (screen readers). */
+  getEmojiLabel?: (emoji: string) => string;
+  /** Spoken label for the button that opens the full picker. */
+  openPickerLabel?: string;
   highlighted?: boolean;
   size?: 'default' | 'compact';
   style?: ViewStyle;
@@ -15,8 +21,11 @@ interface ReactionPillProps {
 
 export function ReactionPill({
   emojis,
+  selectedEmojis,
   onSelect,
   onOpenPicker,
+  getEmojiLabel,
+  openPickerLabel,
   highlighted = false,
   size = 'default',
   style,
@@ -26,6 +35,9 @@ export function ReactionPill({
   const gap = isCompact ? 4 : 6;
   const baseButton = isCompact ? 36 : 44;
   const fontSize = isCompact ? 20 : 24;
+  // The buttons are fixed-size, so the emoji don't scale with Dynamic Type (they'd outgrow the
+  // button and clip), and an explicit lineHeight keeps iOS from clipping the glyph's lower half.
+  const emojiLineHeight = Math.round(fontSize * 1.25);
   const containerPadding = isCompact ? 6 : 8;
   // An emoji glyph sits inside a wider tap target, but the add button's circle fills its target,
   // so centring the buttons leaves more space on the left of the first emoji than on the right of
@@ -75,9 +87,13 @@ export function ReactionPill({
         contentContainerStyle={[styles.content, { gap, paddingRight: endPadding }]}
       >
         {visibleEmojis.map((emoji) => {
+          const selected = selectedEmojis?.includes(emoji) ?? false;
           return (
             <Pressable
               key={emoji}
+              accessibilityRole="button"
+              accessibilityLabel={getEmojiLabel?.(emoji)}
+              accessibilityState={{ selected }}
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onSelect(emoji); }}
               style={[
                 styles.emojiButton,
@@ -85,9 +101,18 @@ export function ReactionPill({
                   width: buttonSize,
                   height: buttonSize,
                 },
+                // Same selected look as the reaction chips: primary border and a light primary fill.
+                selected && {
+                  borderWidth: 1,
+                  borderRadius: buttonSize / 2,
+                  borderColor: theme.primary,
+                  backgroundColor: `${theme.primary}20`,
+                },
               ]}
             >
-              <Text style={[styles.emojiText, { fontSize }]}>{emoji}</Text>
+              <Text allowFontScaling={false} style={[styles.emojiText, { fontSize, lineHeight: emojiLineHeight }]}>
+                {emoji}
+              </Text>
             </Pressable>
           );
         })}
@@ -95,6 +120,8 @@ export function ReactionPill({
         {onOpenPicker ? (
           <Pressable
             onPress={onOpenPicker}
+            accessibilityRole="button"
+            accessibilityLabel={openPickerLabel}
             style={[styles.emojiButton, styles.addButton, { borderColor: theme.border, width: buttonSize, height: buttonSize, borderRadius: buttonSize / 2 }]}
           >
             <AddReactionIcon size={isCompact ? 22 : 26} color={theme.mutedForeground} />
@@ -134,5 +161,6 @@ const styles = StyleSheet.create({
   },
   emojiText: {
     fontSize: 24,
+    lineHeight: 30,
   },
 });
