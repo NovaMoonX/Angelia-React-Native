@@ -2,7 +2,7 @@
 
 People can ask to delete their account inside the app (Apple guideline 5.1.1(v), Google Play's account deletion rules). The ask is a **request**: it is stored, shown back to the person as a status, and we carry it out ourselves with an admin script. The account keeps working until we do.
 
-Branch `feature/account-deletion-request`. Related: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../../store/PRIVACY_AND_DATA_DISCLOSURES.md), the web pages `apps/web/src/screens/DataDeletion.tsx` and `PrivacyPolicy.tsx`, `apps/mobile/TESTING.md` (Feature 15).
+Branch `feature/account-deletion-request`. Related: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../../store/PRIVACY_AND_DATA_DISCLOSURES.md), the web pages `apps/web/src/screens/DataDeletion.tsx` and `PrivacyPolicy.tsx`, `apps/mobile/TESTING.md` (Feature 19).
 
 | | |
 |---|---|
