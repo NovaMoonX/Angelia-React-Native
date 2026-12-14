@@ -241,7 +241,8 @@ export default function GalleryScreen() {
         </Text>
         <Pressable
           onPress={confirmSelection}
-          hitSlop={8}
+          // The pill is about 33pt tall; the vertical slop brings the touch area past 44pt.
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[
             styles.doneButton,
             { backgroundColor: selected.length > 0 ? theme.primary : theme.muted },
@@ -277,15 +278,21 @@ export default function GalleryScreen() {
                 </View>
               </View>
               <View style={styles.problemActions}>
+                {/* One filled primary per screen: while Done can take the other picks, "Pick another" is outlined. */}
                 <Pressable
-                  style={[styles.problemButton, { backgroundColor: theme.primary, borderColor: theme.primary }]}
+                  style={[
+                    styles.problemButton,
+                    selected.length > 0
+                      ? { borderColor: theme.border }
+                      : { backgroundColor: theme.primary, borderColor: theme.primary },
+                  ]}
                   onPress={() => {
                     removeProblem(id);
                     void openPicker();
                   }}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.problemButtonText, { color: theme.primaryForeground }]}>Pick another</Text>
+                  <Text style={[styles.problemButtonText, { color: selected.length > 0 ? theme.foreground : theme.primaryForeground }]}>Pick another</Text>
                 </Pressable>
                 <Pressable
                   style={[styles.problemButton, { borderColor: 'transparent' }]}
