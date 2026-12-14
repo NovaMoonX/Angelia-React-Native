@@ -63,8 +63,11 @@ const styles = StyleSheet.create({
     marginTop: 16,
     padding: 16,
   },
+  // Same column as the buttons above it (About's `ctaButtons`): full width of the padded step, no
+  // inset of its own, so the text starts on the buttons' left edge and the switch ends on their right.
   rowPlain: {
-    alignSelf: 'stretch',
+    alignSelf: 'center',
+    width: '100%',
     marginTop: 20,
   },
   text: {

@@ -56,8 +56,13 @@ export default {
 			package: 'com.angelia.app',
 			softwareKeyboardLayoutMode: 'pan',
 			googleServicesFile: './google-services.json',
-			// Firebase Analytics adds the advertising-ID permission; we don't use an ad ID.
-			blockedPermissions: ['com.google.android.gms.permission.AD_ID'],
+			// Firebase Analytics (play-services-measurement) adds the advertising-ID permission and the
+			// Privacy Sandbox ad-services ones; we use no ad ID or attribution (docs/analytics.md).
+			blockedPermissions: [
+				'com.google.android.gms.permission.AD_ID',
+				'android.permission.ACCESS_ADSERVICES_AD_ID',
+				'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+			],
 		},
 		web: {
 			output: 'static',

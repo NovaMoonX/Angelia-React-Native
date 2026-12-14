@@ -50,7 +50,7 @@ No personal data, in an event, a param, a user property, a crash key or an error
 
 What goes instead: **types, counts, durations, outcomes and route patterns** ("a photo post with 2 files", "a reply with a GIF", "an upload failed on its 2nd try"). The catalogue enforces this: a param is a fixed list of values (`oneOf`), a number, a yes/no, or a version string, and there is no free-text param. `track()` drops anything else.
 
-No advertising ID and no cross-app tracking: Android's `AD_ID` permission is removed, iOS links the AdSupport-free Firebase pod, ad storage and personalisation are off, so Angelia shows no tracking prompt. Don't add anything that needs one (an ad network, an attribution SDK) without a decision recorded here.
+No advertising ID and no cross-app tracking: Android's `AD_ID`, `ACCESS_ADSERVICES_AD_ID` and `ACCESS_ADSERVICES_ATTRIBUTION` permissions are removed (`blockedPermissions` in `app.config.js`; Firebase's measurement library adds all three), iOS links the AdSupport-free Firebase pod, ad storage and personalisation are off, so Angelia shows no tracking prompt. Don't add anything that needs one (an ad network, an attribution SDK) without a decision recorded here.
 
 ## Naming and limits
 

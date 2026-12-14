@@ -575,7 +575,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] A crash or error report in Crashlytics has a fixed label as its message (`js_fatal`, `error_boundary` …), never the error's own text, and still has readable stack frames
 - [ ] Against the emulators (`npm run start:emulators`) → nothing in DebugView
 - [ ] Crashlytics: a release-like build, collection on, call `crash()` from a throwaway button → after relaunch the crash shows in the Crashlytics dashboard with `app_version`, `update_id`, `channel` and `platform` keys. With the switch off, a second test crash does **not** arrive
-- [ ] Android: `adb shell dumpsys package com.angelia.app | grep -i AD_ID` shows no `AD_ID` permission; iOS: no tracking permission prompt ever appears
+- [ ] Android: `adb shell dumpsys package com.angelia.app | grep -i 'AD_ID\|ADSERVICES'` shows no `AD_ID`, `ACCESS_ADSERVICES_AD_ID` or `ACCESS_ADSERVICES_ATTRIBUTION` permission; iOS: no tracking permission prompt ever appears
 
 **Edge cases:** airplane mode (events queue on the device and send later); two quick toggles of the switch; sign out → the next sign-in as someone else shows the new person's user id in DebugView's device details, never the previous one.
 
