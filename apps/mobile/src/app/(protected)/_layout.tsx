@@ -97,6 +97,7 @@ export default function ProtectedLayout() {
               options={{ headerShown: false }}
             />
             <Stack.Screen name="daily-reminder-settings" options={{ headerShown: false }} />
+            <Stack.Screen name="delete-account" options={{ headerShown: false }} />
             <Stack.Screen name="join-request/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="connection-request/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="my-people" options={{ headerShown: false }} />

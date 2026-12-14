@@ -744,3 +744,31 @@ export interface FeedbackSubmission {
   text: string;
   createdAt: number;
 }
+
+// ── Account deletion ─────────────────────────────────────────────────────────
+
+/**
+ * - `requested`: the person asked for deletion in the app; the account keeps working until it is deleted.
+ * - `processing`: we have started deleting it (written by `scripts/accountDeletion.ts`; cannot be cancelled).
+ * - `deleted`: everything is gone; the request stays as our record.
+ * - `cancelled`: the person changed their mind (they may request again).
+ */
+export type AccountDeletionStatus = 'requested' | 'processing' | 'deleted' | 'cancelled';
+
+/**
+ * A person's request to delete their account. Stored at `accountDeletionRequests/{uid}`.
+ * The person creates and cancels it; only the Admin SDK (`scripts/accountDeletion.ts`) moves it to
+ * `processing` or `deleted`. Holds no personal details beyond the uid, so it can outlive the account.
+ */
+export interface AccountDeletionRequest {
+  status: AccountDeletionStatus;
+  /** Epoch ms of the latest request (set again if someone cancels and requests again). */
+  requestedAt: number;
+  platform: 'ios' | 'android';
+  /** App version the request was made on. */
+  appVersion: string;
+  /** Epoch ms the person cancelled; null otherwise. */
+  cancelledAt: number | null;
+  /** Epoch ms we finished (or started) deleting; null until then. Written by the Admin SDK only. */
+  processedAt: number | null;
+}

@@ -1,7 +1,7 @@
 ================================================================================
 ANGELIA — APP STORE LISTING COPY
 ================================================================================
-Last updated: December 11, 2026
+Last updated: December 13, 2026
 
 --------------------------------------------------------------------------------
 SHORT DESCRIPTION (max 80 characters)
@@ -62,10 +62,11 @@ NOTES FOR REVIEWERS
 - All content is shared only within user-created private circles.
 - Camera and microphone permissions are requested only when the user attempts
   to record a photo or video within the app.
-- Users can request account or data deletion by emailing:
+- Users can request account deletion in the app (Account > Delete account) or by emailing:
   angelia-support@moondreams.dev
 - Data deletion page: https://angelia-020726.web.app/data-deletion
 - Privacy policy: https://angelia-020726.web.app/privacy-policy
+- Account deletion in the app: Account tab > "Delete account" (a request that we carry out within 14 days).
 
 --------------------------------------------------------------------------------
 PRIVACY

@@ -63,6 +63,12 @@ Use the iPhone when:
 | 1 | Photos and GIFs in conversation and private-note messages; bursts grouped; GIF posts stay animated | [Feature 12](#feature-12-photos-and-gifs-in-messages) |
 | 2 | Post attachments (photos, GIFs, videos, audio) open in the swipeable viewer | [Feature 14](#feature-14-post-attachments-in-the-viewer) |
 
+**From `feature/account-deletion-request`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Request account deletion from Account, see its status, cancel it; privacy policy link | [Feature 19](#feature-19-account-deletion-request-and-privacy-policy) |
+
 **From `feature/emoji-reactions-skin-tones`:**
 
 | # | Feature | Section |
@@ -711,6 +717,42 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Android gallery: a video the picker reports as a generic file type still posts (stored as `video/mp4`)
 - [ ] Editing an existing post that has a video keeps working (no new checks on already-uploaded media)
 
+## Feature 19: Account Deletion Request and Privacy Policy
+
+**Branch:** feature/account-deletion-request. **Devices:** Android + iPhone (JavaScript only, so any current dev client works). Seed (`npm run seed:reset`), sign in as Jamie (so deleting Alex's account later doesn't cost the main tester). Durable reference: [docs/2026/12/13/ACCOUNT_DELETION.md](../../docs/2026/12/13/ACCOUNT_DELETION.md).
+
+### Request, status and cancel
+
+- [ ] Account tab, bottom: "Privacy policy", "What's new" with the version under it, then a red "Delete account" row; all three centred rows share one left/right edge and are 44pt tall
+- [ ] Tap "Delete account" → the screen lists what is deleted (profile, posts, messages, reactions, connections, Circles you host) and how it works (14 days, "We'll email you to confirm before anything is deleted", cancel from Account); the bullets line up; nothing clips at the largest font size
+- [ ] Tap "Request account deletion" → a confirm that says "We'll email you to confirm before anything is deleted", with a red "Request deletion" button → Cancel keeps you on the screen with nothing written
+- [ ] Confirm → toast, back to Account; the red row is replaced by an "Account deletion requested" card at the very top of Account (above the profile card) with today's date, "within 14 days" and a filled "Cancel request" button
+- [ ] In the Emulator UI, `accountDeletionRequests/{uid}` has `status: requested`, `platform`, `appVersion`, `requestedAt`, `cancelledAt: null`
+- [ ] The app keeps working while requested (feed, posting, messages)
+- [ ] Airplane mode, then request deletion → the card reads "Saved on this phone. We'll send your request when you're back online." (not "requested"); turn the connection back on → it switches to the normal "Deletion requested on <date>..." text
+- [ ] Kill and reopen the app → the status card is still there
+- [ ] "Cancel request" → toast; the card goes; the "Delete account" row is back; the document says `cancelled`
+- [ ] Request again after cancelling → works (`requestedAt` is new)
+- [ ] In the Emulator UI set `status` to `processing` → the card reads "Deleting your account" with no cancel button
+- [ ] Demo mode (Try Demo Mode) → no "Delete account" row
+
+### Privacy policy
+
+- [ ] Account → "Privacy policy" opens https://angelia-020726.web.app/privacy-policy in the in-app browser; closing it returns to Account
+- [ ] Sign-in screen (signed out) → "Privacy policy" link under "Try Demo Mode" opens the same page; it clears the keyboard and the home bar
+- [ ] Airplane mode → tapping the link doesn't crash (the browser shows its own error, or a toast says the link was copied)
+
+### Rules and the deletion script (emulators)
+
+- [ ] `npm run test:rules:account-deletion` → every check passes (includes `requestedAt` 25 hours off or a week back being refused, 11 minutes off being allowed, and over-long `appVersion` being refused)
+- [ ] `npm run seed:reset`, then `npm run test:account-deletion` → every check passes (it deletes Alex; reseed after). It covers: a cancel before the script starts (apply refuses, nothing deleted), a cancel after the lock (refused by the rules), a message naming a crafted Storage prefix (other people's files survive) and a note naming Alex as host (it survives)
+- [ ] `npm run account-deletion:emulator -- list` shows the request you made in the app; `-- process <uid>` prints a dry run and changes nothing
+
+### Edge cases
+
+- [ ] Someone who hosts a custom Circle requests deletion, and the screen says Circles you host are deleted with what members posted
+- [ ] A second device signed in to the same account sees the status card appear without a restart
+
 ---
 
 ## Known Limitations / Notes
@@ -722,3 +764,4 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
+- **Account deletion** is a request: nothing is deleted until the owner runs `scripts/accountDeletion.ts` (docs/2026/12/13/ACCOUNT_DELETION.md). Older app versions don't show the option.

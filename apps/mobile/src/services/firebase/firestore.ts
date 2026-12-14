@@ -17,7 +17,7 @@ import {
   arrayRemove,
 } from '@react-native-firebase/firestore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
-import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone } from '@/models/types';
+import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone, AccountDeletionRequest } from '@/models/types';
 import {
   APP_VERSION,
   DAILY_CHANNEL_SUFFIX,
@@ -1651,6 +1651,67 @@ export async function createDisconnectRequest(
  */
 export async function submitFeedback(submission: FeedbackSubmission): Promise<void> {
   await setDoc(doc(getDb(), 'feedback', submission.id), submission);
+}
+
+// ── Account Deletion Requests ───────────────────────────────────────────────
+
+/**
+ * Asks for the signed-in user's account to be deleted: writes `accountDeletionRequests/{uid}` with
+ * status `requested`. The account keeps working; we delete it later (`scripts/accountDeletion.ts`,
+ * `docs/2026/12/13/ACCOUNT_DELETION.md`). A request already `requested` or `processing` is left
+ * alone; one `cancelled` earlier is re-opened.
+ */
+export async function requestAccountDeletion(
+  uid: string,
+  details: Pick<AccountDeletionRequest, 'platform' | 'appVersion'>,
+): Promise<void> {
+  const ref = doc(getDb(), 'accountDeletionRequests', uid);
+  const existing = await getDoc(ref);
+  const current = existing.exists ? (existing.data() as AccountDeletionRequest) : null;
+  if (current && current.status !== 'cancelled') return;
+
+  const request: AccountDeletionRequest = {
+    status: 'requested',
+    requestedAt: Date.now(),
+    platform: details.platform,
+    appVersion: details.appVersion,
+    cancelledAt: null,
+    processedAt: null,
+  };
+  if (current) {
+    await updateDoc(ref, { ...request });
+  } else {
+    await setDoc(ref, request);
+  }
+}
+
+/** Takes back a deletion request while it is still `requested` (the rules refuse it once we start). */
+export async function cancelAccountDeletion(uid: string): Promise<void> {
+  await updateDoc(doc(getDb(), 'accountDeletionRequests', uid), {
+    status: 'cancelled',
+    cancelledAt: Date.now(),
+  });
+}
+
+/**
+ * Live view of the signed-in user's deletion request; `null` when they never made one.
+ * `hasPendingWrites` is true while the request is only saved on this phone (offline), so the
+ * screen doesn't say "sent" for something that hasn't been sent.
+ */
+export function subscribeToAccountDeletionRequest(
+  uid: string,
+  callback: (request: AccountDeletionRequest | null, hasPendingWrites: boolean) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    doc(getDb(), 'accountDeletionRequests', uid),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap) return;
+      callback(snap.exists ? (snap.data() as AccountDeletionRequest) : null, snap.metadata.hasPendingWrites);
+    },
+    (error) => { onError?.(error); },
+  );
 }
 
 // ── Private Note Operations ─────────────────────────────────────────────────

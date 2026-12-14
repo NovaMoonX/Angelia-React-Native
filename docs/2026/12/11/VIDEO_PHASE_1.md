@@ -1,7 +1,7 @@
 # Video phase 1: limits, 1080p and friendly failures
 
 **Branch:** `feature/video-phase-1` · **Ships:** over the air (label `ota`), plus a Storage rules deploy on merge · **Native changes:** none (no new native module, no `app.config.js` plugin change)
-Links: [`TESTING.md`](../../../../apps/mobile/TESTING.md) Feature 15 · [`BETA_UPDATE_NOTES.txt`](../../../../apps/mobile/BETA_UPDATE_NOTES.txt) ("Shipped over the air")
+Links: [`TESTING.md`](../../../../apps/mobile/TESTING.md) Feature 18 · [`BETA_UPDATE_NOTES.txt`](../../../../apps/mobile/BETA_UPDATE_NOTES.txt) ("Shipped over the air")
 
 ## Why
 
@@ -113,4 +113,4 @@ Phase 1 keeps 60 s per video and the interim Android allowance as briefed.
 
 ## Manual test
 
-See `apps/mobile/TESTING.md`, Feature 15. Samples: a 90 s video, a 4K/HDR iPhone clip, an Android original.
+See `apps/mobile/TESTING.md`, Feature 18. Samples: a 90 s video, a 4K/HDR iPhone clip, an Android original.
