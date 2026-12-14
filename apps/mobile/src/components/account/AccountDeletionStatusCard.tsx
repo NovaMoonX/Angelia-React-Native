@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, type ViewStyle } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useTheme } from '@/hooks/useTheme';
@@ -85,6 +85,6 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 4,
-    minHeight: 44,
+    minHeight: Platform.select({ android: 48, default: 44 }),
   },
 });
