@@ -28,4 +28,6 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 
 ## Checks only production or a real device can show
 
-None open. The 1.0.10 post-release checks that used to be here (#84 invite preview, #87, #88, #89, #91) were each verified on the simulators in their PRs. The #84 backfill's own output confirmed its production writes (31 previews).
+- [ ] **#106** (your iPhone, real pushes) Read everything in the bell and Post activity, go to the home screen: no badge on Angelia's icon. Get a push, open its post from inside the app (not the push): the push leaves Notification Center.
+
+The 1.0.10 post-release checks that used to be here (#84 invite preview, #87, #88, #89, #91) were each verified on the simulators in their PRs. The #84 backfill's own output confirmed its production writes (31 previews).
