@@ -8,11 +8,44 @@
 | --- | --- |
 | Before | A conversation was a tree: replies indented under their parent, two levels deep, thread lines connecting avatars. Replying to a third-level message showed "You can't reply to message this deep in the thread." |
 | Now | One linear list in time order, like WhatsApp or Google Messages. A reply shows a small quote of the message it answers; there is no depth limit |
-| Quote | Author name ("You" for your own), then one line of the message; "Photo" / "2 photos" when it has no text, with a small thumbnail of the first photo |
-| Tap the quote | Scrolls to the original and tints it for about two seconds. A deleted original reads "Original message was deleted" and the quote does nothing when tapped |
+| Quote | Author name ("You" for your own), then one line of the message; with no text, what it holds ("Photo", "3 photos", "GIF", "2 photos and a GIF"). A small thumbnail of the first photo or GIF sits on the right edge, with one badge ("+2" for more items, "GIF" for a lone GIF). See "What a quote shows" |
+| Tap the quote | Scrolls to the original and tints it for about two seconds. A deleted original reads "Original message was deleted"; tapping it shows a toast, "The original message was deleted". If the original can't be found or scrolled to, a toast says "Couldn't find that message" |
 | Bursts | A reply from the same person within 5 minutes of their previous message continues the burst (no repeated avatar or name); its quote stays visible |
 | Reply push / inbox row | `comment_reply` carries the reply's `messageId`; a tap opens the conversation scrolled to that reply |
 | Private-note threads | Unchanged: flat, rules force `parentId == null` |
+
+## What a quote shows
+
+A message holds text and `images` (photos and GIFs, each with a `mimeType`). Nothing else: there is no video or voice in messages today, so the quote must gain a case for each when messages gain those types (`describeQuoteMedia`, `getQuoteThumbnailBadge` and the thumbnail in `ReplyQuoteBlock`).
+
+| The original holds | Quote line | Thumbnail (right edge, 32pt) | Screen reader says |
+| --- | --- | --- | --- |
+| Text only | The text, one line | None | Reply to Sam: Dinner at 7. Show the original message |
+| One photo | Photo | The photo | Reply to Sam: Photo. Show the original message |
+| Several photos | 3 photos | The first photo, badge "+2" | Reply to Sam: 3 photos. Show the original message |
+| One GIF | GIF | First frame of the GIF, badge "GIF" | Reply to Sam: GIF. Show the original message |
+| Several GIFs | 3 GIFs | First frame, badge "+2" | Reply to Sam: 3 GIFs. Show the original message |
+| Photos and GIFs | 2 photos and a GIF; A photo and 2 GIFs | The first item in send order (a GIF as a still), badge "+N" | Reply to Sam: 2 photos and a GIF. Show the original message |
+| Text and media | The text, one line | The first item with its badge | Reply to Sam: Look at this, with a photo. Show the original message |
+| Deleted | Original message was deleted | None | Original message was deleted |
+
+- **One badge.** "+N" counts the items beyond the thumbnail; a lone GIF gets "GIF". A GIF that is first in a group shows "+N", and the line names the GIFs ("2 photos and a GIF").
+- **GIFs don't animate in a quote.** The thumbnail uses `autoplay={false}`, so it is the first frame; the full GIF plays in the message itself. A quote in every reply would otherwise run several animations at once.
+- **Stickers.** A transparent PNG or WebP sticker can't be told from a photo: stills are re-encoded as JPEG on upload (a PNG or WebP only stays if that fails), the type says nothing about transparency, and nothing else on the message does. So a sticker reads as a photo and is cropped like one.
+- **A number and its noun stay together.** "3 photos", "a GIF" and "2 GIFs" use non-breaking spaces, so a wrapped quote never leaves "3" alone on a line.
+- **Words.** Text always wins the line; media is named only when there is no text. Counts and nouns come from `describeQuoteMedia`, the badge from `getQuoteThumbnailBadge`, the spoken label from `getReplyQuoteAccessibilityLabel` (all in `linearConversation.ts`, with a test per row above).
+
+## Tapping a quote
+
+Every message of a post is in the list (`subscribeToMessages` has no page limit and orders by time), so an original is either a row or gone. A tap never does nothing:
+
+| State | Result |
+| --- | --- |
+| Original is a row | Scroll to it (`scrollToIndex`, which FlashList can do for rows that aren't drawn yet) and tint it |
+| Original was deleted | Toast: "The original message was deleted" |
+| Quote says the original exists but the row isn't there, or the list can't scroll to it after a retry | Toast: "Couldn't find that message" |
+
+If messages are ever paginated, `scrollToMessage` is where to load older pages until the original is found before falling back to the toast.
 
 ## Data model
 
@@ -30,11 +63,11 @@ The quote is **read live from the parent** and never copied into the reply, so a
 
 | File | Role |
 | --- | --- |
-| `src/lib/conversation/linearConversation.ts` | Pure logic: time order, `resolveReplyQuote`, `getReplyQuoteLabel`, `buildConversationRows` (quote + burst flags per row), `getRepliesToMessage` |
+| `src/lib/conversation/linearConversation.ts` | Pure logic: time order, `resolveReplyQuote`, the quote's label, media phrase, thumbnail badge and spoken label, `buildConversationRows` (quote + burst flags per row), `getRepliesToMessage` |
 | `src/lib/conversation/messageGrouping.ts` | `isMessageContinuation` no longer excludes replies |
-| `src/components/conversation/ReplyQuoteBlock.tsx` | The quote UI |
+| `src/components/conversation/ReplyQuoteBlock.tsx` | The quote UI: line, thumbnail (still frame for a GIF) and badge |
 | `src/components/conversation/ConversationMessage.tsx` | `quote`, `onPressQuote`, `isHighlighted` props (the highlight fades out) |
-| `src/app/(protected)/conversation.tsx` | Linear list, scroll-to-message, `messageId` route param, no depth warning |
+| `src/app/(protected)/conversation.tsx` | Linear list, scroll-to-message (toasts when the original is deleted or can't be found), `messageId` route param, no depth warning |
 | `src/hooks/useMessageActions.ts` | `canReplyToMessage` removed: Reply is always offered in a conversation |
 | `src/lib/notification/notificationRouting.ts`, `src/lib/userInbox/userInbox.utils.ts` | Pass `messageId` to the conversation route |
 | `src/store/actions/conversationActions.ts` | Writes `messageId` on the reply notification |

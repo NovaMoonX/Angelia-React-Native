@@ -24,7 +24,7 @@ interface ConversationMessageProps {
   isFollowedByContinuation?: boolean;
   /** The message this one answers, shown as a small quote above its text. */
   quote?: ReplyQuote | null;
-  /** Tapping the quote: scroll to the original (only called when it still exists). */
+  /** Tapping the quote: scroll to the original, or say it was deleted. */
   onPressQuote?: () => void;
   /**
    * Briefly tints the row, after a quote or a push led here. Non-zero starts the tint; a new
@@ -196,7 +196,7 @@ export function ConversationMessage({
           <ReplyQuoteBlock
             quote={quote}
             currentUserId={currentUserId}
-            onPress={quote.kind === 'message' ? onPressQuote : undefined}
+            onPress={onPressQuote}
           />
         ) : null}
 

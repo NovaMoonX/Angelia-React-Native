@@ -254,7 +254,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Linear replies: the conversation lists every message in time order with no indentation or thread lines; a reply shows a quote (author name, or "You", plus one line of the message it answers) above its text
 - [ ] Reply to a photo-only message -> the quote reads "Photo" with a small thumbnail; reply to a photo with a caption -> the quote shows the caption and a thumbnail; reply to a reply to a reply (three or more levels) -> allowed, no "can't reply this deep" warning anywhere
 - [ ] Send two messages in a row, the second a reply, within 5 minutes -> the reply continues the burst (no repeated avatar or name) and its quote is visible
-- [ ] Tap a quote -> the list scrolls to the original and it is tinted for about two seconds (also with the keyboard open, and in light and dark mode); a quote of a deleted message does nothing when tapped
+- [ ] Tap a quote -> the list scrolls to the original and it is tinted for about two seconds (also with the keyboard open, and in light and dark mode); a quote of a deleted message shows the toast "The original message was deleted"
 - [ ] Reply from phone B to a message of A, then on A tap the reply push (app closed, in the background) and the reply in the Notifications inbox -> the conversation opens scrolled to that reply, which lights up; with a reply deleted before the tap -> the conversation opens at the bottom
 - [ ] Seeded post (Alex, `fixture-post-alex-snow`): the deep reply, photo replies, the burst reply and the reply to a deleted message all render as above; the seeded reply notification opens at "Count me in for the cocoa."
 - [ ] Private Note Thread is unchanged: flat list, no quotes
@@ -413,12 +413,41 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] Reply to a photo-only message -> the quote reads "Photo" with a small thumbnail
 - [ ] Tap a quote -> the list scrolls to the original message and tints it for about two seconds; tap the same quote again once the tint has faded -> it lights up again
 - [ ] Scroll the list after a highlight, then scroll back -> no row stays tinted
-- [ ] Delete the quoted message -> the reply's quote reads "Original message was deleted" and tapping it does nothing
+- [ ] Delete the quoted message -> the reply's quote reads "Original message was deleted"; tapping it shows a toast, "The original message was deleted", and the list doesn't move
 - [ ] Leave and re-open the conversation -> every reply still shows its quote
+
+#### What the quote shows for each kind of message
+
+Send each of these as A, reply to it as B, and look at B's quote (and at A's, which should match). The thumbnail is always on the quote's right edge, 32pt, with one small badge at most.
+
+- [ ] Text only -> the text on one line, no thumbnail
+- [ ] One photo, no text -> "Photo" and the photo as the thumbnail, no badge
+- [ ] Three photos, no text -> "3 photos", the first photo as the thumbnail, badge "+2"
+- [ ] One GIF, no text -> "GIF", the thumbnail is a still (not moving), badge "GIF"
+- [ ] Three GIFs, no text -> "3 GIFs", a still first frame, badge "+2"
+- [ ] Two photos and a GIF (photos first) -> "2 photos and a GIF", thumbnail is the first photo, badge "+2"
+- [ ] A GIF and then a photo -> "A photo and a GIF", the thumbnail is the GIF as a still, badge "+1"
+- [ ] A caption with one photo -> the caption on one line, the photo as the thumbnail, no badge
+- [ ] A caption with a GIF -> the caption, a still thumbnail, badge "GIF"
+- [ ] A caption with three photos -> the caption, the first photo, badge "+2"
+- [ ] A PNG or WebP picked from the library (a sticker with a see-through background) -> reads and crops as a photo; nothing breaks
+- [ ] Several quotes with GIFs in view at once -> none of the quote thumbnails move; the GIFs in the messages themselves still play
+- [ ] Large text size -> "2 photos and a GIF" wraps without leaving "2" or "a" alone at the end of a line; the thumbnail stays on the right edge
+- [ ] Light and dark -> the badge is readable on a light, a dark and a see-through-looking photo
+- [ ] TalkBack / VoiceOver on a quote -> "Reply to <name>: 3 photos. Show the original message"; with a caption, "Reply to <name>: <caption>, with 3 photos. Show the original message"; a deleted original reads "Original message was deleted"
+
+#### Tapping a quote
+
+- [ ] Quote of a message far above (scroll to the bottom of a long conversation first) -> the list scrolls to it and tints it
+- [ ] Quote of the message just above -> scrolls and tints
+- [ ] Quote of a photo, a GIF and a mixed message -> each scrolls to the right message
+- [ ] Tap a quote while the keyboard is open -> the keyboard closes and the list scrolls
+- [ ] Tap a quote whose original was deleted -> toast "The original message was deleted" (no scroll)
 
 ### iPhone
 
 - [ ] Repeat one reply chain and one tap on a quote; confirm the tint and quote layout match Android
+- [ ] A GIF quote shows a still frame on iPhone as well as Android (not blank, not moving)
 
 ---
 
