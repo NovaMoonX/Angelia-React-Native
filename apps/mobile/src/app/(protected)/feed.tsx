@@ -49,7 +49,7 @@ import {
 	selectCurrentUserWaitingUploadIds,
 	selectHasAnyPendingActivity,
 } from '@/store/crossSelectors/activitySelectors';
-import { WAITING_FOR_CONNECTION_MESSAGE } from '@/lib/media/uploadErrors';
+import { WAITING_FOR_CONNECTION_BANNER } from '@/lib/media/uploadErrors';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -949,9 +949,9 @@ export default function FeedScreen() {
 						style={[styles.uploadingBanner, { backgroundColor: theme.secondary, borderColor: theme.border }]}
 					>
 						<Feather name='upload-cloud' size={14} color={theme.secondaryForeground} />
-						<Text style={[styles.uploadingBannerText, { color: theme.secondaryForeground }]}> 
+						<Text style={[styles.uploadingBannerText, { color: theme.secondaryForeground }]} numberOfLines={1}>
 							{allUploadsWaiting
-								? WAITING_FOR_CONNECTION_MESSAGE
+								? WAITING_FOR_CONNECTION_BANNER
 								: uploadingCount === 1
 									? `Uploading 1 post... ${uploadPercentLabel}%`
 									: `Uploading ${uploadingCount} posts... ${uploadPercentLabel}%`}

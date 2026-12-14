@@ -4,6 +4,7 @@ import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-g
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { Camera, useCameraDevice, useCameraFormat, useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
 import type { CameraPosition, PhotoFile, VideoFile } from 'react-native-vision-camera';
 import type { Orientation } from 'react-native-vision-camera';
@@ -329,6 +330,8 @@ export default function CameraScreen() {
 	if (!hasCameraPermission) {
 		return (
 			<View style={[styles.container, { paddingTop: insets.top }]}>
+				{/* The screen is near-black in both themes, so the status bar glyphs must be light. */}
+				<StatusBar style='light' />
 				<Pressable style={[styles.closeButton, { top: insets.top + 8 }]} onPress={handleCloseCamera} hitSlop={12}>
 					<Feather name='x' size={24} color='#FFF' />
 				</Pressable>
@@ -379,6 +382,8 @@ export default function CameraScreen() {
 	if (!device) {
 		return (
 			<View style={[styles.container, { paddingTop: insets.top }]}>
+				{/* The screen is near-black in both themes, so the status bar glyphs must be light. */}
+				<StatusBar style='light' />
 				<Pressable style={[styles.closeButton, { top: insets.top + 8 }]} onPress={handleCloseCamera} hitSlop={12}>
 					<Feather name='x' size={24} color='#FFF' />
 				</Pressable>
@@ -393,6 +398,7 @@ export default function CameraScreen() {
 	// ── Active camera ──────────────────────────────────────────────────────────
 	return (
 		<GestureHandlerRootView style={styles.container}>
+			<StatusBar style='light' />
 			<GestureDetector gesture={pinchGesture}>
 				<View style={styles.container}>
 					<Camera

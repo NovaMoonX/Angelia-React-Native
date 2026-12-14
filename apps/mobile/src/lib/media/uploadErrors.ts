@@ -25,8 +25,11 @@ const OFFLINE_PATTERNS = [
  */
 const RULES_PATTERN = 'storage/unauthorized';
 
-/** Shown wherever a post is waiting for a connection (feed banner, upload activity). */
+/** Shown where a post is waiting for a connection and there is room to explain (upload activity). */
 export const WAITING_FOR_CONNECTION_MESSAGE = "Waiting for a connection. Your post will upload when you're back.";
+
+/** The one-line version for the feed banner, which shares its row with an icon and a chevron. */
+export const WAITING_FOR_CONNECTION_BANNER = 'Waiting for a connection';
 
 function messageOf(error: unknown): string {
   if (typeof error === 'string') return error;

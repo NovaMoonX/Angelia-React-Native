@@ -267,21 +267,21 @@ export default function GalleryScreen() {
               </View>
               <View style={styles.problemActions}>
                 <Pressable
-                  style={[styles.problemButton, { borderColor: theme.border }]}
+                  style={[styles.problemButton, { backgroundColor: theme.primary, borderColor: theme.primary }]}
                   onPress={() => {
                     removeProblem(id);
                     void openPicker();
                   }}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.problemButtonText, { color: theme.foreground }]}>Pick another</Text>
+                  <Text style={[styles.problemButtonText, { color: theme.primaryForeground }]}>Pick another</Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.problemButton, { borderColor: theme.border }]}
+                  style={[styles.problemButton, { borderColor: 'transparent' }]}
                   onPress={() => removeProblem(id)}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.problemButtonText, { color: theme.foreground }]}>Remove</Text>
+                  <Text style={[styles.problemButtonText, { color: theme.mutedForeground }]}>Remove</Text>
                 </Pressable>
               </View>
             </View>
@@ -353,14 +353,17 @@ export default function GalleryScreen() {
           <Text style={[styles.emptyText, { color: theme.mutedForeground }]}>
             No media selected
           </Text>
-          <Pressable
-            style={[styles.pickButton, { backgroundColor: theme.primary }]}
-            onPress={openPicker}
-          >
-            <Text style={[styles.pickButtonText, { color: theme.primaryForeground }]}>
-              Open Gallery
-            </Text>
-          </Pressable>
+          {/* A problem card's "Pick another" does this job and is the screen's one primary */}
+          {problems.length === 0 && (
+            <Pressable
+              style={[styles.pickButton, { backgroundColor: theme.primary }]}
+              onPress={openPicker}
+            >
+              <Text style={[styles.pickButtonText, { color: theme.primaryForeground }]}>
+                Open Gallery
+              </Text>
+            </Pressable>
+          )}
         </View>
       )}
     </View>

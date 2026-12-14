@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
+import { Feather } from '@expo/vector-icons';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useTheme } from '@/hooks/useTheme';
@@ -199,6 +200,7 @@ export default function PostActivityScreen() {
 
   const renderUploadingCard = useCallback(({ item }: { item: Post }) => {
     const progress = Math.round((uploadProgressMap[item.id] ?? 0) * 100);
+    const waiting = waitingUploadIds.includes(item.id);
     return (
       <View>
         <PostCard
@@ -210,12 +212,21 @@ export default function PostActivityScreen() {
             });
           }}
         />
-        <Text style={[styles.newActivityText, { color: theme.primary }]}>
-          {waitingUploadIds.includes(item.id) ? WAITING_FOR_CONNECTION_MESSAGE : `Uploading now... ${progress}% complete.`}
-        </Text>
+        {/* Muted text: the amber primary is about 3.2:1 on white. Starts on the card's left edge. */}
+        <View style={styles.uploadStatusRow}>
+          <Feather
+            name={waiting ? 'clock' : 'upload-cloud'}
+            size={14}
+            color={theme.mutedForeground}
+            style={styles.uploadStatusIcon}
+          />
+          <Text style={[styles.uploadStatusText, { color: theme.mutedForeground }]}>
+            {waiting ? WAITING_FOR_CONNECTION_MESSAGE : `Uploading now... ${progress}% complete.`}
+          </Text>
+        </View>
       </View>
     );
-  }, [router, theme.primary, uploadProgressMap, waitingUploadIds]);
+  }, [router, theme.mutedForeground, uploadProgressMap, waitingUploadIds]);
 
   const listHeader = (
     <View style={styles.filterSection}>
@@ -547,5 +558,22 @@ const styles = StyleSheet.create({
     marginTop: -4,
     marginBottom: 8,
     marginLeft: 4,
+  },
+  uploadStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: -4,
+    marginBottom: 8,
+  },
+  uploadStatusIcon: {
+    // Centres the 14pt icon on the first 18pt line of the text.
+    marginTop: 2,
+  },
+  uploadStatusText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
 });
