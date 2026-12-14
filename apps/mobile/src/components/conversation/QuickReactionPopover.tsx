@@ -188,6 +188,8 @@ function PopoverContent({
           }}
           getEmojiLabel={getQuickReactionLabel}
           openPickerLabel="More emoji"
+          // Compact like the feed and message-menu pills: it floats over the conversation, so it stays small.
+          size="compact"
         />
         {/* Invisible, for screen readers: the way out of the popover (the backdrop is hidden from them). */}
         <Pressable
@@ -207,8 +209,8 @@ const styles = StyleSheet.create({
   },
   popover: {
     position: 'absolute',
-    // The pill's own radius, so the shadow follows its shape.
-    borderRadius: 24,
+    // The compact pill's own radius, so the shadow follows its shape.
+    borderRadius: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
