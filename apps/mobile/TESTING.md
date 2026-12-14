@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
-**Last updated:** December 2, 2026
+**Branches:** feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
+**Last updated:** December 13, 2026
 
 ---
 
@@ -13,7 +13,7 @@
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
-- [ ] Deploy functions including `backfillPublicChannelInvitePreviews`, then run the one-time backfill (or dry run) so **pre-existing** custom circles have `publicChannelInvites` docs — see `apps/mobile/functions/README.md`
+- [ ] Deploy Cloud Functions including `syncPublicChannelInvitePreview` (keeps `publicChannelInvites` previews in sync from the server) — see `apps/mobile/functions/README.md`
 - [ ] Launch the app and confirm there is no red screen, Metro error, or broken startup route
 
 ---
@@ -32,12 +32,42 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/message-images-gifs`** (test these before merge):
+**New in `feature/version-on-error-screens`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Root crash screen (instead of a blank screen) and the app version at the bottom of every failure / stuck-loading screen | [Feature 15](#feature-15-version-on-crash-and-failure-screens) |
+
+**From `fix/ios-badge-and-dismissal`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | The app icon badge matches unread items; pushes leave the tray once read | [Feature 16](#feature-16-app-icon-badge-and-clearing-notifications) |
+
+**From `fix/keep-image-transparency`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Transparent PNG/WebP stickers and animated GIFs keep their transparency and animation when uploaded | [Feature 17](#feature-17-transparent-and-animated-images-keep-their-look) |
+
+**From `feature/video-phase-1`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Videos: 60 s limit, iOS converts gallery videos to 1080p, size checks, friendly failure messages, camera at 1080p | [Feature 18](#feature-18-video-phase-1-limits-1080p-and-friendly-failures) |
+
+**From `feature/message-images-gifs`:**
 
 | # | Feature | Section |
 |---|---|---|
 | 1 | Photos and GIFs in conversation and private-note messages; bursts grouped; GIF posts stay animated | [Feature 12](#feature-12-photos-and-gifs-in-messages) |
 | 2 | Post attachments (photos, GIFs, videos, audio) open in the swipeable viewer | [Feature 14](#feature-14-post-attachments-in-the-viewer) |
+
+**From `feature/account-deletion-request`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Request account deletion from Account, see its status, cancel it; privacy policy link | [Feature 19](#feature-19-account-deletion-request-and-privacy-policy) |
 
 **From `feature/emoji-reactions-skin-tones`:**
 
@@ -368,13 +398,14 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As B, note a valid invite code, then manually tamper with the code in a join request path (e.g. edit URL before opening, or use join-channel with one character changed) → join does **not** succeed; user sees expired/invalid code error (not a silent success)
 - [ ] As A, accept B's join request from Notifications → B becomes a circle member
 
-### Android — backfill function (legacy circles)
+### Server preview sync (Hosts on older versions)
 
-- [ ] Pick a custom circle that existed **before** 1.0.10 and has **not** been edited since deploy
-- [ ] Before backfill: open its invite link while logged out → **Circle not found** modal (or missing preview)
-- [ ] Run `backfillPublicChannelInvitePreviews?dryRun=true` → response shows `previewCount` ≥ 1
-- [ ] Run backfill (no `dryRun`) → same link now shows circle name, host, and member count
-- [ ] Confirm Firestore has `publicChannelInvites/{INVITE_CODE}` with expected fields (`channelId`, `name`, `description`, `subscriberCount`, `ownerId`)
+- [ ] With the Functions deployed (or the Functions + Firestore emulators), as a Host on 1.0.9 (or by adding a `channels` doc by hand with no preview) create a custom circle → within a few seconds `publicChannelInvites/{INVITE_CODE}` exists with `channelId`, `inviteCode` (uppercase), `name`, `description`, `subscriberCount`, `ownerId`, `markedForDeletionAt: null`
+- [ ] Open that invite link while logged out → shows the circle name, host, and member count (no **Circle not found**)
+- [ ] Rename the circle → the preview shows the new name
+- [ ] Regenerate the invite code → the old code's preview is gone and the new one exists
+- [ ] Delete the circle (mark for deletion) → its preview is gone and the link shows **Circle not found**
+- [ ] A Daily circle never gets a preview
 
 ### Android — QR and manual code
 
@@ -586,10 +617,188 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 
 ---
 
+## Feature 15: Version on Crash and Failure Screens
+
+**Branch:** feature/version-on-error-screens. **Devices:** iPhone + Android (the version line sits above the home indicator / gesture bar; check both). Light and dark. No native rebuild needed.
+
+**Setup:** run against the emulators (`npm run start:emulators`), signed in as Alex. The version reads "Version 1.0.10" in dev (no update suffix in a development build); a build with an over-the-air update reads "Version 1.0.10 · Update N".
+
+**Force the root crash (dev only, do not commit):** add `throw new Error('Test crash');` as the first line of the `FeedScreen` component in `src/app/(protected)/feed.tsx` and reload. The throw happens while rendering, so the root error boundary catches it. Delete the line and save (fast refresh) before tapping "Try again", or it crashes again.
+
+- [ ] Force the crash → a "Something went wrong" screen, not a blank one: apology line, a "Try again" button, the error message ("Test crash") in small muted text under it, and "Version 1.0.10" centred at the very bottom, clear of the home indicator
+- [ ] Remove the throw, tap "Try again" → the app comes back to its normal start (feed if signed in)
+- [ ] Long-press the version line on the crash screen → no crash, nothing visible happens; paste somewhere → the version details were copied
+- [ ] Light and dark: text readable; the crash screen follows the system theme
+- [ ] Account still shows its own version row (unchanged)
+
+**Failure and stuck-loading screens** (each shows "Version ..." centred at the bottom, above the home indicator, without moving the content above it):
+- [ ] `error-fallback`: navigate to it (deep link it with `xcrun simctl openurl booted angelia:///error-fallback`, or `router.push` it from a temporary button)
+- [ ] Open a post that doesn't exist (`angelia:///post/does-not-exist`) → "This post is not available"
+- [ ] Open a conversation for a missing post → "This conversation is not available"
+- [ ] Open `circle-invite/nope`, `connection-request/nope`, `join-request/nope` → "Invite unavailable" / "Request unavailable"
+- [ ] Open a private note screen for a missing post → "This private note isn't available"; the loading state of the same screens also shows the version
+- [ ] Open an unknown route → "404 — Page Not Found" (redirects home after 2 seconds) shows the version
+- [ ] Open a Circle invite link with a wrong code → after dismissing the error modal the screen behind it shows the version; same while the preview loads
+- [ ] Open `angelia:///connect-request` with no `from` → "Invalid link" screen shows the version
+- [ ] Post upload failure (turn network off mid-upload, or emulator offline) → "Something went wrong" on the uploading screen shows the version
+- [ ] Cold start while auth resolves (throttle the network) → the spinner screen shows the version at the bottom
+
+**Edge cases**
+- [ ] Largest Dynamic Type / font scale: the crash screen's text wraps, the version line and button stay visible
+- [ ] A very long error message (several lines) is cut at four lines and doesn't push the button off screen
+
+## Feature 16: App Icon Badge and Clearing Notifications
+
+**Branch:** fix/ios-badge-and-dismissal. **Devices:** iPhone for the badge (Android launchers badge from the tray already); both for clearing. See `/docs/2026/12/11/APP_BADGE_AND_TRAY_DISMISSAL.md`.
+
+### Setup
+
+- Seed and sign in as Alex. Simulator pushes: `xcrun simctl push booted com.angelia.app .maestro/push/<file>.apns` (iOS only; on Android create a `notifications` doc as in `NOTIFICATION_TESTING.md` with the Functions emulator running, or on a real phone).
+- The badge is the number of unread items behind the bell plus Post activity.
+
+### iPhone
+
+- [ ] Push `stale-badge.apns` with Angelia in the background → the icon shows 7 → open Angelia → back to the home screen: the badge shows Alex's real unread count (0 when nothing is unread), not 7
+- [ ] Open every unread item (or "Mark all seen" on the bell and open Post activity's unread posts) → home screen: no badge
+- [ ] Push `new-post.apns` and `conversation-message.apns` (background) → open Angelia from its icon → open the bell → only the new-post push leaves Notification Center (the bell lists it); open Post activity → the message push leaves too
+- [ ] Push `conversation-message.apns` → open that conversation from inside the app (not the push) → the push leaves Notification Center
+- [ ] Push `new-post.apns` → mark that post's bell item seen on a second device (or in the Emulator UI set its `readAt`) → bring Angelia to the foreground → the push leaves Notification Center
+- [ ] Swipe a push away in Notification Center without opening the app → the badge stays (expected: the item is still unread in the bell; iOS doesn't tell the app about swipes) → open the bell → the count matches what's listed
+- [ ] Sign out → the badge and Angelia's pushes are gone
+
+### Android
+
+- [ ] With the app in the background, get a new-post push → open the post from the feed (not the push) → the push leaves the tray
+- [ ] Get a connection request push → accept it from the bell → the push leaves the tray
+- [ ] Get a reaction push → open Post activity → the push leaves the tray
+
+### Edge cases
+
+- [ ] Cold launch with unread pushes in the tray and a slow network → nothing is cleared until the inbox has loaded, and an unread item's push stays
+- [ ] A daily reminder in the tray is untouched by opening the bell or Post activity (it still clears when you post)
+- [ ] Cold launch (force quit, reopen) with an unread count showing on the icon → the badge never drops to 0 while Angelia loads, then matches the bell plus Post activity
+- [ ] Read a reaction item (open Post activity), background the app, have another Circle member react again (the same inbox item resets to unread) → the new push arrives → bring Angelia to the foreground → that push stays in Notification Center
+- [ ] A push whose post isn't in the bell (you left that Circle, or it isn't loaded) stays in Notification Center when you open the bell
+
+## Feature 17: Transparent and Animated Images Keep Their Look
+
+**Branch:** fix/keep-image-transparency (JS only, ships over the air; no native build needed). **Devices:** Android and iPhone: the image pickers and the HEIC conversion differ by platform.
+
+### Setup
+- Put these on the device (Photos / Files / Downloads): a transparent PNG (a cut-out with a clear background), a transparent WebP, an animated WebP, an animated PNG (APNG), a normal opaque JPEG and an opaque PNG screenshot. On iPhone also make a sticker: long-press a subject in Photos → "Add Sticker" / "Copy", then save it back to Photos.
+- A post you can open the conversation on (and a private note thread), plus a light and a dark theme.
+
+### Android
+- [ ] Conversation → add photo → the transparent PNG → send → the photo in the message shows the card colour behind the see-through parts, **not black**; tap it → full screen still shows it correctly
+- [ ] Same with the transparent WebP
+- [ ] The animated WebP and the APNG → send → they keep animating in the message (and in the viewer), not a still first frame
+- [ ] The opaque JPEG and the PNG screenshot → send → look as before (compressed, no visible change)
+- [ ] New post → Gallery → the transparent PNG → post → the feed card and post detail show the see-through background, not black
+- [ ] Switch between light and dark theme → the transparent image shows the theme's colour behind it each time
+- [ ] Private note thread → send the transparent PNG → same result as in the conversation
+
+### iPhone
+- [ ] The sticker saved in Photos (HEIC with transparency) → send in a message → it arrives with a transparent background, not a black box
+- [ ] A normal HEIC photo → still sends as a regular compressed photo
+- [ ] Transparent PNG and animated WebP as on Android
+
+### Edge cases
+- [ ] A transparent PNG larger than 1920 px on its longest side → it sends (resized) and keeps its transparency
+- [ ] A very large transparent image near the limit → either sends, or shows the "under 15 MB" message for messages / the "over 10MB" skip toast for posts (no crash)
+- [ ] An image whose file extension doesn't match its content (rename a PNG to `.jpg`) → still sends and shows correctly
+- [ ] Open the same conversation on a phone still on 1.0.10 (not updated) → the transparent PNG and the animated WebP render (transparent over the card colour; WebP animates)
+
+---
+
+## Feature 18: Video Phase 1 (Limits, 1080p, and Friendly Failures)
+
+**Branch:** feature/video-phase-1. **Devices:** iPhone **and** Android (they differ on purpose). **Setup:** needs no new native build (existing 1.0.10 build plus this JS). Sample clips on the device: a 90 s video, a 4K/HDR iPhone clip (about 30 s), an original over 150 MB (any phone), a clip between 45 s and 60 s, a corrupt or cloud-only (not downloaded) video if you have one. Deploy `storage.rules` before the rules checks.
+
+Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
+
+### iPhone — gallery
+- [ ] New post → gallery → pick the 90 s video → nothing is attached; a card says "This video is 1:30. Videos can be up to 1 minute. Trim it in Photos, then add it again." with **Pick another** and **Remove**; Pick another reopens the picker, Remove clears the card
+- [ ] Pick the 4K/HDR clip (under a minute) → it attaches after a short "Getting your media ready..." wait; the attached file is H.264 mp4, about 1080p (check the post's video size in Storage console after posting); it plays with normal colours, not washed out
+- [ ] Pick a photo, a GIF and two videos at once → all attach in the order picked; the GIF still animates
+- [ ] Pick a 55 s clip whose converted size is under 150 MB → attaches and posts
+- [ ] Pick a short original over 150 MB (if you have one) → the same "too big to share (N MB, limit 150 MB)" card as on Android (one size cap on both platforms)
+
+### Android — gallery
+- [ ] Pick the 90 s video → refused with the same "1:30 ... up to 1 minute" card
+- [ ] Pick a short original over 150 MB (if you have one) → card says "This video is too big to share (N MB, limit 150 MB). Try a shorter clip."
+- [ ] Pick an original under 150 MB and under a minute → attaches and posts (it may be large; that is expected until on-device compression ships)
+- [ ] Pick a video the system can't open (corrupt file) → "Angelia can't open this video. Try another one."
+
+### Camera (both)
+- [ ] Video mode → record → the counter reads `s left` for the last 5 seconds and stops itself at 1:00; the clip attaches and plays
+- [ ] A 60 s recording is about 45 MB or less (check after posting) and plays in the feed
+- [ ] Turn the Camera off for Angelia in Settings → open the camera → "Camera is off for Angelia." with **Open Settings**; tapping it opens Settings; turn it on and come back → the camera works without reopening the screen
+- [ ] Turn the Microphone off for Angelia → open the camera → the **Video** toggle is still there; tap it → "Turn on the microphone in Settings to record video." with **Open Settings**; Photo still works; turn the microphone on and come back, tap Video → recording works
+
+### Playback and the composer
+- [ ] Open a posted video in the viewer, close it, open it again → the second open starts without a long wait (cached)
+- [ ] The composer no longer shows "uploading videos from gallery is flaky"
+
+### Failures after you tap Post
+- [ ] Turn on airplane mode right as a video post starts uploading → plain words, no `[storage/...]` text; the feed banner and the upload activity list say "Waiting for a connection. Your post will upload when you're back."; reconnect with the app open → within about 30 s the post finishes by itself; repeat, but background the app while offline and reopen it online → it resumes on foreground (no restart needed)
+- [ ] Airplane mode on, then start a video post: within about 20 s the feed banner and the upload activity list stop saying "Uploading... 0%" and say "Waiting for a connection"; turn it off and the progress moves and the wording goes back to "Uploading"
+- [ ] Android: pick a damaged or cloud-only video in the gallery screen → a card says "Angelia can't open this video. Try another one." (not silence); after a refusal, tap **Pick another** and choose a good video → the old card is gone; the empty state reads "Videos can be up to 1 minute and 150 MB."
+- [ ] Two posts queued offline → both go live after reconnecting, in order; a post that keeps failing for another reason (not offline) gives up after a few tries and does not block the one behind it
+- [ ] Make the post fail on the post-creation screen (airplane mode before tapping Post) → "Hmm, that didn't post", "You're offline. Check your connection, then try again.", **Try again** re-runs it in place, **Discard** asks first and then goes to the feed
+- [ ] (Emulator or rules only) upload a non-media file or one over 200 MB to `posts/<id>/file` as the author → refused; the app shows "This file is too large or isn't a supported type, so it wasn't posted." and offers no retry
+- [ ] Regression: a normal photo post, an audio post and a short video post all still go live
+
+### Edge cases
+- [ ] A video of exactly about 60 s (59–61 s) is accepted
+- [ ] Camera: record a clip, and (if you can) one that is refused → the refused clip isn't left in the app's cache
+- [ ] Android gallery: a video the picker reports as a generic file type still posts (stored as `video/mp4`)
+- [ ] Editing an existing post that has a video keeps working (no new checks on already-uploaded media)
+
+## Feature 19: Account Deletion Request and Privacy Policy
+
+**Branch:** feature/account-deletion-request. **Devices:** Android + iPhone (JavaScript only, so any current dev client works). Seed (`npm run seed:reset`), sign in as Jamie (so deleting Alex's account later doesn't cost the main tester). Durable reference: [docs/2026/12/13/ACCOUNT_DELETION.md](../../docs/2026/12/13/ACCOUNT_DELETION.md).
+
+### Request, status and cancel
+
+- [ ] Account tab, bottom: "Privacy policy", "What's new" with the version under it, then a red "Delete account" row; all three centred rows share one left/right edge and are 44pt tall
+- [ ] Tap "Delete account" → the screen lists what is deleted (profile, posts, messages, reactions, connections, Circles you host) and how it works (14 days, "We'll email you to confirm before anything is deleted", cancel from Account); the bullets line up; nothing clips at the largest font size
+- [ ] Tap "Request account deletion" → a confirm that says "We'll email you to confirm before anything is deleted", with a red "Request deletion" button → Cancel keeps you on the screen with nothing written
+- [ ] Confirm → toast, back to Account; the red row is replaced by an "Account deletion requested" card at the very top of Account (above the profile card) with today's date, "within 14 days" and a filled "Cancel request" button
+- [ ] In the Emulator UI, `accountDeletionRequests/{uid}` has `status: requested`, `platform`, `appVersion`, `requestedAt`, `cancelledAt: null`
+- [ ] The app keeps working while requested (feed, posting, messages)
+- [ ] Airplane mode, then request deletion → the card reads "Saved on this phone. We'll send your request when you're back online." (not "requested"); turn the connection back on → it switches to the normal "Deletion requested on <date>..." text
+- [ ] Kill and reopen the app → the status card is still there
+- [ ] "Cancel request" → toast; the card goes; the "Delete account" row is back; the document says `cancelled`
+- [ ] Request again after cancelling → works (`requestedAt` is new)
+- [ ] In the Emulator UI set `status` to `processing` → the card reads "Deleting your account" with no cancel button
+- [ ] Demo mode (Try Demo Mode) → no "Delete account" row
+
+### Privacy policy
+
+- [ ] Account → "Privacy policy" opens https://angelia-020726.web.app/privacy-policy in the in-app browser; closing it returns to Account
+- [ ] Sign-in screen (signed out) → "Privacy policy" link under "Try Demo Mode" opens the same page; it clears the keyboard and the home bar
+- [ ] Airplane mode → tapping the link doesn't crash (the browser shows its own error, or a toast says the link was copied)
+
+### Rules and the deletion script (emulators)
+
+- [ ] `npm run test:rules:account-deletion` → every check passes (includes `requestedAt` 25 hours off or a week back being refused, 11 minutes off being allowed, and over-long `appVersion` being refused)
+- [ ] `npm run seed:reset`, then `npm run test:account-deletion` → every check passes (it deletes Alex; reseed after). It covers: a cancel before the script starts (apply refuses, nothing deleted), a cancel after the lock (refused by the rules), a message naming a crafted Storage prefix (other people's files survive) and a note naming Alex as host (it survives)
+- [ ] `npm run account-deletion:emulator -- list` shows the request you made in the app; `-- process <uid>` prints a dry run and changes nothing
+
+### Edge cases
+
+- [ ] Someone who hosts a custom Circle requests deletion, and the screen says Circles you host are deleted with what members posted
+- [ ] A second device signed in to the same account sees the status card appear without a restart
+
+---
+
 ## Known Limitations / Notes
 
-- **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
+- **Circle invite previews:** `syncPublicChannelInvitePreview` writes them on any circle write, whichever version the Host uses. A circle that predates it and is never written again keeps whatever preview it already has (the 2026-12-11 backfill covered existing circles). See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
+
+- **Video phase 1:** Android gallery and shared originals can still be large until on-device compression ships in 1.0.11 (iOS converts them now); both platforms share one 150 MB cap because the iOS export preset has no fixed bitrate. The Storage rules cap is loose (200 MB) on purpose so 1.0.10's uploads still pass. A background upload that finally fails shows a message but has no "Try again" or "Discard" card yet; those are on the post-creation screen only. The share extension has not adopted the video checks yet.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
+- **Account deletion** is a request: nothing is deleted until the owner runs `scripts/accountDeletion.ts` (docs/2026/12/13/ACCOUNT_DELETION.md). Older app versions don't show the option.

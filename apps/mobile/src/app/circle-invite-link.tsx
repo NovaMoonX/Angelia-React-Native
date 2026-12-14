@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
+import { VersionLine } from '@/components/VersionLine';
 import { CircleInviteErrorModal } from '@/components/invite/CircleInviteErrorModal';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
@@ -304,6 +305,9 @@ export default function CircleInviteLinkScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      {/* Still loading, or the preview couldn't load: the error modal sits over this, so say which build it is. */}
+      {!(preview && channel) && <VersionLine />}
 
       <CircleInviteErrorModal
         isOpen={showErrorModal}

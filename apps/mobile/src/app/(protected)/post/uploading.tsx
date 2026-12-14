@@ -20,7 +20,10 @@ import { saveStatus } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
 import { dismissDailyPromptNotifications } from '@/services/notifications';
 import { POST_CREATE_DRAFT_KEY } from '@/models/constants';
+import { useActionModal } from '@/hooks/useActionModal';
+import { describeUploadFailure, type UploadFailure } from '@/lib/media/uploadErrors';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
+import { VersionLine } from '@/components/VersionLine';
 import type { PostTier, UserStatus } from '@/models/types';
 
 // How long to wait before revealing the upload UI (prevents flash on quick uploads)
@@ -66,9 +69,12 @@ export default function PostUploadingScreen() {
   const isEditMode = params.mode === 'edit';
 
   const [phase, setPhase] = useState<UploadPhase>('pending');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [failure, setFailure] = useState<UploadFailure | null>(null);
+  const { confirm } = useActionModal();
   const phaseRef = useRef<UploadPhase>('pending');
   const uploadStartedRef = useRef(false);
+  // Clears the timers of the attempt in flight (the first run or the latest "Try again").
+  const cleanupRef = useRef<(() => void) | undefined>(undefined);
 
   // Animations
   const opacity = useRef(new Animated.Value(0)).current;
@@ -156,8 +162,10 @@ export default function PostUploadingScreen() {
     setTimeout(onDone, afterMs);
   };
 
-  useEffect(() => {
-    if (uploadStartedRef.current) return;
+  // Runs the upload (or edit). Returns a cleanup that clears its timers. Called once on mount and
+  // again by "Try again", which puts the screen back to its start first.
+  const startUpload = () => {
+    if (uploadStartedRef.current) return undefined;
     uploadStartedRef.current = true;
 
     const uploadStartTime = Date.now();
@@ -271,19 +279,19 @@ export default function PostUploadingScreen() {
         clearTimeout(revealTimer);
         clearTimeout(bgTimer);
 
+        // Plain words, never the raw error text ("[storage/unauthorized] ...").
+        const described = describeUploadFailure(err, { isEdit: isEditMode, hasMedia: media.length > 0 });
+
         if (phaseRef.current === 'background') {
           // Already sent to background — can't show error UI; toast if in-app
           if (appStateRef.current === 'active') {
-            addToast({
-              type: 'error',
-              title: err instanceof Error ? err.message : isEditMode ? 'Failed to edit post' : 'Failed to create post',
-            });
+            addToast({ type: 'error', title: described.message });
           }
           return;
         }
 
+        setFailure(described);
         setPhaseAndRef('error');
-        setErrorMessage(err instanceof Error ? err.message : isEditMode ? 'Failed to edit post' : 'Failed to create post');
         // If error happened before UI was revealed, we still need to show it
         runReveal();
       });
@@ -292,8 +300,42 @@ export default function PostUploadingScreen() {
       clearTimeout(revealTimer);
       clearTimeout(bgTimer);
     };
+  };
+
+  useEffect(() => {
+    cleanupRef.current = startUpload();
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = undefined;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
+
+  // Try again: run the same upload from the top, right here.
+  const handleTryAgain = () => {
+    // End the previous attempt's timers first, so it can't send the person to the feed mid-retry.
+    cleanupRef.current?.();
+    uploadStartedRef.current = false;
+    setFailure(null);
+    opacity.setValue(0);
+    scale.setValue(0.85);
+    setPhaseAndRef('pending');
+    cleanupRef.current = startUpload();
+  };
+
+  // Discard: drop the draft (after asking) and go to the feed.
+  const handleDiscard = async () => {
+    const ok = await confirm({
+      title: isEditMode ? 'Discard your edits?' : 'Discard this post?',
+      message: isEditMode ? 'Your changes won\'t be saved.' : 'Your draft will be removed.',
+      destructive: true,
+    });
+    if (!ok) return;
+    if (!isEditMode && currentUserId) {
+      await AsyncStorage.removeItem(POST_CREATE_DRAFT_KEY(currentUserId)).catch(() => {});
+    }
+    navigateToFeed();
+  };
 
   const spinInterpolate = spin.interpolate({
     inputRange: [0, 1],
@@ -376,29 +418,43 @@ export default function PostUploadingScreen() {
         <View style={styles.center}>
           <Text style={styles.errorEmoji}>😬</Text>
           <Text style={[styles.title, { color: theme.foreground }]}>
-            Something went wrong
+            {isEditMode ? "Hmm, that didn't save" : "Hmm, that didn't post"}
           </Text>
           <Text style={[styles.errorMsg, { color: theme.mutedForeground }]}>
-            {errorMessage || 'Failed to create post'}
+            {failure?.message ?? (isEditMode ? "Couldn't save your changes." : "Couldn't upload your post.")}
           </Text>
+          {failure?.canRetry === false ? (
+            // A refusal can't be fixed by trying again; the person can go back and change the post.
+            <Pressable
+              style={[styles.button, { backgroundColor: theme.muted }]}
+              onPress={() => router.back()}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.buttonText, { color: theme.foreground }]}>Back to my post</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              style={[styles.button, { backgroundColor: theme.primary }]}
+              onPress={handleTryAgain}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.buttonText, { color: theme.primaryForeground }]}>Try again</Text>
+            </Pressable>
+          )}
           <Pressable
-            style={[styles.button, { backgroundColor: theme.muted }]}
-            onPress={() => router.back()}
-          >
-            <Text style={[styles.buttonText, { color: theme.foreground }]}>
-              ← Go back and try again
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={navigateToFeed}
+            onPress={handleDiscard}
             hitSlop={12}
+            style={styles.discardButton}
+            accessibilityRole="button"
           >
             <Text style={[styles.dismissText, { color: theme.mutedForeground }]}>
-              Dismiss
+              Discard
             </Text>
           </Pressable>
         </View>
       )}
+
+      {phase === 'error' && <VersionLine />}
     </Animated.View>
   );
 }
@@ -472,6 +528,9 @@ const styles = StyleSheet.create({
   dismissText: {
     fontSize: 14,
     textDecorationLine: 'underline',
-    marginTop: 4,
+  },
+  discardButton: {
+    minHeight: 44,
+    justifyContent: 'center',
   },
 });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -21,6 +21,8 @@ export default function AccountScreen() {
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const params = useLocalSearchParams<{ tab?: string }>();
   const initialTab = params.tab ?? 'account';
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollToTop = useCallback(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, []);
 
   if (!currentUser) {
     return (
@@ -39,6 +41,7 @@ export default function AccountScreen() {
         keyboardVerticalOffset={KEYBOARD_VERTICAL_OFFSET}
       >
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1, backgroundColor: theme.background }}
         contentContainerStyle={[styles.content, { paddingTop: 8 }]}
         keyboardShouldPersistTaps="handled"
@@ -51,7 +54,7 @@ export default function AccountScreen() {
           </TabsList>
 
           <TabsContent value="account">
-            <AccountTab />
+            <AccountTab onDeletionRequested={scrollToTop} />
           </TabsContent>
 
           <TabsContent value="my-channels">

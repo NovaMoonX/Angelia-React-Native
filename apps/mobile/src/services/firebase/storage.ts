@@ -3,11 +3,18 @@ import { getApp } from '@react-native-firebase/app';
 import { getStorage, ref, putFile, getDownloadURL, deleteObject } from '@react-native-firebase/storage';
 import {
   createUploadTask,
+  getInfoAsync,
   FileSystemSessionType,
   FileSystemUploadType,
   type UploadProgressData,
 } from 'expo-file-system/legacy';
 import { retryWithBackoff } from '@/utils/retryWithBackoff';
+import {
+  buildResumableUploadHeaders,
+  startResumableUpload,
+  storageBaseUrl,
+} from '@/lib/media/resumableUpload';
+import { EMULATOR_PORTS, FIREBASE_EMULATOR_HOST, USE_FIREBASE_EMULATORS } from './emulators';
 import type { MessageImage } from '@/models/types';
 
 const UPLOAD_RULE_RETRY_DELAYS_MS = [250, 600, 1200];
@@ -90,6 +97,9 @@ export async function uploadPostMedia(
 
   // First attempt: native background-capable upload task.
   // This can continue more reliably when the app is backgrounded.
+  // Two steps, as the Firebase SDK does it: a resumable "start" request that records the content
+  // type (a raw `uploadType=media` POST is stored as application/octet-stream, which the post-media
+  // storage rule refuses once the whole file is up), then the bytes to the URL it returns.
   try {
     const appOptions = getApp().options;
     const bucket = appOptions.storageBucket;
@@ -97,18 +107,29 @@ export async function uploadPostMedia(
       throw new Error('Missing Firebase storage bucket configuration.');
     }
 
+    const info = await getInfoAsync(fileUri);
+    if (!info.exists || typeof info.size !== 'number' || info.size <= 0) {
+      throw new Error('Could not read the size of the file to upload.');
+    }
+
     const idToken = await currentUser.getIdToken();
-    const uploadUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o?uploadType=media&name=${encodeURIComponent(storagePath)}`;
+    const uploadUrl = await startResumableUpload({
+      baseUrl: storageBaseUrl(
+        USE_FIREBASE_EMULATORS ? { host: FIREBASE_EMULATOR_HOST, port: EMULATOR_PORTS.storage } : null,
+      ),
+      bucket,
+      storagePath,
+      mimeType,
+      sizeBytes: info.size,
+      idToken,
+    });
 
     const uploadTask = createUploadTask(
       uploadUrl,
       fileUri,
       {
         httpMethod: 'POST',
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-          'Content-Type': mimeType,
-        },
+        headers: buildResumableUploadHeaders(idToken),
         uploadType: FileSystemUploadType.BINARY_CONTENT,
         sessionType: FileSystemSessionType.BACKGROUND,
       },

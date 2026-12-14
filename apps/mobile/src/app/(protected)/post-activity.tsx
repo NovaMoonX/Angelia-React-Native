@@ -1,8 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
+import { Feather } from '@expo/vector-icons';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useTheme } from '@/hooks/useTheme';
@@ -15,7 +16,10 @@ import {
   selectCurrentUserUploadingPosts,
   selectCurrentUserUploadProgressMap,
 } from '@/store/crossSelectors/activitySelectors';
+import { WAITING_FOR_CONNECTION_MESSAGE } from '@/lib/media/uploadErrors';
+import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import type { Post } from '@/models/types';
+import { dismissPushesForInboxSurface } from '@/services/notifications';
 
 type SortOrder = 'newest' | 'oldest';
 
@@ -30,13 +34,24 @@ export default function PostActivityScreen() {
   const channels = useAppSelector(selectAllChannels);
   const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
   const uploadProgressMap = useAppSelector(selectCurrentUserUploadProgressMap);
+  const waitingUploadIds = useWaitingUploadIds();
   const currentUser = useAppSelector((state) => state.users.currentUser);
+  const visibleInboxItems = useAppSelector((state) => state.userInbox.items);
   const [selectedCircleId, setSelectedCircleId] = useState<string>('all');
   const [activityScope, setActivityScope] = useState<'all' | 'unread' | 'uploading' | 'expiring'>(
     scope === 'unread' ? 'unread' : scope === 'uploading' ? 'uploading' : 'all',
   );
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [refreshing, setRefreshing] = useState(false);
+
+  // Reactions, messages and private notes on your posts are listed here, so their pushes
+  // no longer need to sit in the system tray too.
+  useFocusEffect(
+    useCallback(() => {
+      void dismissPushesForInboxSurface('post_activity', visibleInboxItems);
+      return undefined;
+    }, [visibleInboxItems]),
+  );
 
   const handleBackPress = useCallback(() => {
     router.dismissTo('/(protected)/feed');
@@ -196,6 +211,7 @@ export default function PostActivityScreen() {
 
   const renderUploadingCard = useCallback(({ item }: { item: Post }) => {
     const progress = Math.round((uploadProgressMap[item.id] ?? 0) * 100);
+    const waiting = waitingUploadIds.includes(item.id);
     return (
       <View>
         <PostCard
@@ -207,10 +223,21 @@ export default function PostActivityScreen() {
             });
           }}
         />
-        <Text style={[styles.newActivityText, { color: theme.primary }]}>Uploading now... {progress}% complete.</Text>
+        {/* Muted text: the amber primary is about 3.2:1 on white. Starts on the card's left edge. */}
+        <View style={styles.uploadStatusRow}>
+          <Feather
+            name={waiting ? 'clock' : 'upload-cloud'}
+            size={14}
+            color={theme.mutedForeground}
+            style={styles.uploadStatusIcon}
+          />
+          <Text style={[styles.uploadStatusText, { color: theme.mutedForeground }]}>
+            {waiting ? WAITING_FOR_CONNECTION_MESSAGE : `Uploading now... ${progress}% complete.`}
+          </Text>
+        </View>
       </View>
     );
-  }, [router, theme.primary, uploadProgressMap]);
+  }, [router, theme.mutedForeground, uploadProgressMap, waitingUploadIds]);
 
   const listHeader = (
     <View style={styles.filterSection}>
@@ -542,5 +569,22 @@ const styles = StyleSheet.create({
     marginTop: -4,
     marginBottom: 8,
     marginLeft: 4,
+  },
+  uploadStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: -4,
+    marginBottom: 8,
+  },
+  uploadStatusIcon: {
+    // Centres the 14pt icon on the first 18pt line of the text.
+    marginTop: 2,
+  },
+  uploadStatusText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
 });

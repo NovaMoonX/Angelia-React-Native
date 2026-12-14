@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { VersionLine } from '@/components/VersionLine';
 import { Card } from '@/components/ui/Card';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useToast } from '@/hooks/useToast';
@@ -117,6 +118,7 @@ export default function JoinRequestScreen() {
               View Notifications
             </Button>
           </View>
+          <VersionLine />
         </View>
       </>
     );
