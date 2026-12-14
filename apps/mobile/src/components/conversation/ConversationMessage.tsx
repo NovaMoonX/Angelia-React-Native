@@ -175,11 +175,9 @@ export function ConversationMessage({
       )}
 
       <View style={styles.body}>
-        {/* A burst's later messages skip the name line and its ⋯ (stacked ⋯ buttons read as
-            clutter), so the one ⋯ is the first message's menu and says so to screen readers.
-            Every message opens its own menu by long-press (and the accessibility action below),
-            and has its own add-reaction button under it, so none can be reacted to only by a
-            hidden gesture. */}
+        {/* A burst's later messages skip the name line, but each keeps its own ⋯ beside its first
+            line, in the same column as the first message's, and its own add-reaction button:
+            grouping never leaves an action behind a long-press. */}
         {isContinuation ? null : (
         <View style={styles.headerLine}>
           <Text style={[styles.displayName, { color: theme.foreground }]}>
@@ -201,46 +199,60 @@ export function ConversationMessage({
           ) : null}
         </View>
         )}
+        <View style={styles.contentRow}>
+          <View style={styles.content}>
+            {quote ? (
+              <ReplyQuoteBlock
+                quote={quote}
+                currentUserId={currentUserId}
+                onPress={onPressQuote}
+              />
+            ) : null}
 
-        {quote ? (
-          <ReplyQuoteBlock
-            quote={quote}
-            currentUserId={currentUserId}
-            onPress={onPressQuote}
-          />
-        ) : null}
+            {hasText || !hasImages ? (
+              <Text style={[styles.messageText, { color: theme.foreground }]}>
+                {message.text}
+              </Text>
+            ) : null}
 
-        {hasText || !hasImages ? (
-          <Text style={[styles.messageText, { color: theme.foreground }]}>
-            {message.text}
-          </Text>
-        ) : null}
+            {hasImages ? (
+              <MessageImages
+                images={message.images!}
+                onOpenActions={onOpenActions}
+                style={hasText ? styles.images : styles.imagesAlone}
+                canRemoveImages={Boolean(onRemoveImage) && message.authorId === currentUserId}
+                onRemoveImage={onRemoveImage}
+                onDeleteMessage={onDeleteMessage}
+                isOnlyContent={!hasText && (message.images?.length ?? 0) === 1}
+              />
+            ) : null}
 
-        {hasImages ? (
-          <MessageImages
-            images={message.images!}
-            onOpenActions={onOpenActions}
-            style={hasText ? styles.images : styles.imagesAlone}
-            canRemoveImages={Boolean(onRemoveImage) && message.authorId === currentUserId}
-            onRemoveImage={onRemoveImage}
-            onDeleteMessage={onDeleteMessage}
-            isOnlyContent={!hasText && (message.images?.length ?? 0) === 1}
-          />
-        ) : null}
-
-        {canShowReactions ? (
-          <MessageReactionRow
-            reactions={message.reactions ?? {}}
-            mediaReactions={message.mediaReactions}
-            currentUserId={currentUserId}
-            onToggleReaction={onToggleReaction!}
-            onAddReaction={onAddReaction!}
-            onToggleMediaReaction={onToggleMediaReaction}
-            onOpenMediaReaction={onOpenMediaReaction}
-            onLongPress={onOpenActions}
-            addReactionLabel={getAddReactionLabel(message)}
-          />
-        ) : null}
+            {canShowReactions ? (
+              <MessageReactionRow
+                reactions={message.reactions ?? {}}
+                mediaReactions={message.mediaReactions}
+                currentUserId={currentUserId}
+                onToggleReaction={onToggleReaction!}
+                onAddReaction={onAddReaction!}
+                onToggleMediaReaction={onToggleMediaReaction}
+                onOpenMediaReaction={onOpenMediaReaction}
+                onLongPress={onOpenActions}
+                addReactionLabel={getAddReactionLabel(message)}
+              />
+            ) : null}
+          </View>
+          {isContinuation && canInteract ? (
+            <Pressable
+              onPress={onOpenActions}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Message options: ${getMessageSnippet(message)}`}
+              style={[styles.actionsButton, styles.continuationActionsButton]}
+            >
+              <Feather name="more-horizontal" size={16} color={theme.mutedForeground} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -294,6 +306,19 @@ const styles = StyleSheet.create({
   },
   actionsButton: {
     padding: 2,
+  },
+  contentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  content: {
+    flex: 1,
+  },
+  // Same right-edge column as the header's ⋯, centred on the first text line (lineHeight 22,
+  // button 20), with 4 points between it and the text.
+  continuationActionsButton: {
+    marginTop: 1,
+    marginLeft: 4,
   },
   messageText: {
     fontSize: 16,
