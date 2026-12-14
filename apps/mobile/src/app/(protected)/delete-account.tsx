@@ -51,12 +51,27 @@ export default function DeleteAccountScreen() {
     if (!ok) return;
 
     setSubmitting(true);
+    // The write resolves only when the server confirms it. Offline that can take until the phone
+    // reconnects, so after a few seconds we treat it as saved on the phone (Firestore keeps and
+    // sends it) and say so, instead of leaving the button spinning.
+    const write = requestAccountDeletion(currentUser.id, {
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+      appVersion: APP_VERSION,
+    });
+    const QUEUED = Symbol('queued');
     try {
-      await requestAccountDeletion(currentUser.id, {
-        platform: Platform.OS === 'ios' ? 'ios' : 'android',
-        appVersion: APP_VERSION,
-      });
-      addToast({ type: 'success', title: 'Request sent. You can cancel it anytime from Account.' });
+      const outcome = await Promise.race([
+        write,
+        new Promise<typeof QUEUED>((resolve) => setTimeout(() => resolve(QUEUED), 3000)),
+      ]);
+      if (outcome === QUEUED) {
+        write.catch(() => {
+          addToast({ type: 'error', title: "Couldn't send your deletion request. Try again from Account?" });
+        });
+        addToast({ type: 'success', title: "Saved on this phone. We'll send your request when you're back online." });
+      } else {
+        addToast({ type: 'success', title: 'Request sent. You can cancel it anytime from Account.' });
+      }
       router.back();
     } catch {
       addToast({ type: 'error', title: "Couldn't send your request. Try again?" });
