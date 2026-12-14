@@ -3,7 +3,6 @@ import { applySkinTone, emojiMatchKey } from '@/lib/emoji/skinTone';
 import type { EmojiSkinTone, Message, User } from '@/models/types';
 import {
   compareReactionGroupPriority,
-  dedupeSuggestions,
   groupReactionsBySkinTone,
   type SkinToneReactionGroup,
 } from '@/lib/reaction/reaction.utils';
@@ -95,26 +94,40 @@ export function getMessageReactionGroups(
   });
 }
 
-export function getSuggestedMessageReactionEmojis({
+export interface QuickReactionOption {
+  /** What tapping the button toggles: your own variant if you reacted, else the emoji in your tone. */
+  emoji: string;
+  /** You've already reacted with it: shown selected, and tapping it removes your reaction. */
+  selected: boolean;
+}
+
+/**
+ * The quick-reaction row: always `MESSAGE_QUICK_REACTIONS`, in that order, so each emoji sits in the
+ * same spot on every message. An emoji you've reacted with stays in its slot, marked selected.
+ */
+export function getQuickReactionOptions({
   reactions,
   currentUserId,
-  max = 8,
   skinTone = null,
 }: {
-  reactions: Record<string, string[]>;
+  reactions: Record<string, string[]> | undefined;
   currentUserId: string | null;
-  max?: number;
-  /** The user's emoji skin tone; suggestions use it, including emoji others reacted with. */
+  /** The user's emoji skin tone, applied to the emoji that take one. */
   skinTone?: EmojiSkinTone | null;
-}): string[] {
-  const groups = getMessageReactionGroups(reactions, currentUserId, skinTone);
-  // Emoji you already reacted with (in any tone) aren't suggested again.
-  const myKeys = new Set(
-    groups.filter((group) => group.currentUserVariants.length > 0).map((group) => group.key),
-  );
-  const prioritized = groups.map((group) => applySkinTone(group.emoji, skinTone));
-  const defaults = MESSAGE_QUICK_REACTIONS.map((emoji) => { return applySkinTone(emoji, skinTone); });
-  return dedupeSuggestions([...prioritized, ...defaults], myKeys, max);
+}): QuickReactionOption[] {
+  const myVariants = new Map<string, string>();
+  if (currentUserId) {
+    Object.entries(reactions ?? {}).forEach(([variant, userIds]) => {
+      if (userIds.includes(currentUserId)) {
+        myVariants.set(emojiMatchKey(variant), variant);
+      }
+    });
+  }
+
+  return MESSAGE_QUICK_REACTIONS.map((emoji) => {
+    const mine = myVariants.get(emojiMatchKey(emoji));
+    return { emoji: mine ?? applySkinTone(emoji, skinTone), selected: mine !== undefined };
+  });
 }
 
 export function currentUserReactedToMessageEmoji(

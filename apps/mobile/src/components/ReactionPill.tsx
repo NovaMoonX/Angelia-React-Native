@@ -6,6 +6,8 @@ import { useTheme } from '@/hooks/useTheme';
 
 interface ReactionPillProps {
   emojis: string[];
+  /** Emoji (as they appear in `emojis`) shown selected: you've already reacted with them. */
+  selectedEmojis?: string[];
   onSelect: (emoji: string) => void;
   onOpenPicker?: () => void;
   /** Spoken label for each emoji button (screen readers). */
@@ -19,6 +21,7 @@ interface ReactionPillProps {
 
 export function ReactionPill({
   emojis,
+  selectedEmojis,
   onSelect,
   onOpenPicker,
   getEmojiLabel,
@@ -84,17 +87,26 @@ export function ReactionPill({
         contentContainerStyle={[styles.content, { gap, paddingRight: endPadding }]}
       >
         {visibleEmojis.map((emoji) => {
+          const selected = selectedEmojis?.includes(emoji) ?? false;
           return (
             <Pressable
               key={emoji}
               accessibilityRole="button"
               accessibilityLabel={getEmojiLabel?.(emoji)}
+              accessibilityState={{ selected }}
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onSelect(emoji); }}
               style={[
                 styles.emojiButton,
                 {
                   width: buttonSize,
                   height: buttonSize,
+                },
+                // Same selected look as the reaction chips: primary border and a light primary fill.
+                selected && {
+                  borderWidth: 1,
+                  borderRadius: buttonSize / 2,
+                  borderColor: theme.primary,
+                  backgroundColor: `${theme.primary}20`,
                 },
               ]}
             >

@@ -2,14 +2,11 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Modal } from '@/components/ui/Modal';
 import { ReactionPill } from '@/components/ReactionPill';
-import { getSuggestedMessageReactionEmojis } from '@/lib/message/messageReaction.utils';
+import { getQuickReactionOptions } from '@/lib/message/messageReaction.utils';
 import { getQuickReactionLabel } from '@/lib/message/quickReactions';
 import { useAppSelector } from '@/store/hooks';
 import { selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import type { Message } from '@/models/types';
-
-/** Six 44pt buttons and the "more" button fit a 402pt phone without shrinking. */
-const QUICK_REACTION_COUNT = 6;
 
 interface QuickReactionSheetProps {
   visible: boolean;
@@ -39,17 +36,13 @@ export function QuickReactionSheet({
     return null;
   }
 
-  const emojis = getSuggestedMessageReactionEmojis({
-    reactions: message.reactions ?? {},
-    currentUserId,
-    max: QUICK_REACTION_COUNT,
-    skinTone,
-  });
+  const options = getQuickReactionOptions({ reactions: message.reactions, currentUserId, skinTone });
 
   return (
     <Modal isOpen={visible} onClose={onClose} title="Add reaction">
       <ReactionPill
-        emojis={emojis}
+        emojis={options.map((option) => option.emoji)}
+        selectedEmojis={options.filter((option) => option.selected).map((option) => option.emoji)}
         onSelect={(emoji) => {
           onSelectReaction(emoji);
           onClose();

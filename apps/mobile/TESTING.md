@@ -474,7 +474,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 ### Defaults and quick reactions
 
 - [ ] Post reaction picker, post detail quick row, and conversation pickers all offer 😂
-- [ ] Long-press a message → the menu's quick row offers ❤️ 😂 👍 👎 ‼️ ❓ 😮 😢 (then 🎉), minus any you've already used, up to 8
+- [ ] Long-press a message → the menu's quick row is always ❤️ 👍 👎 ‼️ ❓ 😮, in that order, on every message; one you've reacted with stays in its slot, shown selected (tap it to remove your reaction)
 
 ### Scaling and states
 
@@ -494,8 +494,8 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 - [ ] Message with reactions → the add-reaction button sits at the end of the chip row, as tall as the chips (32pt) and vertically centred with them
 - [ ] Tap the add-reaction button → an "Add reaction" sheet opens with six emoji and a "more" button (not the full picker); on a 402pt phone nothing is squeezed, each button is easy to hit
-- [ ] The quick row uses your skin tone (set 🏾 in Account → 👍 shows as 👍🏾), and skips any emoji you already used on that message
-- [ ] An emoji others used on this message (say 🔥) leads the row
+- [ ] The quick row uses your skin tone (set 🏾 in Account → 👍 shows as 👍🏾), and is the same six in the same order on every message (👍 never moves)
+- [ ] An emoji you already reacted with stays in its slot with the chips' selected look (primary border and tint); tapping it removes your reaction and the sheet closes
 - [ ] Tap a quick emoji → the sheet closes and your reaction appears as a chip (or joins the existing one)
 - [ ] Tap "more" → the full emoji picker opens for the same message; pick one → it reacts and closes
 - [ ] Tapping an existing chip still toggles your reaction (no sheet); long-press on a chip or the button still opens the message menu
