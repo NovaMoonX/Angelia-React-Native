@@ -1,6 +1,6 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/video-phase-1 (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
+**Branches:** feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84)  
 **Last updated:** December 13, 2026
 
 ---
@@ -36,7 +36,13 @@ Use the iPhone when:
 
 | # | Feature | Section |
 |---|---|---|
-| 1 | Videos: 60 s limit, iOS converts gallery videos to 1080p, size checks, friendly failure messages, camera at 1080p | [Feature 15](#feature-15-video-phase-1-limits-1080p-and-friendly-failures) |
+| 1 | Videos: 60 s limit, iOS converts gallery videos to 1080p, size checks, friendly failure messages, camera at 1080p | [Feature 16](#feature-16-video-phase-1-limits-1080p-and-friendly-failures) |
+
+**New in `fix/keep-image-transparency`** (JavaScript only, ships over the air; no new native build needed):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Transparent and animated images (PNG, WebP, iPhone stickers) keep their look in messages and posts | [Feature 15](#feature-15-transparent-and-animated-images-keep-their-look) |
 
 **New in `feature/message-images-gifs`** (test these before merge):
 
@@ -552,7 +558,37 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
-## Feature 15: Video Phase 1 (Limits, 1080p, and Friendly Failures)
+## Feature 15: Transparent and Animated Images Keep Their Look
+
+**Branch:** fix/keep-image-transparency (JS only, ships over the air; no native build needed). **Devices:** Android and iPhone: the image pickers and the HEIC conversion differ by platform.
+
+### Setup
+- Put these on the device (Photos / Files / Downloads): a transparent PNG (a cut-out with a clear background), a transparent WebP, an animated WebP, an animated PNG (APNG), a normal opaque JPEG and an opaque PNG screenshot. On iPhone also make a sticker: long-press a subject in Photos → "Add Sticker" / "Copy", then save it back to Photos.
+- A post you can open the conversation on (and a private note thread), plus a light and a dark theme.
+
+### Android
+- [ ] Conversation → add photo → the transparent PNG → send → the photo in the message shows the card colour behind the see-through parts, **not black**; tap it → full screen still shows it correctly
+- [ ] Same with the transparent WebP
+- [ ] The animated WebP and the APNG → send → they keep animating in the message (and in the viewer), not a still first frame
+- [ ] The opaque JPEG and the PNG screenshot → send → look as before (compressed, no visible change)
+- [ ] New post → Gallery → the transparent PNG → post → the feed card and post detail show the see-through background, not black
+- [ ] Switch between light and dark theme → the transparent image shows the theme's colour behind it each time
+- [ ] Private note thread → send the transparent PNG → same result as in the conversation
+
+### iPhone
+- [ ] The sticker saved in Photos (HEIC with transparency) → send in a message → it arrives with a transparent background, not a black box
+- [ ] A normal HEIC photo → still sends as a regular compressed photo
+- [ ] Transparent PNG and animated WebP as on Android
+
+### Edge cases
+- [ ] A transparent PNG larger than 1920 px on its longest side → it sends (resized) and keeps its transparency
+- [ ] A very large transparent image near the limit → either sends, or shows the "under 15 MB" message for messages / the "over 10MB" skip toast for posts (no crash)
+- [ ] An image whose file extension doesn't match its content (rename a PNG to `.jpg`) → still sends and shows correctly
+- [ ] Open the same conversation on a phone still on 1.0.10 (not updated) → the transparent PNG and the animated WebP render (transparent over the card colour; WebP animates)
+
+---
+
+## Feature 16: Video Phase 1 (Limits, 1080p, and Friendly Failures)
 
 **Branch:** feature/video-phase-1. **Devices:** iPhone **and** Android (they differ on purpose). **Setup:** needs no new native build (existing 1.0.10 build plus this JS). Sample clips on the device: a 90 s video, a 4K/HDR iPhone clip (about 30 s), an original over 150 MB (any phone), a clip between 45 s and 60 s, a corrupt or cloud-only (not downloaded) video if you have one. Deploy `storage.rules` before the rules checks.
 
