@@ -4,6 +4,8 @@
 
 Angelia is a warm, playful, and encouraging app. All user-facing copy — placeholders, labels, empty states, toasts, and prompts — should reflect that energy. Avoid formal, corporate, or overly serious language. Write like a friendly, enthusiastic teammate.
 
+
+**Errors and limits are written like the rest of the app.** Every failure a person can hit says what happened and what they can do next, in the app's warm tone ("That video is a bit long. Videos can be up to 3 minutes. Trim it or pick another."), never a raw error, a code, or silence. Tell a limit before the work where possible, at pick time rather than after an upload. Show the message where the failed thing is, with the fix or retry as its action, and never lose what the person made: drafts survive, and retries don't duplicate. Each PR lists these states in its "When it fails" section (`pr-wrap-up` step 4).
 ## Terminology
 
 - Use **"Circle"** instead of "Channel" in all user-facing text.
@@ -256,7 +258,13 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 
 **⚠️ CRITICAL:** Before marking a user-facing branch task complete, verify the `/docs` feature doc exists (or is updated) alongside `BETA_UPDATE_NOTES.txt`, `BRANCH_NARRATIVE.md`, and `TESTING.md`.
 
-**Steps left after merging** (a one-time production job such as a backfill, a console setting, a check on a phone once the release lands) go into `apps/mobile/RELEASE_TASKS.md` in the same PR, not only in the PR body. The release run and `npm run release:check` list the open ones.
+**Steps left after merging go into `apps/mobile/RELEASE_TASKS.md` in the same PR**, not only in the PR body; the release run and `npm run release:check` list the open ones. A step left after merging is a one-time production job (such as a backfill), a console setting, or a credential.
+
+**Never ask the owner to reproduce or re-check something an agent can verify.** Agents check behaviour on the simulators and emulators before a PR is ready. The owner is asked only for:
+- what needs them: credentials, store and console steps, decisions
+- what only production or a real device can show: real push delivery, real-device signing, store review, live data a script changed
+
+Each of those is given as a script to run, where one can be written.
 
 ### App-specific docs (`apps/mobile/docs/`)
 
@@ -348,6 +356,7 @@ The top callout area in the Notifications screen is a **release-scoped, one-time
 - An **existing feature is removed or significantly changed** — remove or reword the relevant bullet.
 - The **value proposition or positioning changes** (e.g. new target audience, new differentiator).
 - A **policy URL changes** (privacy policy, data deletion page).
+- A **third-party service, SDK that contacts a server of its own, or new kind of personal data** is added or changed: update the **Privacy** section here, the privacy policy page (`apps/web/src/screens/PrivacyPolicy.tsx`, with its `EFFECTIVE_DATE`) and `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md` (services table, Apple "App Privacy" and Google Play "Data safety" answers, last-reviewed date, changelog) in the same PR, and add an owner item to `apps/mobile/RELEASE_TASKS.md` to re-submit the store privacy answers when any of them changed.
 
 When updating, preserve the casual, warm, and welcoming tone. Write like a friendly teammate explaining the app — avoid corporate or formal language. Lead with the user's problem, not the feature list.
 

@@ -62,4 +62,4 @@ Cloud Functions only (ships with the merge). No rules or index changes.
 
 ## Manual test
 
-`apps/mobile/TESTING.md` → Feature 15; `apps/mobile/NOTIFICATION_TESTING.md` → "Badge and clearing pushes from the tray".
+`apps/mobile/TESTING.md` → Feature 16; `apps/mobile/NOTIFICATION_TESTING.md` → "Badge and clearing pushes from the tray".
