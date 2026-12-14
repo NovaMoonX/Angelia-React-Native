@@ -36,9 +36,12 @@ export function RootCrashScreen({ error, onRetry }: RootCrashScreenProps) {
         <Button onPress={onRetry}>Try again</Button>
       </View>
 
-      <Text style={[styles.errorMessage, { color: theme.mutedForeground }]} numberOfLines={4} selectable>
-        {error.message || 'Unknown error'}
-      </Text>
+      {/* The raw message is for developers: people get the version line below to quote to support. */}
+      {__DEV__ ? (
+        <Text style={[styles.errorMessage, { color: theme.mutedForeground }]} numberOfLines={4} selectable>
+          {error.message || 'Unknown error'}
+        </Text>
+      ) : null}
 
       <VersionLine />
     </View>
