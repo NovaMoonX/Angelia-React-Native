@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
@@ -54,6 +54,11 @@ export function useDataListenerNotifications() {
   // Not a selector on uploads.byPostId: progress ticks would re-render this root hook. The error
   // text is only needed at the moment a post flips to 'error', so it is read from the store then.
   const store = useStore<RootState>();
+  // Read when a post finishes uploading: while the "Upload started!" screen is still up, it already
+  // says what is happening, and a "live" toast over it would contradict it.
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   const incomingConnectionRequests = useAppSelector((state) => state.connections.incomingRequests);
   const incomingJoinRequests = useAppSelector((state) => state.invites.incoming);
   const incomingCircleInvites = useAppSelector((state) => state.invites.incomingCircleInvites);
@@ -517,7 +522,7 @@ export function useDataListenerNotifications() {
     if (appIsActive) {
       Object.entries(nextStatuses).forEach(([postId, nextStatus]) => {
         const prevStatus = ownPostStatusRef.current[postId];
-        if (prevStatus === 'uploading' && nextStatus === 'ready') {
+        if (prevStatus === 'uploading' && nextStatus === 'ready' && pathnameRef.current !== '/post/uploading') {
           addToast({
             type: 'success',
             title: 'Your post is live! 🎉',
