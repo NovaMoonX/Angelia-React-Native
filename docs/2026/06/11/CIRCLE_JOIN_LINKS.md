@@ -13,7 +13,7 @@ Custom Circle invite links and QR codes now land on a single public screen that 
 | Public preview | `publicChannelInvites/{inviteCode}` — sanitized metadata readable without auth |
 | Unified entry screen | `circle-invite-link` — shared by web links, deep links, QR scan, and manual code lookup |
 | Server validation | Join requests verify invite code, host, and channel still exist |
-| Backfill | One-time Cloud Function for circles created before preview sync shipped |
+| Server sync | `syncPublicChannelInvitePreview` trigger keeps previews right for Hosts on any app version |
 | Conversation nesting | Depth-2 replies keep root lineage (`rootId` / `grandparentId`) — separate from invite flow but ships on same branch |
 
 ## User flows
@@ -70,6 +70,8 @@ Document ID is the **uppercase** invite code. Mirrors `PublicChannelInvitePrevie
 
 `deletePublicChannelInvitePreview` runs when a custom circle is marked for deletion.
 
+These make the preview instant for Hosts on 1.0.10+. The server trigger below produces the same result for every version.
+
 ### Firestore security rules
 
 ```
@@ -123,40 +125,33 @@ Link helpers live in `src/lib/links.ts` (`getInviteShareLink`, `getInviteDeepLin
 | `src/store/actions/inviteActions.ts` | `sendJoinRequest`, `processPendingInvite` |
 | `firestore.rules` | `publicChannelInvites` + `channelJoinRequests` rules |
 
-## One-time backfill (existing circles)
+## Server sync (`syncPublicChannelInvitePreview`)
 
-Circles created **before** preview sync shipped have no `publicChannelInvites` doc until the host next edits the circle or regenerates the code. Deploy and run the backfill function once:
+The client writes the preview right after the channel (so a new link works instantly), but only Hosts on 1.0.10+ do. A Host on 1.0.9 creates circles with no preview, and previews went stale on rename, code refresh and delete (`deleteMarkedChannels` never cleared them). So the Cloud Function `syncPublicChannelInvitePreview` (`onDocumentWritten('channels/{channelId}')`, `apps/mobile/functions/src/index.ts`) is the source of truth for every app version. The client writes stay as they are.
 
-```bash
-npm run deploy:functions
-```
+| Channel event | Preview write |
+|---|---|
+| Created or updated, active custom circle (not `isDaily`, has `inviteCode`, `markedForDeletionAt == null`) | Write `publicChannelInvites/{INVITECODE}` with the same shape the client writes, only if it is missing or any field differs |
+| Invite code changed | Delete the old code's preview, only if it still points at this circle |
+| `markedForDeletionAt` set | Delete the preview (only if it points at this circle) |
+| Circle became ineligible (`isDaily`, code cleared) | Same |
+| Channel document deleted (`deleteMarkedChannels`, or by hand) | Same |
+| Daily circle, or no `inviteCode` | Nothing |
 
-Dry run:
+How it stays safe:
 
-```bash
-PROJECT_ID=angelia-020726
-TOKEN=$(gcloud auth print-identity-token)
-curl -X POST \
-  -H "Authorization: Bearer $TOKEN" \
-  "https://us-central1-${PROJECT_ID}.cloudfunctions.net/backfillPublicChannelInvitePreviews?dryRun=true"
-```
+- It re-reads the channel inside a Firestore transaction and builds the preview from that, not from the event payload, so a late or retried event can't write an older state over a newer one. Running it twice changes nothing.
+- A preview is only ever deleted when its `channelId` is this circle, and a code that already belongs to a different circle's preview is never taken over (logged and skipped).
+- Admin SDK writes bypass `firestore.rules`; the rules still gate the client writes.
+- Subscriber joins and leaves also fire it, so `subscriberCount` stays right for Hosts on any version (the client only refreshes it when the Host edits the circle).
 
-Execute:
-
-```bash
-curl -X POST \
-  -H "Authorization: Bearer $TOKEN" \
-  "https://us-central1-${PROJECT_ID}.cloudfunctions.net/backfillPublicChannelInvitePreviews"
-```
-
-See `apps/mobile/functions/README.md` for full details. Safe to re-run (idempotent overwrite). Delete the function after a successful production run if desired.
+The one-time `backfillPublicChannelInvitePreviews` ran on 2026-12-11 for circles that predate previews and was removed (`apps/mobile/docs/one-time-scripts.md`). The trigger only acts when a circle is written: a circle that predates the trigger and is never touched keeps whatever preview it has until its next write.
 
 ## Deploy checklist
 
 1. `npm run deploy:rules` — includes `publicChannelInvites` rules
-2. `npm run deploy:functions` — includes `backfillPublicChannelInvitePreviews`
-3. Run backfill once in production (see above)
-4. Ship mobile app 1.0.10
+2. `npm run deploy:functions` — includes `syncPublicChannelInvitePreview` (a new Firestore trigger; the first deploy only creates it, no data changes)
+3. Ship mobile app 1.0.10
 
 No new composite Firestore indexes are required for preview lookup (single-document read by id).
 
@@ -168,7 +163,7 @@ No new composite Firestore indexes are required for preview lookup (single-docum
 4. **QR** — scan circle QR from Account → same screen as web link.
 5. **Join-channel** — enter valid 8-char code from Subscribed tab → confirm card → request sends.
 6. **Member state** — open link while already subscribed → "already a member" message.
-7. **Backfill** — pick a circle that predates the feature, run backfill, confirm link works without host editing circle.
+7. **Older Host** — create a circle with a Host on 1.0.9 (or write a `channels` doc with no preview, as in the emulator probe) → the preview appears within seconds; rename it, refresh the code, or mark it for deletion → the preview follows.
 
 ## Related docs
 
@@ -176,4 +171,4 @@ No new composite Firestore indexes are required for preview lookup (single-docum
 - `apps/mobile/TESTING.md` — Feature 6 manual QA checklist
 - `apps/mobile/BRANCH_NARRATIVE.md` — reviewer narrative (appended section)
 - `versions/1.0.10.txt` — production release notes
-- `apps/mobile/functions/README.md` — backfill function runbook
+- `apps/mobile/functions/README.md` — `syncPublicChannelInvitePreview` trigger

@@ -47,6 +47,11 @@
     "emulators": "npm --prefix functions run build && firebase emulators:start --project angelia-020726 --only auth,firestore,functions,storage",
     "seed": "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9109 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9209 GCLOUD_PROJECT=angelia-020726 tsx scripts/seed.ts",
     "seed:reset": "npm run seed -- --reset",
+    "account-deletion": "tsx scripts/accountDeletion.ts",
+    "account-deletion:emulator": "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9109 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9209 GCLOUD_PROJECT=angelia-020726 tsx scripts/accountDeletion.ts",
+    "test:rules:account-deletion": "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9109 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 GCLOUD_PROJECT=angelia-020726 tsx scripts/testAccountDeletionRules.ts",
+    "test:account-deletion": "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9109 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9209 GCLOUD_PROJECT=angelia-020726 tsx scripts/testAccountDeletion.ts",
+    "test:storage-upload": "FIREBASE_AUTH_EMULATOR_HOST=${FIREBASE_AUTH_EMULATOR_HOST:-127.0.0.1:9109} FIRESTORE_EMULATOR_HOST=${FIRESTORE_EMULATOR_HOST:-127.0.0.1:8090} FIREBASE_STORAGE_EMULATOR_HOST=${FIREBASE_STORAGE_EMULATOR_HOST:-127.0.0.1:9209} GCLOUD_PROJECT=angelia-020726 tsx scripts/proveVideoUpload.ts",
     "release:publish-version": "tsx scripts/publishAppVersion.ts",
     "release:wait-testflight": "tsx scripts/waitForTestFlight.ts",
     "release:distribute-testflight": "tsx scripts/distributeTestFlight.ts",
@@ -55,7 +60,9 @@
     "release:check-access": "tsx scripts/checkReleaseAccess.ts",
     "release:check-whats-new": "tsx scripts/checkWhatsNew.ts",
     "release:ota": "bash scripts/releaseOta.sh",
-    "release:rollback-version": "tsx scripts/rollbackAppVersion.ts"
+    "release:rollback-version": "tsx scripts/rollbackAppVersion.ts",
+    "release:setup-deletion-alert": "bash scripts/setupDeletionAlert.sh",
+    "test:deletion-alert": "tsx scripts/testDeletionAlert.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

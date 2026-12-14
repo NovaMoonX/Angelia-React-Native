@@ -15,7 +15,7 @@ import {
   setUsers,
   setCurrentUserNotificationSettings,
 } from '@/store/slices/usersSlice';
-import { setUserInboxItems } from '@/store/slices/userInboxSlice';
+import { setUserInboxItems, setUserInboxRecentItems } from '@/store/slices/userInboxSlice';
 import {
   setIncomingRequests,
   setOutgoingRequests,
@@ -503,14 +503,17 @@ export function useDataListenerRealtimeData() {
       userInboxUnsubRef.current = null;
       setRawInboxItems(null);
       dispatch(setUserInboxItems([]));
+      dispatch(setUserInboxRecentItems(null));
       return;
     }
 
     userInboxUnsubRef.current?.();
     // Drop the previous user's items so the filter effect can't re-dispatch them.
     setRawInboxItems(null);
-    userInboxUnsubRef.current = subscribeToUserInbox(currentUser.id, (items) => {
+    dispatch(setUserInboxRecentItems(null));
+    userInboxUnsubRef.current = subscribeToUserInbox(currentUser.id, (items, allItems) => {
       setRawInboxItems(items);
+      dispatch(setUserInboxRecentItems(allItems));
     });
 
     return () => {
