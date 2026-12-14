@@ -1676,17 +1676,22 @@ export async function cancelAccountDeletion(uid: string): Promise<void> {
   });
 }
 
-/** Live view of the signed-in user's deletion request; `null` when they never made one. */
+/**
+ * Live view of the signed-in user's deletion request; `null` when they never made one.
+ * `hasPendingWrites` is true while the request is only saved on this phone (offline), so the
+ * screen doesn't say "sent" for something that hasn't been sent.
+ */
 export function subscribeToAccountDeletionRequest(
   uid: string,
-  callback: (request: AccountDeletionRequest | null) => void,
+  callback: (request: AccountDeletionRequest | null, hasPendingWrites: boolean) => void,
   onError?: (error: Error) => void,
 ): () => void {
   return onSnapshot(
     doc(getDb(), 'accountDeletionRequests', uid),
+    { includeMetadataChanges: true },
     (snap) => {
       if (!snap) return;
-      callback(snap.exists ? (snap.data() as AccountDeletionRequest) : null);
+      callback(snap.exists ? (snap.data() as AccountDeletionRequest) : null, snap.metadata.hasPendingWrites);
     },
     (error) => { onError?.(error); },
   );

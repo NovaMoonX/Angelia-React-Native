@@ -15,7 +15,7 @@ Branch `feature/account-deletion-request`. Related: [docs/store/PRIVACY_AND_DATA
 
 1. **Account** tab, bottom: a red "Delete account" row (hidden in demo mode) next to "Privacy policy" and "What's new".
 2. The **Delete account** screen (`src/app/(protected)/delete-account.tsx`) lists what goes (profile, posts and their media, messages, private notes and reactions, connections, Circle memberships, and any Circle they host), says "within 14 days", "until then Angelia works as usual", "you can cancel from Account".
-3. "Request account deletion" opens a destructive confirm (`useActionModal().confirm`), then writes the request.
+3. "Request account deletion" opens a destructive confirm (`useActionModal().confirm`) that says "We'll email you to confirm before anything is deleted", then writes the request. Offline, the write is queued on the phone and the card says "Saved on this phone. We'll send your request when you're back online." until it syncs (the listener reads `metadata.hasPendingWrites`).
 4. **Account** then shows a card instead of the row: "Deletion requested on <date>. We'll delete your account and everything in it within 14 days. Until then, Angelia works as usual." with **Cancel request**. When we have started (`processing`) it reads "Deleting your account" and cannot be cancelled.
 
 ## Data model
@@ -38,10 +38,10 @@ The Cloud Functions types are unaffected (no Function reads this collection), so
 Narrower than nothing, wider than before only for the person's own document: before, the collection was denied by the default rule.
 
 - **read**: the person, their own document only (no listing).
-- **create**: the person, own uid, `status == 'requested'`, exactly the six fields, `platform` ios/android, `appVersion` under 32 characters, `requestedAt` within 10 minutes of the server time (so a request can't be backdated to look overdue), `cancelledAt`/`processedAt` null.
+- **create**: the person, own uid, `status == 'requested'`, exactly the six fields, `platform` ios/android, `appVersion` under 32 characters, `requestedAt` within 24 hours of the server time (a wrong phone clock still works; a request can't be backdated by weeks to look overdue), `cancelledAt`/`processedAt` null.
 - **update**: the person, in two cases only: `requested` -> `cancelled` (touching only `status` and `cancelledAt`), or `cancelled` -> `requested` (a fresh request that passes the same checks as a create).
 - **delete**: nobody. `processing` and `deleted` are written only by the Admin SDK, which is why a person can't cancel once we start.
-- Proved with real emulator ID tokens: `npm run test:rules:account-deletion` (`scripts/testAccountDeletionRules.ts`), 43 checks, including backdated, future-dated and over-long values and another person reading, creating or cancelling theirs, signed out, tampering with fields and statuses, and every attempt after `processing`/`deleted`.
+- Proved with real emulator ID tokens: `npm run test:rules:account-deletion` (`scripts/testAccountDeletionRules.ts`), 44 checks, including `requestedAt` 25 hours off or weeks back (refused) and 11 minutes off (allowed), over-long values and another person reading, creating or cancelling theirs, signed out, tampering with fields and statuses, and every attempt after `processing`/`deleted`.
 
 ### Older app versions
 
@@ -131,13 +131,36 @@ When a request arrives (nothing tells you yet; see below), from `apps/mobile`:
 gcloud auth application-default login      # once
 npm run account-deletion -- list --production
 npm run account-deletion -- process <uid> --production           # read the dry run; it shows their email
-# confirm with the person (they asked in the app; the email is theirs), then:
+# confirm with the person by email (see "Confirming with the person" below), then:
 npm run account-deletion -- process <uid> --production --apply
 # an hour later, sweep anything written with a token that was still valid:
 npm run account-deletion -- process <uid> --production --apply
 ```
 
 Do it inside the 14 days; `list` marks late ones `OVERDUE`.
+
+### Confirming with the person
+
+The app and the web page both promise "We'll email you to confirm before anything is deleted", so no one is deleted without this step. Send it from the support address (`angelia-support@moondreams.dev`) to the email the dry run prints, soon after the request arrives (day 0 to 2, so there is room inside the 14 days).
+
+Template:
+
+> Subject: Confirm your Angelia account deletion
+>
+> Hi <first name>,
+>
+> We got your request to delete your Angelia account. Before we do anything, please reply to this email with "Yes, delete my account" to confirm it was you.
+>
+> Once you confirm, we'll delete your account and everything in it, and it can't be undone. If you didn't ask for this, or you changed your mind, you can cancel the request in the app under Account, or just tell us here.
+>
+> The Angelia team
+
+What to do:
+
+- **They reply yes:** run the `--apply` steps above, then email "Your Angelia account has been deleted" so they know it's done.
+- **They reply no, or cancel in the app:** don't delete. A cancelled request is refused by the script anyway.
+- **No reply: owner decision, recommended default is to proceed after 7 days.** They asked inside the signed-in app, so the request itself is strong evidence it was them, and the 14 days we promised don't pause while we wait. Send one reminder at day 4, then run `--apply` on day 7 if there is still no reply and the request is still `requested`. Keep the email thread as the record. If the owner would rather never delete without a yes, say so and this section changes to "wait, remind at day 7, and tell them it will stay open until they reply", which breaks the 14-day promise.
+- **The email bounces or is a Hide My Email relay that no longer forwards:** treat it as no reply and follow the same 7 days.
 
 ### Google Analytics and Crashlytics (applies once analytics ships, 1.0.11)
 
@@ -151,7 +174,7 @@ The script prints this checklist after every `--apply`. The 14 days we promise c
 
 ## Testing (emulators)
 
-- `npm run test:rules:account-deletion`: the rules, 43 checks.
+- `npm run test:rules:account-deletion`: the rules, 44 checks.
 - `npm run seed:reset && npm run test:account-deletion`: end to end. Adds extra data the seed doesn't reach (Alex's reaction, message and photo on Jamie's post, a Circle Jamie hosts with Alex as a member, Jamie's post in Alex's Circle, a connection request, feedback, a notification, an inbox item, Storage files), has Alex create his request **as himself through the rules**, runs the script (list, dry run, `--apply`, `--apply` again), then checks: the dry run changed nothing; no document path, field or Storage file still names Alex (except his request, marked `deleted`); his Circles and the posts in them are gone; every document that doesn't involve him is byte-identical; Jamie's and Sam's accounts, Daily Circles, posts, messages and photos are intact with only Alex's reactions and membership removed; the second `--apply` finds 0 steps and changes nothing. Run it, then `npm run seed:reset` to bring Alex back.
 
 ## Telling the owner a request came in

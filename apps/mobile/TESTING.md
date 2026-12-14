@@ -559,11 +559,12 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 ### Request, status and cancel
 
 - [ ] Account tab, bottom: "Privacy policy", "What's new" with the version under it, then a red "Delete account" row; all three centred rows share one left/right edge and are 44pt tall
-- [ ] Tap "Delete account" → the screen lists what is deleted (profile, posts, messages, reactions, connections, Circles you host) and how it works (14 days, cancel from Account); the bullets line up; nothing clips at the largest font size
-- [ ] Tap "Request account deletion" → a confirm with a red "Request deletion" button → Cancel keeps you on the screen with nothing written
+- [ ] Tap "Delete account" → the screen lists what is deleted (profile, posts, messages, reactions, connections, Circles you host) and how it works (14 days, "We'll email you to confirm before anything is deleted", cancel from Account); the bullets line up; nothing clips at the largest font size
+- [ ] Tap "Request account deletion" → a confirm that says "We'll email you to confirm before anything is deleted", with a red "Request deletion" button → Cancel keeps you on the screen with nothing written
 - [ ] Confirm → toast, back to Account; the red row is replaced by an "Account deletion requested" card at the very top of Account (above the profile card) with today's date, "within 14 days" and a filled "Cancel request" button
 - [ ] In the Emulator UI, `accountDeletionRequests/{uid}` has `status: requested`, `platform`, `appVersion`, `requestedAt`, `cancelledAt: null`
 - [ ] The app keeps working while requested (feed, posting, messages)
+- [ ] Airplane mode, then request deletion → the card reads "Saved on this phone. We'll send your request when you're back online." (not "requested"); turn the connection back on → it switches to the normal "Deletion requested on <date>..." text
 - [ ] Kill and reopen the app → the status card is still there
 - [ ] "Cancel request" → toast; the card goes; the "Delete account" row is back; the document says `cancelled`
 - [ ] Request again after cancelling → works (`requestedAt` is new)
@@ -578,7 +579,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ### Rules and the deletion script (emulators)
 
-- [ ] `npm run test:rules:account-deletion` → every check passes (includes backdated or future `requestedAt` and over-long `appVersion` being refused)
+- [ ] `npm run test:rules:account-deletion` → every check passes (includes `requestedAt` 25 hours off or a week back being refused, 11 minutes off being allowed, and over-long `appVersion` being refused)
 - [ ] `npm run seed:reset`, then `npm run test:account-deletion` → every check passes (it deletes Alex; reseed after). It covers: a cancel before the script starts (apply refuses, nothing deleted), a cancel after the lock (refused by the rules), a message naming a crafted Storage prefix (other people's files survive) and a note naming Alex as host (it survives)
 - [ ] `npm run account-deletion:emulator -- list` shows the request you made in the app; `-- process <uid>` prints a dry run and changes nothing
 

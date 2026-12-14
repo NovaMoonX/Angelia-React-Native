@@ -35,7 +35,7 @@ export default function DeleteAccountScreen() {
   const { confirm } = useActionModal();
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const isDemo = useAppSelector((state) => state.demo.isActive);
-  const { request, loaded } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
+  const { request, loaded, pendingSync } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
 
   const hasActiveRequest = request?.status === 'requested' || request?.status === 'processing';
@@ -44,7 +44,7 @@ export default function DeleteAccountScreen() {
     if (!currentUser) return;
     const ok = await confirm({
       title: 'Request account deletion?',
-      message: `We'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days. You can cancel until then.`,
+      message: `We'll email you to confirm before anything is deleted. Then we'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days. You can cancel until then.`,
       confirmText: 'Request deletion',
       destructive: true,
     });
@@ -90,12 +90,12 @@ export default function DeleteAccountScreen() {
 
         <Text style={[styles.sectionTitle, { color: theme.foreground }]}>How it works</Text>
         <Text style={[styles.body, { color: theme.mutedForeground }]}>
-          {`We delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days of your request. Until then Angelia works as usual, and you can cancel the request from Account. Once we've started deleting, it can't be undone.`}
+          {`We delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days of your request. We'll email you to confirm before anything is deleted. Until then Angelia works as usual, and you can cancel the request from Account. Once we've started deleting, it can't be undone.`}
         </Text>
 
         {/* Until the request's status loads, the button shows its loading state rather than nothing. */}
         {loaded && hasActiveRequest && request && currentUser ? (
-          <AccountDeletionStatusCard uid={currentUser.id} request={request} style={styles.statusCard} />
+          <AccountDeletionStatusCard uid={currentUser.id} request={request} pendingSync={pendingSync} style={styles.statusCard} />
         ) : (
           <Button
             variant="destructive"

@@ -41,7 +41,8 @@ export default function DataDeletion() {
             <strong>Delete account</strong>, read what will be deleted, and confirm. Your request is
             saved and shown in Account, and you can cancel it there until we start. Angelia keeps
             working as usual in the meantime. We will delete your account and everything in it
-            within <strong>14 days</strong> of your request.
+            within <strong>14 days</strong> of your request. We&apos;ll email you to confirm before
+            anything is deleted.
           </p>
           <p>
             <strong>By email:</strong> if you can&apos;t open the app, or no longer have it, send an

@@ -55,7 +55,7 @@ export function AccountTab() {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
 
   const feedbackFormUrl = mobileAppConfig?.feedbackForm.url ?? BETA_FEEDBACK_FORM_URL;
-  const { request: deletionRequest } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
+  const { request: deletionRequest, pendingSync: deletionPendingSync } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
   const hasActiveDeletionRequest = deletionRequest?.status === 'requested' || deletionRequest?.status === 'processing';
 
   if (!currentUser) return null;
@@ -217,7 +217,7 @@ export function AccountTab() {
     <>
       {/* First thing on the tab: it is the only way to cancel and it holds the 14-day clock. Not in demo mode: a demo isn't a real account. */}
       {isDemo || !hasActiveDeletionRequest || !deletionRequest ? null : (
-        <AccountDeletionStatusCard uid={currentUser.id} request={deletionRequest} style={styles.deletionStatusCard} />
+        <AccountDeletionStatusCard uid={currentUser.id} request={deletionRequest} pendingSync={deletionPendingSync} style={styles.deletionStatusCard} />
       )}
 
       <Card style={styles.profileCard}>
