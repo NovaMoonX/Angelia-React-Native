@@ -27,7 +27,7 @@ Current branch highlights (1.0.10):
 - Reactions in different skin tones now share one bubble, like Slack: 👍 and 👍🏾 count together, and tapping adds yours in your own tone.
 - Share photos and GIFs in conversations and private notes — up to 5 at once. Tap one to swipe through them full screen, and unsend any one you change your mind about.
 - GIFs you post now stay animated instead of freezing on the first frame.
-- Adding a reaction to a message is now one tap, like Slack: tap the add-reaction button beside a message's reactions to pick from your quick reactions in your own skin tone, or tap "more" for every emoji.
+- Adding a reaction to a message is now one tap, like Slack: tap the add-reaction button beside a message's reactions to pick from six quick reactions in your own skin tone (always in the same order, with yours highlighted), or tap "more" for every emoji.
 - Messages you send back to back now read as one: your name and photo show once at the top.
 - Tap a post's photo, video or clip to swipe through all its attachments full screen.
 - React with a GIF: the emoji picker on posts and in conversations has a new GIF tab to search, browse what's trending, and find your recents, powered by KLIPY. GIF reactions show as thumbnail chips under the emoji reactions: tap one to add yours (or take it back), hold it to see it full size and who reacted. A message's add-reaction sheet has an "Add a GIF" button, and a post's Host sees "reacted with a GIF" in their notification. Photos and GIFs in a message stay as they were, and GIFs hold still if Reduce Motion is on.

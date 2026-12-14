@@ -6,7 +6,7 @@ import { ReactionPill } from '@/components/ReactionPill';
 import { useTheme } from '@/hooks/useTheme';
 import {
   getMessageReactionDisplayGroups,
-  getSuggestedMessageReactionEmojis,
+  getQuickReactionOptions,
 } from '@/lib/message/messageReaction.utils';
 import { useAppSelector } from '@/store/hooks';
 import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
@@ -58,12 +58,7 @@ export function MessageActionSheet({
     return null;
   }
 
-  const suggestedEmojis = getSuggestedMessageReactionEmojis({
-    reactions: message.reactions ?? {},
-    currentUserId,
-    max: 8,
-    skinTone,
-  });
+  const quickReactions = getQuickReactionOptions({ reactions: message.reactions, currentUserId, skinTone });
   // Chips on the message are kept short ("You, Jamie C. +4"); the full list of who reacted lives here.
   const reactionGroups = getMessageReactionDisplayGroups(message.reactions, usersMap, currentUserId, skinTone);
 
@@ -71,7 +66,8 @@ export function MessageActionSheet({
     <Modal isOpen={visible} onClose={onClose} title="Message options">
       <View style={styles.content}>
         <ReactionPill
-          emojis={suggestedEmojis}
+          emojis={quickReactions.map((option) => option.emoji)}
+          selectedEmojis={quickReactions.filter((option) => option.selected).map((option) => option.emoji)}
           onSelect={(emoji) => {
             onSelectReaction(emoji);
             onClose();
