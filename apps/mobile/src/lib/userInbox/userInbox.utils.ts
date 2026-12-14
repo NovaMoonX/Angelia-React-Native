@@ -106,7 +106,9 @@ export function getUserInboxItemLabel(item: UserInboxItem): string {
   case 'private_note_reply':
     return `${formatInboxPersonName(item.senderFirstName, item.senderLastName)} replied in a private note`;
   case 'post_reaction':
-    return `${formatInboxPersonName(item.reactorFirstName, item.reactorLastName)} reacted to your post`;
+    return item.mediaKind === 'gif'
+      ? `${formatInboxPersonName(item.reactorFirstName, item.reactorLastName)} reacted to your post with a GIF`
+      : `${formatInboxPersonName(item.reactorFirstName, item.reactorLastName)} reacted to your post`;
   case 'conversation_message':
     return `${formatInboxPersonName(item.senderFirstName, item.senderLastName)} sent a message on your post`;
   case 'private_note':

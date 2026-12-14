@@ -38,9 +38,11 @@ import { EmojiPicker } from '@/components/EmojiPicker';
 import { NewPostsPill } from '@/components/NewPostsPill';
 import { hasUserReactedToPost, isPostExpiringSoon } from '@/lib/post/post.utils';
 import { getSuggestedReactionEmojis } from '@/lib/reaction/reaction.utils';
+import { buildMediaReactionKey } from '@/lib/reaction/mediaReaction';
+import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { formatTimeRemaining } from '@/lib/timeUtils';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import { updatePostReactions } from '@/store/actions/postActions';
+import { updatePostReactions, togglePostMediaReaction } from '@/store/actions/postActions';
 import { saveStatus, clearStatus } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
 import {
@@ -165,6 +167,8 @@ export default function FeedScreen() {
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [reactionPickerVisible, setReactionPickerVisible] = useState(false);
 	const [reactionTargetPostId, setReactionTargetPostId] = useState<string | null>(null);
+	// The tab the full picker opens on: the pill's GIF button opens it on GIFs.
+	const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
 	const [activeReactionPillPostId, setActiveReactionPeelPostId] = useState<string | null>(null);
 	const [hasNotificationSettingsNotice, setHasNotificationSettingsNotice] = useState(false);
 	const didRunColdLaunchInitRef = useRef(false);
@@ -414,9 +418,10 @@ export default function FeedScreen() {
 		});
 	}, []);
 
-	const openFeedReactionPicker = useCallback((postId: string) => {
+	const openFeedReactionPicker = useCallback((postId: string, tab: 'emoji' | 'gif' = 'emoji') => {
 		reactionPickerOpenRef.current = true;
 		setReactionTargetPostId(postId);
+		setReactionPickerTab(tab);
 		setReactionPickerVisible(true);
 
 		const targetIndex = filteredPosts.findIndex((post) => {
@@ -494,6 +499,40 @@ export default function FeedScreen() {
 		closeFeedReactionPicker,
 		reactionTargetPostId,
 		submitFeedReaction,
+	]);
+
+	// A GIF picked in the picker's GIF tab: reacts to the post with it (one you already used stays).
+	const handleFeedGifSelect = useCallback(async (gif: GifResult) => {
+		const targetPostId = reactionTargetPostId;
+		const userId = currentUser?.id ?? null;
+		closeFeedReactionPicker();
+		if (!targetPostId || !userId) return;
+
+		const targetPost = posts.find((post) => post.id === targetPostId);
+		if (!targetPost) {
+			addToast({ type: 'error', title: 'That post is no longer available.' });
+			return;
+		}
+		const key = buildMediaReactionKey(gif.source, gif.providerId);
+		if (targetPost.mediaReactions?.[userId]?.[key]) return;
+
+		try {
+			await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: toMediaReactionChoice(gif) })).unwrap();
+			if (showFeedReactionHint) {
+				await markFeedReactionHintUsed();
+			}
+		} catch (err) {
+			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not add your reaction. Try again.' });
+		}
+	}, [
+		addToast,
+		closeFeedReactionPicker,
+		currentUser?.id,
+		dispatch,
+		markFeedReactionHintUsed,
+		posts,
+		reactionTargetPostId,
+		showFeedReactionHint,
 	]);
 
 	const isChannelFiltered = channelFilter.mode === 'specific' && channelFilter.specificIds.length > 0;
@@ -757,6 +796,8 @@ export default function FeedScreen() {
 								onSelect={(emoji) => {
 									void handleFeedReactionSelectFromPill(item.id, emoji);
 								}}
+								onOpenGifPicker={() => openFeedReactionPicker(item.id, 'gif')}
+								openGifPickerLabel='Add a GIF reaction'
 								onOpenPicker={() => openFeedReactionPicker(item.id)}
 								size='compact'
 								highlighted
@@ -1311,6 +1352,8 @@ export default function FeedScreen() {
 			<EmojiPicker
 				visible={reactionPickerVisible}
 				onSelect={handleFeedReactionSelect}
+				onSelectGif={handleFeedGifSelect}
+				initialTab={reactionPickerTab}
 				onClose={closeFeedReactionPicker}
 				variant='compact'
 			/>

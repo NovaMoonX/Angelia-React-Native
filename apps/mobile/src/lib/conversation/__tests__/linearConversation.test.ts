@@ -159,6 +159,19 @@ describe('reply quotes', () => {
       }
     });
 
+    it('ignores GIF reactions on the parent: they are reactions, not content', () => {
+      const parent = msg('p', 1, null, {
+        text: 'Dinner at 7',
+        mediaReactions: {
+          jamie: { 'klipy:1': { kind: 'gif', source: 'klipy', providerId: '1', slug: 'dance', width: 10, height: 10, reactedAt: 5 } },
+        },
+      });
+      const quote = resolveReplyQuote(msg('r', 2, 'p'), new Map([['p', parent]]))!;
+      assert.equal(getReplyQuoteLabel(quote), 'Dinner at 7');
+      assert.equal(quote.kind === 'message' ? quote.thumbnailUrl : 'x', null);
+      assert.equal(quote.kind === 'message' ? getQuoteThumbnailBadge(quote) : 'x', null);
+    });
+
     it('says the original was deleted, in words a screen reader can use', () => {
       assert.equal(getReplyQuoteAccessibilityLabel({ kind: 'deleted' }, null), 'Original message was deleted');
     });

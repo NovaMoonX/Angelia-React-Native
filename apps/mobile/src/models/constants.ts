@@ -52,7 +52,7 @@ export const AUDIO_TITLE_MAX_LENGTH = 60;
 export const AUDIO_CAPTION_MAX_LENGTH = 300;
 
 /** Default quick reactions for posts (feed pill, post detail). Shown in the user's skin tone where it applies. */
-export const COMMON_EMOJIS = ['❤️', '😂', '👀', '😊', '🎉', '😮', '😢', '😄', '🔥'];
+export const COMMON_EMOJIS = ['❤️', '😂', '👀', '🎉', '😮', '😢', '😄', '🔥'];
 
 /**
  * The quick reactions for conversation and private-note messages, in a fixed order (like Slack's):

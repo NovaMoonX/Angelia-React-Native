@@ -30,6 +30,8 @@ interface QuickReactionPopoverProps {
   onSelectReaction: (emoji: string) => void;
   /** "More": closes this popover and opens the full emoji picker. */
   onOpenReactionPicker: () => void;
+  /** "GIF": closes this popover and opens the full picker on its GIF tab. Left out where GIF reactions aren't available. */
+  onOpenGifPicker?: () => void;
 }
 
 /** Room a screen's header takes under the safe area; the popover flips under its button instead of covering it. */
@@ -41,7 +43,8 @@ const ANIMATION_MS = 150;
 /**
  * Opened by the add-reaction button next to a message's reaction chips: the quick reactions in the
  * person's skin tone, and a button for the full picker, floating over the button like the reaction
- * bar in iMessage. Picking one reacts and closes.
+ * bar in iMessage. Picking one reacts and closes. Where GIF reactions are on, the pill has a "GIF"
+ * button before More emoji, which opens the full picker on its GIF tab.
  */
 export function QuickReactionPopover({
   visible,
@@ -51,6 +54,7 @@ export function QuickReactionPopover({
   onClose,
   onSelectReaction,
   onOpenReactionPicker,
+  onOpenGifPicker,
 }: QuickReactionPopoverProps) {
   if (!message) {
     return null;
@@ -72,6 +76,7 @@ export function QuickReactionPopover({
         onClose={onClose}
         onSelectReaction={onSelectReaction}
         onOpenReactionPicker={onOpenReactionPicker}
+        onOpenGifPicker={onOpenGifPicker}
       />
     </Modal>
   );
@@ -84,6 +89,7 @@ function PopoverContent({
   onClose,
   onSelectReaction,
   onOpenReactionPicker,
+  onOpenGifPicker,
 }: Omit<QuickReactionPopoverProps, 'visible' | 'message'> & { message: Message }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -182,6 +188,11 @@ function PopoverContent({
             onSelectReaction(emoji);
             onClose();
           }}
+          onOpenGifPicker={onOpenGifPicker ? () => {
+            onClose();
+            onOpenGifPicker();
+          } : undefined}
+          openGifPickerLabel="Add a GIF reaction"
           onOpenPicker={() => {
             onOpenReactionPicker();
             onClose();

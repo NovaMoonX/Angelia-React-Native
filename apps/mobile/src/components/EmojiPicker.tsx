@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
+import { GifPickerPanel } from '@/components/gif/GifPickerPanel';
+import type { GifResult } from '@/lib/gif/klipy';
 import { useTheme } from '@/hooks/useTheme';
 import { EMOJI_CATEGORIES, type EmojiCategory } from '@/constants/emojiData';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -35,6 +37,8 @@ const EMOJI_CELL_SIZE = 44;
 /** Left and right inset of the sheet's content (search box, tabs, grid ink). */
 const SHEET_INSET = 16;
 const HEADER_HEIGHT = 36;
+/** Around the header's ✕ (about 17 x 28): with its 10 of padding sideways this reaches 48 x 48. */
+const CLOSE_BUTTON_HIT_SLOP = { top: 10, bottom: 10, left: 4, right: 10 };
 // One emoji, optionally skin-toned (U+1F3FB–1F3FF) or a ZWJ sequence of them.
 const SINGLE_EMOJI_REGEX = /^(?:\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$/u;
 
@@ -47,6 +51,10 @@ interface EmojiPickerProps {
   onSelect: (emoji: string) => void;
   onClose: () => void;
   variant?: 'default' | 'compact';
+  /** When given, the picker has a GIF tab and calls this with the GIF picked (the caller closes the picker). */
+  onSelectGif?: (gif: GifResult) => void;
+  /** Which tab opens first (the GIF tab only exists with `onSelectGif`). */
+  initialTab?: 'emoji' | 'gif';
 }
 
 /* ── Individual emoji cell (pure) ───────────────────────────── */
@@ -145,8 +153,18 @@ const EmojiRow = memo(function EmojiRow({
 });
 
 /* ── Main component ─────────────────────────────────────────── */
-export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }: EmojiPickerProps) {
+export function EmojiPicker({ visible, onSelect, onClose, variant = 'default', onSelectGif, initialTab = 'emoji' }: EmojiPickerProps) {
   const { theme } = useTheme();
+  const [tab, setTab] = useState<'emoji' | 'gif'>(onSelectGif ? initialTab : 'emoji');
+  // Each time the picker opens it starts on the tab it was asked for. Set while rendering (not in an
+  // effect) so the first frame is already on that tab: no flash of the emoji grid before the GIF tab.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) {
+      setTab(onSelectGif ? initialTab : 'emoji');
+    }
+  }
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   // Spread the 8 columns across the sheet so the first and last emoji sit SHEET_INSET from the
@@ -388,17 +406,26 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
               style={[styles.sheetHeader, { borderBottomColor: theme.border }]}
             >
               <Text style={[styles.sheetTitle, { color: theme.foreground }]}>
-                Pick an emoji
+                {tab === 'gif' ? 'Pick a GIF' : 'Pick an emoji'}
               </Text>
+              {tab === 'emoji' ? (
+                <Pressable
+                  onPress={() => { setToneMenuOpen((open) => { return !open; }); }}
+                  hitSlop={8}
+                  accessibilityLabel="Change skin tone"
+                  style={[styles.toneButton, { borderColor: toneMenuOpen ? theme.primary : theme.border }]}
+                >
+                  <Text style={styles.toneButtonEmoji}>{applySkinTone(SKIN_TONE_SAMPLE_EMOJI, skinTone)}</Text>
+                </Pressable>
+              ) : onSelectGif ? (
+                // The GIF tab has no skin tone: an empty box of the button's size keeps the header the same height.
+                <View style={styles.toneButtonSpacer} />
+              ) : null}
               <Pressable
-                onPress={() => { setToneMenuOpen((open) => { return !open; }); }}
-                hitSlop={8}
-                accessibilityLabel="Change skin tone"
-                style={[styles.toneButton, { borderColor: toneMenuOpen ? theme.primary : theme.border }]}
+                onPress={handleClose}
+                hitSlop={CLOSE_BUTTON_HIT_SLOP}
+                style={styles.closeHit}
               >
-                <Text style={styles.toneButtonEmoji}>{applySkinTone(SKIN_TONE_SAMPLE_EMOJI, skinTone)}</Text>
-              </Pressable>
-              <Pressable onPress={handleClose} hitSlop={8}>
                 <Text
                   style={[
                     styles.closeButton,
@@ -410,6 +437,38 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
               </Pressable>
             </View>
 
+            {onSelectGif ? (
+              <View style={styles.tabSwitch}>
+                {(['emoji', 'gif'] as const).map((option) => {
+                  const selected = tab === option;
+                  return (
+                    <Pressable
+                      key={option}
+                      onPress={() => { setTab(option); }}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      style={[
+                        styles.tabSwitchButton,
+                        {
+                          borderColor: selected ? theme.primary : theme.border,
+                          backgroundColor: selected ? `${theme.primary}20` : theme.background,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.tabSwitchText, { color: selected ? theme.primary : theme.foreground }]}>
+                        {option === 'emoji' ? 'Emoji' : 'GIF'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {onSelectGif && tab === 'gif' ? <GifPickerPanel onSelect={onSelectGif} /> : null}
+
+            {/* The emoji grid is only rendered while the emoji tab is showing. */}
+            {tab === 'emoji' ? (
+            <View style={styles.tabContent}>
             {toneMenuOpen ? (
               <View style={[styles.toneRow, { borderBottomColor: theme.border }]}>
                 <Text style={[styles.toneRowLabel, { color: theme.mutedForeground }]}>Your skin tone</Text>
@@ -611,6 +670,8 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default' }:
               onScroll={handleScroll}
               scrollEventThrottle={16}
             />
+            </View>
+            ) : null}
           </View>
       </View>
     </Modal>
@@ -646,9 +707,37 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
   },
+  tabSwitch: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: SHEET_INSET,
+    paddingTop: 10,
+  },
+  tabSwitchButton: {
+    flex: 1,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabSwitchText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+  },
+  tabContent: {
+    flex: 1,
+  },
   closeButton: {
     fontSize: 20,
     fontWeight: '600',
+  },
+  // The glyph stays where it was (the negative margin cancels the padding); the touch area grows
+  // to 48 (the 44 on iOS is covered too): padding 10 sideways, hitSlop above and below.
+  closeHit: {
+    paddingHorizontal: 10,
+    marginRight: -10,
   },
   searchContainer: {
     paddingHorizontal: 16,
@@ -717,6 +806,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  toneButtonSpacer: {
+    marginLeft: 'auto',
+    marginRight: 14,
+    width: 32,
+    height: 32,
   },
   toneButtonEmoji: {
     fontSize: 18,

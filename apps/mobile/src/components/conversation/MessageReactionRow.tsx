@@ -2,15 +2,21 @@ import React, { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AddReactionIcon } from '@/components/AddReactionIcon';
+import { MediaReactionRow } from '@/components/gif/MediaReactionRow';
 import { ReactionDisplay } from '@/components/ReactionDisplay';
 import { useAppSelector } from '@/store/hooks';
 import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { getMessageReactionDisplayGroups } from '@/lib/message/messageReaction.utils';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
+import type { MediaReaction, MediaReactions } from '@/models/types';
 
 interface MessageReactionRowProps {
   reactions: Record<string, string[]>;
+  /** GIF reactions, shown as their own row of larger thumbnails under the emoji chips. */
+  mediaReactions?: MediaReactions;
   currentUserId: string | null;
   onToggleReaction: (emoji: string) => void;
   /**
@@ -18,6 +24,10 @@ interface MessageReactionRowProps {
    * the button, so it passes the button's rectangle in the window (null when it couldn't be measured).
    */
   onAddReaction: (anchor: AnchorRect | null) => void;
+  /** Tap on a GIF reaction: adds yours or takes it back. */
+  onToggleMediaReaction?: (reaction: MediaReaction) => void;
+  /** Long-press on a GIF reaction: the full-size preview with who reacted. */
+  onOpenMediaReaction?: (key: string) => void;
   /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
   onLongPress?: () => void;
   /** What a screen reader says for the add button; it names this message, since a burst has several. */
@@ -34,9 +44,12 @@ const COMPACT_CHIP_THRESHOLD = 6;
 
 export function MessageReactionRow({
   reactions,
+  mediaReactions,
   currentUserId,
   onToggleReaction,
   onAddReaction,
+  onToggleMediaReaction,
+  onOpenMediaReaction,
   onLongPress,
   addReactionLabel = 'Add reaction',
 }: MessageReactionRowProps) {
@@ -61,50 +74,68 @@ export function MessageReactionRow({
     });
   };
 
+  const fixturesAllowed = useAreFixtureGifsAllowed();
+  const hasMediaReactions = getMediaReactionGroups(mediaReactions, currentUserId, fixturesAllowed).length > 0
+    && Boolean(onToggleMediaReaction && onOpenMediaReaction);
+  const mediaRow = hasMediaReactions ? (
+    <MediaReactionRow
+      reactions={mediaReactions}
+      currentUserId={currentUserId}
+      onToggle={onToggleMediaReaction!}
+      onOpenPreview={onOpenMediaReaction!}
+    />
+  ) : null;
+
   if (groups.length === 0) {
     return (
-      <Pressable
-        ref={addButtonRef}
-        onPress={handleAddPress}
-        onLongPress={onLongPress}
-        accessibilityRole="button"
-        accessibilityLabel={addReactionLabel}
-        style={[styles.addOnlyButton, { borderColor: theme.border }]}
-        hitSlop={ADD_BUTTON_HIT_SLOP}
-      >
-        <AddReactionIcon size={16} color={theme.mutedForeground} />
-      </Pressable>
+      <View>
+        <Pressable
+          ref={addButtonRef}
+          onPress={handleAddPress}
+          onLongPress={onLongPress}
+          accessibilityRole="button"
+          accessibilityLabel={addReactionLabel}
+          style={[styles.addOnlyButton, { borderColor: theme.border }]}
+          hitSlop={ADD_BUTTON_HIT_SLOP}
+        >
+          <AddReactionIcon size={16} color={theme.mutedForeground} />
+        </Pressable>
+        {mediaRow}
+      </View>
     );
   }
 
   return (
-    <View style={styles.row}>
-      {groups.map((group) => (
-        <ReactionDisplay
-          key={group.key}
-          emoji={group.emoji}
-          count={group.count}
-          names={group.names}
-          currentUserReacted={group.currentUserReacted}
-          compact={compact}
-          onClick={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onToggleReaction(group.toggleEmoji);
-          }}
+    <View>
+      <View style={styles.row}>
+        {groups.map((group) => (
+          <ReactionDisplay
+            key={group.key}
+            emoji={group.emoji}
+            count={group.count}
+            names={group.names}
+            currentUserReacted={group.currentUserReacted}
+            compact={compact}
+            onClick={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onToggleReaction(group.toggleEmoji);
+            }}
+            onLongPress={onLongPress}
+          />
+        ))}
+        <Pressable
+          ref={addButtonRef}
+          onPress={handleAddPress}
           onLongPress={onLongPress}
-        />
-      ))}
-      <Pressable
-        ref={addButtonRef}
-        onPress={handleAddPress}
-        onLongPress={onLongPress}
-        accessibilityRole="button"
-        accessibilityLabel={addReactionLabel}
-        hitSlop={ADD_BUTTON_HIT_SLOP}
-        style={[styles.addButton, { borderColor: theme.border }]}
-      >
-        <AddReactionIcon size={16} color={theme.mutedForeground} />
-      </Pressable>
+          accessibilityRole="button"
+          accessibilityLabel={addReactionLabel}
+          hitSlop={ADD_BUTTON_HIT_SLOP}
+          style={[styles.addButton, { borderColor: theme.border }]}
+        >
+          <AddReactionIcon size={16} color={theme.mutedForeground} />
+        </Pressable>
+      </View>
+      {mediaRow}
     </View>
   );
 }

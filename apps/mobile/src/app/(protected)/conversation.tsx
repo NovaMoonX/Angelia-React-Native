@@ -24,6 +24,10 @@ import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { ConversationEmptyState } from '@/components/conversation/ConversationEmptyState';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
 import { QuickReactionPopover } from '@/components/conversation/QuickReactionPopover';
+import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { findMediaReactionGroup } from '@/lib/reaction/mediaReaction';
+import { hasUserReactedToPost } from '@/lib/post/post.utils';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
@@ -128,7 +132,7 @@ export default function ConversationScreen() {
 
   // Access control
   const isHost = post?.authorId === currentUser?.id;
-  const hasReacted = post?.reactions.some((r) => r.userId === currentUser?.id) ?? false;
+  const hasReacted = post && currentUser ? hasUserReactedToPost(post, currentUser.id) : false;
   const canAccessConversation = hasReacted || isHost;
   const isInConversation = post?.conversationEnrollees.includes(currentUser?.id ?? '') ?? false;
 
@@ -284,6 +288,22 @@ export default function ConversationScreen() {
     scrollTimeoutRef.current = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
   }, [rowIndexById, messagesLoaded, pendingTargetCount, scrollToMessage, listReady]);
 
+  // A GIF you add to the last message grows its row below the fold (behind the composer): bring it into view.
+  const lastMessageOwnGifCount = useMemo(() => {
+    const lastMessage = rows[rows.length - 1]?.message;
+    const own = currentUser?.id ? lastMessage?.mediaReactions?.[currentUser.id] : undefined;
+    return own ? Object.keys(own).length : 0;
+  }, [rows, currentUser?.id]);
+  const previousOwnGifCountRef = useRef<{ messageId: string | null; count: number }>({ messageId: null, count: 0 });
+  useEffect(() => {
+    const lastMessageId = rows[rows.length - 1]?.message.id ?? null;
+    const previous = previousOwnGifCountRef.current;
+    previousOwnGifCountRef.current = { messageId: lastMessageId, count: lastMessageOwnGifCount };
+    if (lastMessageId != null && previous.messageId === lastMessageId && lastMessageOwnGifCount > previous.count) {
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+    }
+  }, [lastMessageOwnGifCount, rows]);
+
   const handleSend = useCallback(async () => {
     const editingTarget = editingMessage;
     const imagesToSend = editingTarget ? [] : pendingImages;
@@ -402,6 +422,19 @@ export default function ConversationScreen() {
     },
   });
 
+  const fixtureGifsAllowed = useAreFixtureGifsAllowed();
+  // The GIF reaction whose preview is open, read from the live message so it stays current.
+  const previewedMediaReaction = useMemo(() => {
+    if (!messageActions.mediaPreview) {
+      return null;
+    }
+    const message = rows.find((row) => row.message.id === messageActions.mediaPreview?.messageId)?.message;
+    const group = message
+      ? findMediaReactionGroup(message.mediaReactions, currentUser?.id ?? null, messageActions.mediaPreview.key, fixtureGifsAllowed)
+      : null;
+    return message && group ? { message, group } : null;
+  }, [messageActions.mediaPreview, rows, currentUser?.id, fixtureGifsAllowed]);
+
   // Row handlers read the latest actions at call time; keeping them out of renderMessage's
   // dependencies stops every row re-rendering whenever the screen does.
   const messageActionsRef = useRef(messageActions);
@@ -438,6 +471,10 @@ export default function ConversationScreen() {
             void messageActionsRef.current.toggleReaction(item.message, emoji);
           }}
           onAddReaction={(anchor) => messageActionsRef.current.openQuickReactions(item.message, anchor)}
+          onToggleMediaReaction={(reaction) => {
+            void messageActionsRef.current.toggleMediaReaction(item.message, reaction);
+          }}
+          onOpenMediaReaction={(key) => messageActionsRef.current.openMediaReactionPreview(item.message, key)}
           onRemoveImage={(image) => {
             void messageActionsRef.current.removeImage(item.message, image, { confirmed: true });
           }}
@@ -713,6 +750,11 @@ export default function ConversationScreen() {
             messageActions.openReactionPicker(messageActions.actionMessage);
           }
         }}
+        onOpenGifPicker={() => {
+          if (messageActions.actionMessage) {
+            messageActions.openGifPicker(messageActions.actionMessage);
+          }
+        }}
       />
 
       <QuickReactionPopover
@@ -723,13 +765,28 @@ export default function ConversationScreen() {
         onClose={messageActions.closeQuickReactions}
         onSelectReaction={messageActions.handleSelectQuickReaction}
         onOpenReactionPicker={messageActions.openFullPickerFromQuickReactions}
+        onOpenGifPicker={messageActions.openGifPickerFromQuickReactions}
       />
 
       <EmojiPicker
         visible={messageActions.emojiPickerMessage != null}
         variant="compact"
         onSelect={(emoji) => messageActions.handleSelectReaction(emoji)}
+        onSelectGif={messageActions.handleSelectGif}
+        initialTab={messageActions.reactionPickerTab}
         onClose={messageActions.closeReactionPicker}
+      />
+
+      <MediaReactionSheet
+        visible={previewedMediaReaction != null}
+        group={previewedMediaReaction?.group ?? null}
+        currentUserId={currentUser?.id ?? null}
+        onClose={messageActions.closeMediaReactionPreview}
+        onToggle={() => {
+          if (previewedMediaReaction) {
+            void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);
+          }
+        }}
       />
 
       <UserProfileModal

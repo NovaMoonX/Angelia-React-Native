@@ -28,6 +28,15 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 
 - [x] **#84: backfill the circle invite previews.** Done 2026-12-11: 49 circles, 31 previews written, 18 Daily circles skipped. Function deleted; code removed in #98.
 
+- [ ] **GIF reactions: store the KLIPY key before the release that ships GIFs.** Without it the GIF tab says "GIFs aren't set up yet" (emoji still work) and GIF reactions from other people show only as placeholders, so the key must be in the EAS production environment **before the release build that ships GIFs**. **The Testing key is accepted for the first release** (owner decision 2026-12-11; production access has been requested separately, so this is not a blocker). A Testing key allows 100 API requests an hour shared by every user: the app stops calling KLIPY when that's reached and the GIF tab says "GIFs are taking a break" (see [the feature doc](../../docs/2026/12/11/GIF_REACTIONS.md)); to tell it's being hit, look for `[klipy-limit]` in the console logs. Read KLIPY's Terms of Service and privacy policy when creating the account (their links on klipy.com/developers returned 404 on 2026-12-11).
+  1. KLIPY Partner Panel (linked from [docs.klipy.com/getting-started](https://docs.klipy.com/getting-started)) → API Keys → create the Angelia platform. A key in Testing mode is limited to 100 requests an hour: once KLIPY approves **Production** access, swap the key with `npm run release:set-klipy-key` (no app change needed). Also set the keyword/search blocks you want there (the app asks KLIPY for `content_filter=high`). **Keep ads OFF for this key** (API Keys → the key's advertising setting): KLIPY's rules forbid the app from filtering results, so the app shows no ads and would only render an empty cell and log a warning for one.
+  2. From the repo root, paste the key when asked (it's hidden and never printed):
+     ```bash
+     npm run release:set-klipy-key
+     ```
+     It saves `EXPO_PUBLIC_KLIPY_API_KEY` as an EAS **production** variable with `--visibility sensitive` (`npm run release:set-klipy-key -- --dry-run` only checks what you paste). `npm run release:check` mentions it while it's missing. **Unverified until the first real run:** whether EAS accepts `--visibility sensitive` on an `EXPO_PUBLIC_` variable (sensitive values can't be read back, and Expo may refuse the combination because `EXPO_PUBLIC_` values are inlined into the bundle). If the command is refused, re-run with `plain` or `secret` visibility (edit `--visibility` in `scripts/setKlipyKey.sh`; the key is a public client key either way).
+  3. The next production build (or over-the-air update, `eas update --environment production`) reads it. Details: [docs/2026/12/11/GIF_REACTIONS.md](../../docs/2026/12/11/GIF_REACTIONS.md).
+
 ## Account deletion (feature/account-deletion-request)
 
 - [x] **Decided by the owner, 2026-12-14:** 14 days (`ACCOUNT_DELETION_WINDOW_DAYS`, one constant; the app, the web Data Deletion page and the privacy policy say "within 14 days"); Circles you host are deleted with the account, along with what members posted in them (the alternative, handing a Circle to a member, isn't built; [docs/2026/12/13/ACCOUNT_DELETION.md](../../docs/2026/12/13/ACCOUNT_DELETION.md)); an email alert when someone requests deletion (next item).
@@ -50,5 +59,6 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 ## Checks only production or a real device can show
 
 - [ ] **#106** (your iPhone, real pushes) Read everything in the bell and Post activity, go to the home screen: no badge on Angelia's icon. Get a push, open its post from inside the app (not the push): the push leaves Notification Center.
+- [ ] **GIF reactions** On a phone with the release (and the KLIPY key saved): open a post → the add-reaction button → the GIF tab lists real GIFs under "Powered by KLIPY" (and no ads); pick one: it shows as a larger thumbnail under the emoji reactions, tap removes it, long-press shows who reacted. Have a second account react to your post with a GIF: you get "reacted with a GIF".
 
 The 1.0.10 post-release checks that used to be here (#84 invite preview, #87, #88, #89, #91) were each verified on the simulators in their PRs. The #84 backfill's own output confirmed its production writes (31 previews).

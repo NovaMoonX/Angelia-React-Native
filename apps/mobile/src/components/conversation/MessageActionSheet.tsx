@@ -30,6 +30,8 @@ interface MessageActionSheetProps {
   onSelectAction: (actionId: MessageActionId) => void;
   onSelectReaction: (emoji: string) => void;
   onOpenReactionPicker: () => void;
+  /** The pill's GIF button: the full picker on its GIF tab. Left out where GIF reactions aren't available (private notes). */
+  onOpenGifPicker?: () => void;
 }
 
 export function MessageActionSheet({
@@ -41,6 +43,7 @@ export function MessageActionSheet({
   onSelectAction,
   onSelectReaction,
   onOpenReactionPicker,
+  onOpenGifPicker,
 }: MessageActionSheetProps) {
   const { theme } = useTheme();
   const usersMap = useAppSelector(selectAllUsersMapById);
@@ -72,6 +75,11 @@ export function MessageActionSheet({
             onSelectReaction(emoji);
             onClose();
           }}
+          onOpenGifPicker={onOpenGifPicker ? () => {
+            onOpenGifPicker();
+            onClose();
+          } : undefined}
+          openGifPickerLabel="Add a GIF reaction"
           onOpenPicker={() => {
             onOpenReactionPicker();
             onClose();

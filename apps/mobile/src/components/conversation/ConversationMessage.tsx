@@ -13,7 +13,7 @@ import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { getAddReactionLabel, getMessageSnippet } from '@/lib/message/quickReactions';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { ReplyQuote } from '@/lib/conversation/linearConversation';
-import type { Message, MessageImage } from '@/models/types';
+import type { MediaReaction, Message, MessageImage } from '@/models/types';
 
 interface ConversationMessageProps {
   message: Message;
@@ -39,6 +39,10 @@ interface ConversationMessageProps {
   onToggleReaction?: (emoji: string) => void;
   /** The add-reaction button beside the reaction chips; gets the button's rectangle in the window. */
   onAddReaction?: (anchor: AnchorRect | null) => void;
+  /** Tap on a GIF reaction: adds yours or takes it back (the GIF's stored reaction). Only conversation messages have GIF reactions. */
+  onToggleMediaReaction?: (reaction: MediaReaction) => void;
+  /** Long-press on a GIF reaction: the full-size preview with who reacted. */
+  onOpenMediaReaction?: (key: string) => void;
   /** Unsend one photo (author only; the viewer shows the button when set). */
   onRemoveImage?: (image: MessageImage) => void;
   /** Delete the whole message (already confirmed by the viewer). */
@@ -58,6 +62,8 @@ export function ConversationMessage({
   onAvatarPress,
   onToggleReaction,
   onAddReaction,
+  onToggleMediaReaction,
+  onOpenMediaReaction,
   onRemoveImage,
   onDeleteMessage,
 }: ConversationMessageProps) {
@@ -225,9 +231,12 @@ export function ConversationMessage({
             {canShowReactions ? (
               <MessageReactionRow
                 reactions={message.reactions ?? {}}
+                mediaReactions={message.mediaReactions}
                 currentUserId={currentUserId}
                 onToggleReaction={onToggleReaction!}
                 onAddReaction={onAddReaction!}
+                onToggleMediaReaction={onToggleMediaReaction}
+                onOpenMediaReaction={onOpenMediaReaction}
                 onLongPress={onOpenActions}
                 addReactionLabel={getAddReactionLabel(message)}
               />
