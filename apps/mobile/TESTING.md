@@ -530,9 +530,9 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 - [ ] Tapping an existing chip still toggles your reaction (no sheet); long-press on a chip or the button still opens the message menu
 - [ ] A message with no reactions still shows its lone add-reaction button, and it opens the same sheet
 - [ ] Burst (Sam's back-to-back messages, or any burst): every message in it has its own add-reaction button under its text, on the text's left edge and the same distance below each message; tapping the first's reacts to the first, the last's to the last; the name and avatar still show once
-- [ ] In a burst, only the first message has a ⋯ (beside the name); long-pressing any message opens that message's menu
+- [ ] In a burst, every message has its own ⋯: the first beside the name, each later one at the right edge level with its first line, all in one column; tapping a later message's ⋯ opens that message's menu (not the first's), and a long first line wraps before it instead of running under it. Long-press still opens each message's own menu
 - [ ] Same in a private-note thread
-- [ ] Screen reader: each message's button names it ("Add a reaction to: That is more like a postcard…"), so a burst's buttons are told apart; the first message's ⋯ reads "Message options: …"; the sheet's quick emoji reads "React with thumbs up" etc.; "more" reads "More emoji"
+- [ ] Screen reader: each message's button names it ("Add a reaction to: That is more like a postcard…"), so a burst's buttons are told apart; each message's ⋯ reads "Message options: …" with that message's own words; the sheet's quick emoji reads "React with thumbs up" etc.; "more" reads "More emoji"
 
 ### Skin tones
 
