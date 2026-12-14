@@ -28,6 +28,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { usePrivateNoteThread } from '@/hooks/usePrivateNoteThread';
 import { usePrivateNoteById } from '@/hooks/usePrivateNoteById';
 import { useMessageActions } from '@/hooks/useMessageActions';
+import { useKeyboardImageInput } from '@/hooks/useKeyboardImageInput';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
@@ -76,6 +77,7 @@ export default function PrivateNoteThreadScreen() {
   const imagePicker = useMessageImagePicker();
   const { images: pendingImages, clear: clearPendingImages, restore: restorePendingImages } = imagePicker;
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const { inputProps: keyboardImageProps } = useKeyboardImageInput(inputRef, imagePicker, !editingMessage);
   const [isSending, setIsSending] = useState(false);
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
@@ -414,6 +416,7 @@ export default function PrivateNoteThreadScreen() {
             </Pressable>
             <TextInput
               ref={inputRef}
+              {...keyboardImageProps}
               value={messageText}
               onChangeText={setMessageText}
               placeholder={editingMessage ? 'Polish your message…' : 'Keep the conversation going…'}

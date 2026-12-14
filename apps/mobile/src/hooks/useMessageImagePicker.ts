@@ -109,6 +109,21 @@ export function useMessageImagePicker() {
     }
   }, [addToast]);
 
+  /** How many more images fit right now (never a render behind, unlike `remaining`). */
+  const getRoom = useCallback(() => MAX_MESSAGE_IMAGES - imagesRef.current.length, []);
+
+  /** Adds images that arrived another way than the picker (the keyboard's GIF button, a paste). */
+  const addPending = useCallback((incoming: PendingMessageImage[]) => {
+    if (incoming.length === 0) {
+      return;
+    }
+    setImages((prev) => {
+      const have = new Set(prev.map((image) => image.uri));
+      const fresh = incoming.filter((image) => !have.has(image.uri));
+      return [...prev, ...fresh].slice(0, MAX_MESSAGE_IMAGES);
+    });
+  }, []);
+
   const removeImage = useCallback((uri: string) => {
     setImages((prev) => prev.filter((image) => image.uri !== uri));
   }, []);
@@ -128,5 +143,5 @@ export function useMessageImagePicker() {
     });
   }, []);
 
-  return { images, remaining, canAddMore, pickImages, removeImage, clear, restore };
+  return { images, remaining, canAddMore, pickImages, getRoom, addPending, removeImage, clear, restore };
 }

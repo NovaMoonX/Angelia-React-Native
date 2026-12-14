@@ -83,9 +83,10 @@ export async function uploadPendingMessageImages(
   const uploaded: MessageImage[] = [];
   const uploadOne = async (image: PendingMessageImage): Promise<MessageImage> => {
     const isGif = isGifMimeType(image.mimeType);
-    const uploadUri = isGif ? image.uri : await compressImage(image.uri, image.mimeType);
+    const keepAsIs = isGif || image.preserveFormat === true;
+    const uploadUri = keepAsIs ? image.uri : await compressImage(image.uri, image.mimeType);
     // compressImage re-encodes stills as JPEG; if it fell back to the original, keep its type.
-    const wasReencoded = !isGif && uploadUri !== image.uri;
+    const wasReencoded = !keepAsIs && uploadUri !== image.uri;
     const mimeType = wasReencoded ? 'image/jpeg' : image.mimeType;
 
     const size = await getLocalFileSize(uploadUri);

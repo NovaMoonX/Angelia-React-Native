@@ -300,6 +300,11 @@ export interface PendingMessageImage {
   height: number;
   mimeType: string;
   fileName: string | null;
+  /**
+   * Upload the file as it is, without the JPEG re-encode that stills get. Set for PNG and WebP
+   * stickers from the keyboard, whose transparent background would turn black.
+   */
+  preserveFormat?: boolean;
 }
 
 export interface ChannelColorOption {

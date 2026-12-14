@@ -11,6 +11,7 @@
 - [ ] Run `npm run env:pull` if this is a fresh clone or env values changed
 - [ ] Rebuild the native app before the first test pass on this branch
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
+- [ ] **`feature/keyboard-gifs` adds a native module** (`modules/keyboard-image-input`, autolinked): do a fresh native build (`npm run prebuild:clean`, then `npm run android` / `npm run ios`); a JS reload or an older dev build won't show it. Feature 15 needs Gboard on the Android emulator (see its Setup)
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
 - [ ] Deploy functions including `backfillPublicChannelInvitePreviews`, then run the one-time backfill (or dry run) so **pre-existing** custom circles have `publicChannelInvites` docs — see `apps/mobile/functions/README.md`
@@ -38,6 +39,12 @@ Use the iPhone when:
 |---|---|---|
 | 1 | Photos and GIFs in conversation and private-note messages; bursts grouped; GIF posts stay animated | [Feature 12](#feature-12-photos-and-gifs-in-messages) |
 | 2 | Post attachments (photos, GIFs, videos, audio) open in the swipeable viewer | [Feature 14](#feature-14-post-attachments-in-the-viewer) |
+
+**New in `feature/keyboard-gifs`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Keyboard GIFs, stickers and pasted images attach to conversation and private-note messages | [Feature 15](#feature-15-keyboard-gifs-stickers-and-pasted-images) |
 
 **From `feature/emoji-reactions-skin-tones`:**
 
@@ -546,6 +553,40 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 15: Keyboard GIFs, Stickers, and Pasted Images
+
+**Branch:** feature/keyboard-gifs. **Devices:** Android (Gboard) first, then iPhone for paste. Native build required (see "Before You Start Testing"). Durable reference: [docs/2026/12/14/KEYBOARD_GIFS.md](../../docs/2026/12/14/KEYBOARD_GIFS.md).
+
+**Setup:** Android emulator with a Google Play image, Gboard as the keyboard (Settings → System → Keyboard → On-screen keyboard; sign in to Google Play and let Gboard update if its GIF and sticker panels are empty). Seed (`npm run seed`), sign in as Alex, open a conversation. On iPhone, copy a GIF from Safari (long-press → Copy) or a keyboard's GIF button.
+
+### Android (Gboard)
+
+- [ ] Conversation → tap the input → Gboard's emoji panel → **GIF** tab (or the GIF button in the toolbar) is **enabled** (before: greyed, "This app does not support images here") → pick a GIF → it appears as a thumbnail in the strip above the input, aligned with the input, and the text field is unchanged
+- [ ] Send it (with and without text) → the message shows the GIF, **animated**, and it opens full screen animated
+- [ ] Gboard → emoji panel → **Stickers** → pick a sticker (a transparent one) → it attaches; send → the sticker keeps its **transparent background** in the message (no black or white box)
+- [ ] Copy an image elsewhere (Chrome → long-press an image → Copy image) → long-press the input → **Paste** (or tap the clipboard chip above the keyboard) → it attaches as a photo
+- [ ] Copy plain text → paste → the text pastes into the field as before and nothing is attached
+- [ ] Private note thread (Jamie → Alex, or open one from a post you hosted) → GIF, sticker and pasted image all attach and send the same way
+- [ ] Add 5 photos/GIFs, then pick a 6th GIF from the keyboard → toast "A message can have up to 5 photos." and the strip stays at 5
+- [ ] Insert 2 GIFs in a row quickly → both land in the strip, no duplicates, no crash
+
+### Edge cases
+
+- [ ] Long-press a message → Edit → pick a GIF from the keyboard → toast "Photos can't be added while you're editing a message." and nothing attaches; cancel the edit → the GIF button works again
+- [ ] Insert a GIF, remove it with its ✕, insert it again → it re-attaches
+- [ ] Turn off the network, insert a GIF and send → the message disappears, your text and the GIF come back in the composer, and a toast explains (same as a photo)
+- [ ] Open the post composer (New post) → Gboard's GIF button is **still disabled** there (known: post captions aren't covered; see Known Limitations)
+- [ ] Leave and reopen the conversation, focus the input → the GIF button is enabled again (re-attaches on each mount)
+
+### iPhone (paste)
+
+- [ ] Copy a GIF from Safari → conversation input → long-press → **Paste** appears → tap it → the GIF attaches (animated after sending)
+- [ ] Copy a photo from Photos → paste → it attaches as a photo
+- [ ] Copy text → paste → pastes as text; nothing attaches
+- [ ] Same in a private note thread
+
+---
+
 ## Known Limitations / Notes
 
 - **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
@@ -553,3 +594,4 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
+- **Keyboard GIFs (Feature 15):** only the conversation and private-note composers accept them; the post caption field and other inputs still show Gboard's GIF button disabled. Needs the 1.0.11 store build (native module), not an over-the-air update. iPhone keyboards paste instead of inserting, so iPhone needs a copy then Paste.
