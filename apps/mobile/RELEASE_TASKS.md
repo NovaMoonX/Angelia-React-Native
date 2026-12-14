@@ -29,10 +29,8 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 
 ## One-time production tasks
 
-- [ ] **Usage and crash reports: turn on Google Analytics for the Firebase project, before the 1.0.11 build.** The Firebase app files in use say Analytics is off (`IS_ANALYTICS_ENABLED` is `false` in `GoogleService-Info.plist`), so a build would send nothing.
-  1. Firebase console → Project settings → **Integrations** → Google Analytics → **Enable** (pick or create an Analytics account).
-  2. Project settings → General → Your apps: download `GoogleService-Info.plist` (iOS app) and `google-services.json` (Android app). They land in ~/Downloads.
-  3. From `apps/mobile`: `npm run release:refresh-firebase-files -- --check` (should say "Google Analytics is on"), then `npm run release:refresh-firebase-files`. It copies the files into `apps/mobile` and updates the EAS variables (production, preview, development) and the two GitHub secrets CI builds use.
+- [x] **Usage and crash reports: Google Analytics is on for the Firebase project.** Confirmed by the owner 2026-12-14. The `IS_ANALYTICS_ENABLED` key in `GoogleService-Info.plist` reads `false`, but current Firebase SDKs ignore it; analytics follows the project's Google Analytics link. No new app files are needed. If the app files ever do change, `npm run release:refresh-firebase-files` puts them in `apps/mobile`, EAS and the CI secrets in one go.
+- [ ] **Usage and crash reports: first-build check (lead, no owner step).** On the first 1.0.11 build, confirm events arrive in DebugView (`npm run start:analytics`, see docs/analytics.md) and that a test crash reaches Crashlytics with its fixed label.
 
 - [ ] **Usage and crash reports: after 1.0.11 is on phones.** Analytics → Admin → Data settings → Data retention: 14 months. Admin → Custom definitions → create event-scoped dimensions for the params worth slicing by: `media_type`, `source`, `reason`, `via`, `outcome`, `step`, `kind`, `target`, `circle_kind`, `origin`, `notification_type`, `method`. Crashlytics: open the dashboard once a first report has arrived and finish its setup prompt.
 
