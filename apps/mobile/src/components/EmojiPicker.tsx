@@ -37,6 +37,8 @@ const EMOJI_CELL_SIZE = 44;
 /** Left and right inset of the sheet's content (search box, tabs, grid ink). */
 const SHEET_INSET = 16;
 const HEADER_HEIGHT = 36;
+/** Around the header's ✕ (about 17 x 28): with its 10 of padding sideways this reaches 48 x 48. */
+const CLOSE_BUTTON_HIT_SLOP = { top: 10, bottom: 10, left: 4, right: 10 };
 // One emoji, optionally skin-toned (U+1F3FB–1F3FF) or a ZWJ sequence of them.
 const SINGLE_EMOJI_REGEX = /^(?:\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\uFE0E)?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$/u;
 
@@ -419,7 +421,11 @@ export function EmojiPicker({ visible, onSelect, onClose, variant = 'default', o
                 // The GIF tab has no skin tone: an empty box of the button's size keeps the header the same height.
                 <View style={styles.toneButtonSpacer} />
               ) : null}
-              <Pressable onPress={handleClose} hitSlop={8}>
+              <Pressable
+                onPress={handleClose}
+                hitSlop={CLOSE_BUTTON_HIT_SLOP}
+                style={styles.closeHit}
+              >
                 <Text
                   style={[
                     styles.closeButton,
@@ -726,6 +732,12 @@ const styles = StyleSheet.create({
   closeButton: {
     fontSize: 20,
     fontWeight: '600',
+  },
+  // The glyph stays where it was (the negative margin cancels the padding); the touch area grows
+  // to 48 (the 44 on iOS is covered too): padding 10 sideways, hitSlop above and below.
+  closeHit: {
+    paddingHorizontal: 10,
+    marginRight: -10,
   },
   searchContainer: {
     paddingHorizontal: 16,
