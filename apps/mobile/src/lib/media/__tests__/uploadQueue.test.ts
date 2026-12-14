@@ -5,6 +5,8 @@ import {
   MAX_UPLOAD_RETRIES,
   applyJobFailure,
   decideAfterMarkErrorFailure,
+  decideAfterPostCreateFailure,
+  decideMissingPostSnapshot,
   decideAfterUploadFailure,
   decideQueuedPostState,
   isNotFoundError,
@@ -31,6 +33,31 @@ describe('decideQueuedPostState', () => {
   it('uploads for a live post, including documents written before the field existed', () => {
     assert.equal(decideQueuedPostState({ markedForDeletionAt: null }), 'upload');
     assert.equal(decideQueuedPostState({}), 'upload');
+  });
+});
+
+describe('decideMissingPostSnapshot', () => {
+  it('treats a missing document the server confirmed as gone', () => {
+    assert.equal(decideMissingPostSnapshot({ fromCache: false }), 'gone');
+    assert.equal(decideMissingPostSnapshot({}), 'gone');
+  });
+
+  it('treats a missing document read from the cache (offline) as unknown, never gone', () => {
+    assert.equal(decideMissingPostSnapshot({ fromCache: true }), 'unknown');
+  });
+});
+
+describe('decideAfterPostCreateFailure', () => {
+  it('fails on a real refusal such as a rules denial', () => {
+    assert.equal(
+      decideAfterPostCreateFailure(new Error('[firestore/permission-denied] Missing or insufficient permissions.')),
+      'fail',
+    );
+    assert.equal(decideAfterPostCreateFailure(OTHER), 'fail');
+  });
+
+  it('ignores a clear network failure: the write is kept and sent when back online', () => {
+    assert.equal(decideAfterPostCreateFailure(OFFLINE), 'ignore');
   });
 });
 

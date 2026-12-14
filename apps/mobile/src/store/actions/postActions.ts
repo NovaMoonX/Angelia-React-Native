@@ -57,6 +57,7 @@ import {
   MAX_UPLOAD_RETRIES,
   applyJobFailure,
   decideAfterMarkErrorFailure,
+  decideAfterPostCreateFailure,
   decideAfterUploadFailure,
   decideQueuedPostState,
   removeJob,
@@ -312,6 +313,9 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
     }
 
     dispatch(setPostUploadQueued({ postId: job.postId }));
+    // Start the stall clock: the Storage SDK can sit offline without sending anything or throwing,
+    // and only an 'uploading' entry is checked for a stall (shown as "Waiting for a connection").
+    dispatch(setPostUploadProgress({ postId: job.postId, progress: 0 }));
 
     const totalUploadSteps = job.media.reduce((count, mediaItem) => {
       const hasThumbnailStep = mediaItem.type.startsWith('video/') && Boolean(mediaItem.thumbnailUri);
@@ -471,6 +475,33 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
   }
 }
 
+/**
+ * The post document of an already queued upload was refused for real (not just offline, where the
+ * write is kept and sent later). Nothing can upload to it: take the job out of the queue and show
+ * the post as failed, the same end as any other upload that gave up.
+ */
+async function handleQueuedPostCreateFailure(
+  postId: string,
+  error: unknown,
+  dispatch: Dispatch<UnknownAction>,
+): Promise<void> {
+  if (decideAfterPostCreateFailure(error) === 'ignore') {
+    return;
+  }
+  try {
+    await writeUploadQueue(removeJob(await readUploadQueue(), postId));
+  } catch {
+    // the job finds no post to upload to and is dropped on its next run
+  }
+  dispatch(
+    setPostUploadError({
+      postId,
+      errorMessage: error instanceof Error ? error.message : 'Failed to create post',
+    }),
+  );
+  dispatch(updatePostFields({ postId, data: { status: 'error' } }));
+}
+
 export const uploadPost = createAsyncThunk(
   'posts/uploadPost',
   async (
@@ -516,7 +547,16 @@ export const uploadPost = createAsyncThunk(
       });
 
       dispatch(addPost(uploadingPost));
-      await createPost(uploadingPost);
+      if (hasMedia) {
+        // Offline, Firestore keeps this write and only settles the promise once the server has it,
+        // which could be minutes. The upload queue must not wait for that: start the write, queue
+        // the job now, and handle a real refusal (rules) when it comes.
+        void createPost(uploadingPost).catch((createError) => {
+          return handleQueuedPostCreateFailure(postId, createError, dispatch);
+        });
+      } else {
+        await createPost(uploadingPost);
+      }
 
       if (!hasMedia) {
         void sendPostNotification(

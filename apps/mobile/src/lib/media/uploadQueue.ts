@@ -30,6 +30,24 @@ export function decideQueuedPostState(post: { markedForDeletionAt?: number | nul
 }
 
 /**
+ * A post read that found no document: `gone` only when the server said so. A "missing" answer
+ * read from the local cache (`fromCache`) is just what this device knows while offline, so it is
+ * `unknown` and the job waits instead of being dropped.
+ */
+export function decideMissingPostSnapshot(snapshot: { fromCache?: boolean }): 'gone' | 'unknown' {
+  return snapshot.fromCache === true ? 'unknown' : 'gone';
+}
+
+/**
+ * The post document write (`setDoc`) of a new post that is already queued for upload. Offline it
+ * never fails: Firestore keeps it and sends it when back, so a rejection is the server refusing it
+ * (rules) or another real failure: `fail`. A clear network error is `ignore` (kept for later).
+ */
+export function decideAfterPostCreateFailure(error: unknown): 'ignore' | 'fail' {
+  return classifyUploadError(error) === 'offline' ? 'ignore' : 'fail';
+}
+
+/**
  * After an upload attempt fails: `wait` when clearly offline (keep the job, spend no retry),
  * `give-up` when this was the last allowed attempt, otherwise `retry` (spend one).
  */
