@@ -443,6 +443,7 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 - [ ] A caption with a GIF -> the caption, a still thumbnail, badge "GIF"
 - [ ] A caption with three photos -> the caption, the first photo, badge "+2"
 - [ ] A PNG or WebP picked from the library (a sticker with a see-through background) -> reads and crops as a photo; nothing breaks
+- [ ] A message that has GIF reactions (and emoji ones) -> reply to it: the quote is the same as without them (nothing from the reactions appears in it)
 - [ ] Several quotes with GIFs in view at once -> none of the quote thumbnails move; the GIFs in the messages themselves still play
 - [ ] Large text size -> "2 photos and a GIF" wraps without leaving "2" or "a" alone at the end of a line; the thumbnail stays on the right edge
 - [ ] Light and dark -> the badge is readable on a light, a dark and a see-through-looking photo

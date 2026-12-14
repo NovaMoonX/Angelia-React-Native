@@ -32,6 +32,7 @@ A message holds text and `images` (photos and GIFs, each with a `mimeType`). Not
 - **One badge.** "+N" counts the items beyond the thumbnail; a lone GIF gets "GIF". A GIF that is first in a group shows "+N", and the line names the GIFs ("2 photos and a GIF").
 - **GIFs don't animate in a quote.** The thumbnail uses `autoplay={false}`, so it is the first frame; the full GIF plays in the message itself. A quote in every reply would otherwise run several animations at once.
 - **Stickers.** A transparent PNG or WebP sticker can't be told from a photo: stills are re-encoded as JPEG on upload (a PNG or WebP only stays if that fails), the type says nothing about transparency, and nothing else on the message does. So a sticker reads as a photo and is cropped like one.
+- **GIF reactions are not content.** A KLIPY GIF reaction (`mediaReactions`, #109) is a reaction on the message, not something the message holds: it isn't in `images`, only KLIPY's id and slug are stored (never a file URL), and a quote doesn't show it. Reacting to a message with a GIF changes nothing in the quotes of its replies.
 - **A number and its noun stay together.** "3 photos", "a GIF" and "2 GIFs" use non-breaking spaces, so a wrapped quote never leaves "3" alone on a line.
 - **Words.** Text always wins the line; media is named only when there is no text. Counts and nouns come from `describeQuoteMedia`, the badge from `getQuoteThumbnailBadge`, the spoken label from `getReplyQuoteAccessibilityLabel` (all in `linearConversation.ts`, with a test per row above).
 
