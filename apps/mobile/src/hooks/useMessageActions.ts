@@ -367,6 +367,7 @@ export function useMessageActions({
     closeQuickReactions,
     handleSelectQuickReaction,
     openFullPickerFromQuickReactions,
+    openGifPicker,
     openGifPickerFromQuickReactions,
     handleSelectGif,
     toggleMediaReaction,

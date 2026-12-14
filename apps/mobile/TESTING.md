@@ -641,7 +641,9 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 - [ ] Demo mode: the GIF tab lists the sample swatches
 - [ ] Feed: long-press a post → the pill → the add button → the same picker with a GIF tab; pick one → the picker closes (open the post to see it)
 - [ ] Message: tap a message's add-reaction button → the floating row has a **GIF** button inside the pill, between the quick emoji and the "more" button: a small outlined "GIF" tag the same muted colour as the "more" icon, the same button size and spacing as the emoji (label "Add a GIF reaction" for screen readers); it opens the picker on the GIF tab; "More emoji" still opens the emoji tab; the message menu's "React with emoji" has the GIF tab too
-- [ ] Private-note thread: no GIF tab, no GIF button in the floating row (GIF reactions are for posts and conversation messages)
+- [ ] Every reaction pill has the same GIF button before its "more" button, and it opens the picker straight on the GIF tab: the feed's long-press pill, the post screen's bottom pill, a message's floating row, and the long-press message menu's pill. On a 402pt phone the feed's compact pill shows the GIF button without dropping a quick emoji off the end or scrolling
+- [ ] After opening the picker from a GIF button and closing it, the plain "more" button opens it on the Emoji tab again
+- [ ] Private-note thread: no GIF tab, no GIF button in the floating row or the message menu's pill (GIF reactions are for posts and conversation messages)
 
 ### Reacting and the GIF row
 

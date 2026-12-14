@@ -116,6 +116,8 @@ export default function PostDetailScreen() {
 	});
 
 	const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
+	// The tab the full picker opens on: the pill's GIF button opens it on GIFs.
+	const [emojiPickerTab, setEmojiPickerTab] = useState<'emoji' | 'gif'>('emoji');
 	// The `mediaReactions` key of the GIF reaction whose full-size preview is open.
 	const [mediaPreviewKey, setMediaPreviewKey] = useState<string | null>(null);
 	const fixtureGifsAllowed = useAreFixtureGifsAllowed();
@@ -801,7 +803,15 @@ export default function PostDetailScreen() {
 					onSelect={(emoji) => {
 						void handleReaction(emoji);
 					}}
-					onOpenPicker={() => setEmojiPickerVisible(true)}
+					onOpenGifPicker={() => {
+						setEmojiPickerTab('gif');
+						setEmojiPickerVisible(true);
+					}}
+					openGifPickerLabel='Add a GIF reaction'
+					onOpenPicker={() => {
+						setEmojiPickerTab('emoji');
+						setEmojiPickerVisible(true);
+					}}
 					highlighted={hasReacted}
 				/>
 
@@ -912,6 +922,7 @@ export default function PostDetailScreen() {
 					setEmojiPickerVisible(false);
 				}}
 				onSelectGif={handleSelectGif}
+				initialTab={emojiPickerTab}
 				onClose={() => setEmojiPickerVisible(false)}
 			/>
 

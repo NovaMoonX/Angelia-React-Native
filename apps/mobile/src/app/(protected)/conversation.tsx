@@ -748,6 +748,11 @@ export default function ConversationScreen() {
             messageActions.openReactionPicker(messageActions.actionMessage);
           }
         }}
+        onOpenGifPicker={() => {
+          if (messageActions.actionMessage) {
+            messageActions.openGifPicker(messageActions.actionMessage);
+          }
+        }}
       />
 
       <QuickReactionPopover
