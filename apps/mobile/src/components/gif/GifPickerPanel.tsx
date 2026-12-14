@@ -199,59 +199,66 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
 
   return (
     <View style={styles.panel}>
-      <View style={styles.searchContainer}>
-        <View style={[styles.searchInputWrapper, { backgroundColor: theme.background, borderColor: theme.border }]}>
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder={limited ? LIMITED_TITLE : 'Search KLIPY'}
-            placeholderTextColor={theme.mutedForeground}
-            editable={!limited}
-            style={[styles.searchInput, { color: theme.foreground }]}
-            autoCorrect={false}
-            autoCapitalize="none"
-            returnKeyType="search"
-            accessibilityLabel="Search KLIPY"
-          />
-          {search.length > 0 ? (
-            <Pressable
-              onPress={() => { setSearch(''); setActiveQuery(''); }}
-              hitSlop={8}
-              accessibilityLabel="Clear search"
-              style={styles.clearSearchButton}
-            >
-              <Text style={[styles.clearSearchText, { color: theme.mutedForeground }]}>✕</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
+      {/* With nothing loaded the panel is one message (below): no search field or chips that lead nowhere. */}
+      {showLimited ? null : (
+        <>
+          <View style={styles.searchContainer}>
+            <View style={[styles.searchInputWrapper, { backgroundColor: theme.background, borderColor: theme.border }]}>
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Search KLIPY"
+                placeholderTextColor={theme.mutedForeground}
+                editable={!limited}
+                style={[styles.searchInput, { color: theme.foreground }]}
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+                accessibilityLabel="Search KLIPY"
+              />
+              {search.length > 0 ? (
+                <Pressable
+                  onPress={() => { setSearch(''); setActiveQuery(''); }}
+                  hitSlop={8}
+                  accessibilityLabel="Clear search"
+                  style={styles.clearSearchButton}
+                >
+                  <Text style={[styles.clearSearchText, { color: theme.mutedForeground }]}>✕</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
 
-      {searching ? null : (
-        <View style={styles.modeRow}>
-          {(['trending', 'recent'] as const).map((option) => {
-            const selected = mode === option;
-            return (
-              <Pressable
-                key={option}
-                onPress={() => { setMode(option); }}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                hitSlop={6}
-                style={[
-                  styles.modeChip,
-                  {
-                    borderColor: selected ? theme.primary : theme.border,
-                    backgroundColor: selected ? `${theme.primary}20` : theme.background,
-                  },
-                ]}
-              >
-                <Text style={[styles.modeChipText, { color: selected ? theme.primary : theme.foreground }]}>
-                  {option === 'trending' ? 'Trending' : 'Recents'}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+          {searching ? null : (
+            <View style={styles.modeRow}>
+              {(['trending', 'recent'] as const).map((option) => {
+                const selected = mode === option;
+                return (
+                  <Pressable
+                    key={option}
+                    onPress={() => { setMode(option); }}
+                    disabled={limited}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected, disabled: limited }}
+                    hitSlop={6}
+                    style={[
+                      styles.modeChip,
+                      limited ? styles.modeChipDisabled : null,
+                      {
+                        borderColor: selected ? theme.primary : theme.border,
+                        backgroundColor: selected ? `${theme.primary}20` : theme.background,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.modeChipText, { color: selected ? theme.primary : theme.foreground }]}>
+                      {option === 'trending' ? 'Trending' : 'Recents'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </>
       )}
 
       {limited && !showLimited ? (
@@ -362,6 +369,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  modeChipDisabled: {
+    opacity: 0.5,
   },
   modeChipText: {
     fontSize: 13,

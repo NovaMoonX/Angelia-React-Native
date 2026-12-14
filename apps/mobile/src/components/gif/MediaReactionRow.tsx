@@ -19,8 +19,14 @@ interface MediaReactionRowProps {
   style?: ViewStyle;
 }
 
-/** The GIF in a chip: 36pt, inside 3pt of padding and a 1.5pt border, so the chip is about 44pt tall. */
-const THUMB_SIZE = 36;
+/**
+ * The GIF in a chip: 24pt, inside 3pt of vertical padding and a 1pt border, so the chip is 32pt
+ * tall like the emoji chips beside it (and 10pt from the chip's edge to the thumbnail, as the
+ * emoji sits).
+ */
+const THUMB_SIZE = 24;
+/** Tops the 32pt chip up to a 44pt target, the same as the add-reaction button. */
+const CHIP_HIT_SLOP = 6;
 
 /**
  * Only this many thumbnails in a row animate; the rest show a still frame until pressed. Keeps a
@@ -49,7 +55,7 @@ function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor }: Thumb
         <GifImage uri={uri} autoplay={autoplay} onError={() => { setFailedUri(uri); }} style={StyleSheet.absoluteFill} />
       ) : (
         <View style={styles.placeholder}>
-          <Feather name="image" size={16} color={iconColor} />
+          <Feather name="image" size={14} color={iconColor} />
         </View>
       )}
     </View>
@@ -57,8 +63,8 @@ function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor }: Thumb
 }
 
 /**
- * The GIF reactions of a post or message, under its emoji chips: a row of larger thumbnails, each
- * with how many people reacted and an outline in the accent colour when you're one of them.
+ * The GIF reactions of a post or message, under its emoji chips: a row of thumbnail chips the
+ * height of the emoji chips, each with how many people reacted and an outline in the accent colour when you're one of them.
  * Renders nothing when there are none.
  */
 function MediaReactionRowComponent({ reactions, currentUserId, onToggle, onOpenPreview, style }: MediaReactionRowProps) {
@@ -101,8 +107,7 @@ function MediaReactionRowComponent({ reactions, currentUserId, onToggle, onOpenP
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             onOpenPreview(group.key);
           }}
-          // The chip is 45pt tall; 2pt each side brings the target to Android's 48dp without touching the 6pt gaps.
-          hitSlop={{ top: 2, bottom: 2 }}
+          hitSlop={{ top: CHIP_HIT_SLOP, bottom: CHIP_HIT_SLOP }}
           accessibilityRole="button"
           accessibilityLabel={`GIF reaction, ${group.count} ${group.count === 1 ? 'person' : 'people'}${group.currentUserReacted ? ', including you' : ''}`}
           accessibilityHint={group.currentUserReacted ? 'Tap to remove yours. Hold to see who reacted.' : 'Tap to add yours. Hold to see who reacted.'}
@@ -150,16 +155,16 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    padding: 3,
-    paddingRight: 10,
-    borderRadius: 14,
-    borderWidth: 1.5,
+    gap: 4,
+    paddingVertical: 3,
+    paddingHorizontal: 9,
+    borderRadius: 16,
+    borderWidth: 1,
   },
   thumb: {
     width: THUMB_SIZE,
     height: THUMB_SIZE,
-    borderRadius: 10,
+    borderRadius: 6,
     overflow: 'hidden',
   },
   placeholder: {
@@ -168,10 +173,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   count: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
     fontVariant: ['tabular-nums'],
-    minWidth: 8,
-    textAlign: 'center',
   },
 });

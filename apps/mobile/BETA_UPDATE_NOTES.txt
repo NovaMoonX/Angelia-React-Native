@@ -30,7 +30,7 @@ Current branch highlights (1.0.10):
 - Adding a reaction to a message is now one tap, like Slack: tap the add-reaction button beside a message's reactions to pick from your quick reactions in your own skin tone, or tap "more" for every emoji.
 - Messages you send back to back now read as one: your name and photo show once at the top.
 - Tap a post's photo, video or clip to swipe through all its attachments full screen.
-- React with a GIF: the emoji picker on posts and in conversations has a new GIF tab to search, browse what's trending, and find your recents, powered by KLIPY. GIF reactions show as larger thumbnails under the emoji reactions: tap one to add yours (or take it back), hold it to see it full size and who reacted. A message's add-reaction sheet has an "Add a GIF" button, and a post's Host sees "reacted with a GIF" in their notification. Photos and GIFs in a message stay as they were, and GIFs hold still if Reduce Motion is on.
+- React with a GIF: the emoji picker on posts and in conversations has a new GIF tab to search, browse what's trending, and find your recents, powered by KLIPY. GIF reactions show as thumbnail chips under the emoji reactions: tap one to add yours (or take it back), hold it to see it full size and who reacted. A message's add-reaction sheet has an "Add a GIF" button, and a post's Host sees "reacted with a GIF" in their notification. Photos and GIFs in a message stay as they were, and GIFs hold still if Reduce Motion is on.
 - Account now has a "What's new" row that lists what changed in every update, and the update pop-up shows once per version (combining any you skipped) instead of once per phone.
 
 Shipped over the air (left out of the next What's new):
