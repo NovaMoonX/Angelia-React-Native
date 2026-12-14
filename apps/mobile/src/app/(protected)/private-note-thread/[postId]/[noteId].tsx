@@ -333,7 +333,6 @@ export default function PrivateNoteThreadScreen() {
               <ConversationMessage
                 message={item.message}
                 isContinuation={isMessageContinuation(index > 0 ? rows[index - 1]?.message : null, item.message)}
-                isFollowedByContinuation={index + 1 < rows.length && isMessageContinuation(item.message, rows[index + 1].message)}
                 currentUserId={currentUser.id}
                 onSinglePress={() => {
                   Keyboard.dismiss();

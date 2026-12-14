@@ -10,6 +10,7 @@ import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { getRelativeTime } from '@/lib/timeUtils';
 import { useTheme } from '@/hooks/useTheme';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
+import { getAddReactionLabel, getMessageSnippet } from '@/lib/message/quickReactions';
 import type { ReplyQuote } from '@/lib/conversation/linearConversation';
 import type { Message, MessageImage } from '@/models/types';
 
@@ -20,8 +21,6 @@ interface ConversationMessageProps {
    * tighter spacing, the body still aligned with the messages around it.
    */
   isContinuation?: boolean;
-  /** The next message continues this one's burst: skip the lone add-reaction button (the burst's last message has it). */
-  isFollowedByContinuation?: boolean;
   /** The message this one answers, shown as a small quote above its text. */
   quote?: ReplyQuote | null;
   /** Tapping the quote: scroll to the original, or say it was deleted. */
@@ -48,7 +47,6 @@ interface ConversationMessageProps {
 export function ConversationMessage({
   message,
   isContinuation = false,
-  isFollowedByContinuation = false,
   quote = null,
   onPressQuote,
   highlightToken = 0,
@@ -172,7 +170,10 @@ export function ConversationMessage({
 
       <View style={styles.body}>
         {/* A burst's later messages skip the name line and its ⋯ (stacked ⋯ buttons read as
-            clutter); long-press opens their menu, and screen readers get the action below. */}
+            clutter), so the one ⋯ is the first message's menu and says so to screen readers.
+            Every message opens its own menu by long-press (and the accessibility action below),
+            and has its own add-reaction button under it, so none can be reacted to only by a
+            hidden gesture. */}
         {isContinuation ? null : (
         <View style={styles.headerLine}>
           <Text style={[styles.displayName, { color: theme.foreground }]}>
@@ -185,6 +186,8 @@ export function ConversationMessage({
             <Pressable
               onPress={onOpenActions}
               hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Message options: ${getMessageSnippet(message)}`}
               style={styles.actionsButton}
             >
               <Feather name="more-horizontal" size={16} color={theme.mutedForeground} />
@@ -226,7 +229,7 @@ export function ConversationMessage({
             onToggleReaction={onToggleReaction!}
             onAddReaction={onAddReaction!}
             onLongPress={onOpenActions}
-            showAddWhenEmpty={!isFollowedByContinuation}
+            addReactionLabel={getAddReactionLabel(message)}
           />
         ) : null}
       </View>

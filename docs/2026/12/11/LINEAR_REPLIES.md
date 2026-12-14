@@ -10,7 +10,7 @@
 | Now | One linear list in time order, like WhatsApp or Google Messages. A reply shows a small quote of the message it answers; there is no depth limit |
 | Quote | Author name ("You" for your own), then one line of the message; with no text, what it holds ("Photo", "3 photos", "GIF", "2 photos and a GIF"). A small thumbnail of the first photo or GIF sits on the right edge, with one badge ("+2" for more items, "GIF" for a lone GIF). See "What a quote shows" |
 | Tap the quote | Scrolls to the original and tints it for about two seconds. A deleted original reads "Original message was deleted"; tapping it shows a toast, "The original message was deleted". If the original can't be found or scrolled to, a toast says "Couldn't find that message" |
-| Bursts | A reply from the same person within 5 minutes of their previous message continues the burst (no repeated avatar or name); its quote stays visible |
+| Bursts | A reply from the same person within 5 minutes of their previous message continues the burst (no repeated avatar or name); its quote stays visible. Every message in a burst has its own add-reaction button under its text (never only the last), labelled with its message for screen readers ("Add a reaction to: That is more like a postcard…"); the burst's one ⋯ (beside the name) is the first message's menu, and long-press opens any message's own menu |
 | Reply push / inbox row | `comment_reply` carries the reply's `messageId`; a tap opens the conversation scrolled to that reply |
 | Private-note threads | Unchanged: flat, rules force `parentId == null` |
 

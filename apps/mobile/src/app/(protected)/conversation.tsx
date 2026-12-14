@@ -418,7 +418,6 @@ export default function ConversationScreen() {
         <ConversationMessage
           message={item.message}
           isContinuation={item.isContinuation}
-          isFollowedByContinuation={item.isFollowedByContinuation}
           quote={quote}
           onPressQuote={
             quote?.kind === 'message'

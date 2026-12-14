@@ -528,9 +528,11 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 - [ ] Tap a quick emoji → the sheet closes and your reaction appears as a chip (or joins the existing one)
 - [ ] Tap "more" → the full emoji picker opens for the same message; pick one → it reacts and closes
 - [ ] Tapping an existing chip still toggles your reaction (no sheet); long-press on a chip or the button still opens the message menu
-- [ ] A message with no reactions still shows its lone add-reaction button (not on a burst's earlier messages), and it opens the same sheet
+- [ ] A message with no reactions still shows its lone add-reaction button, and it opens the same sheet
+- [ ] Burst (Sam's back-to-back messages, or any burst): every message in it has its own add-reaction button under its text, on the text's left edge and the same distance below each message; tapping the first's reacts to the first, the last's to the last; the name and avatar still show once
+- [ ] In a burst, only the first message has a ⋯ (beside the name); long-pressing any message opens that message's menu
 - [ ] Same in a private-note thread
-- [ ] Screen reader: the button reads "Add reaction"; each quick emoji reads "React with thumbs up" etc.; "more" reads "More emoji"
+- [ ] Screen reader: each message's button names it ("Add a reaction to: That is more like a postcard…"), so a burst's buttons are told apart; the first message's ⋯ reads "Message options: …"; the sheet's quick emoji reads "React with thumbs up" etc.; "more" reads "More emoji"
 
 ### Skin tones
 
@@ -561,7 +563,7 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 
 - [ ] 1 photo keeps its shape (very tall/wide ones crop to 1:2 / 2:1); 2 = two squares; 3 = one wide over two; 4 = 2×2; 5 = two over three; edges line up with the text
 - [ ] Tap → full screen with pinch-zoom; long-press a photo → the message menu
-- [ ] Messages you send back to back (within 5 minutes, not replies) show your name once; only the last shows the add-reaction button
+- [ ] Messages you send back to back (within 5 minutes, not replies) show your name once; each has its own add-reaction button
 
 ### Deleting
 
