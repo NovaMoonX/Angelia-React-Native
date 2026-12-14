@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
@@ -400,8 +400,13 @@ export function AccountTab() {
             </View>
           </Button>
         )}
-        {/* Outlined: red is kept for deleting the account, which sits just below. */}
-        <Button variant="outline" textStyle={{ flex: 1 }} style={styles.bottomButton} onPress={handleSignOut}>
+        {/* Neutral outline, so "leave" reads apart from the orange actions above; red is kept for deleting the account. */}
+        <Button
+          variant="outline"
+          textStyle={{ flex: 1, color: theme.foreground }}
+          style={{ ...styles.bottomButton, borderColor: theme.border }}
+          onPress={handleSignOut}
+        >
           Sign Out
         </Button>
       </View>
@@ -426,8 +431,8 @@ export function AccountTab() {
         <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>What's new</Text>
         <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
       </Pressable>
-      {/* Tucked under the What's new row so the two read as one footer. */}
-      <AppVersionFooter style={{ marginTop: -10, paddingTop: 0 }} />
+      {/* Starts where the What's new row ends, so its long-press area never sits on that row's tap area. */}
+      <AppVersionFooter style={{ marginTop: 0, paddingTop: 0 }} />
 
       {/* Not in demo mode: a demo isn't a real account. Once requested, the row gives way to the status card at the top. */}
       {isDemo || hasActiveDeletionRequest ? null : (
@@ -456,12 +461,12 @@ export function AccountTab() {
 }
 
 const styles = StyleSheet.create({
-  // 44pt tap height for the stacked Account buttons (they rendered 39pt).
+  // 44pt (iOS) / 48dp (Android) tap height for the stacked Account buttons (they rendered 39pt).
   bottomButton: {
-    minHeight: 44,
+    minHeight: Platform.select({ android: 48, default: 44 }),
   },
   footerRow: {
-    minHeight: 44,
+    minHeight: Platform.select({ android: 48, default: 44 }),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
