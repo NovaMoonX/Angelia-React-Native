@@ -29,6 +29,9 @@ export function ReplyQuoteBlock({ quote, currentUserId, onPress }: ReplyQuoteBlo
       : null;
   const label = getReplyQuoteLabel(quote);
   const thumbnailUrl = quote.kind === 'message' ? quote.thumbnailUrl : null;
+  // Quoted text is one line; the system lines ("Original message was deleted", "Photo") are short,
+  // so they wrap at large text sizes instead of truncating.
+  const isQuotedText = quote.kind === 'message' && Boolean(quote.text);
 
   return (
     <Pressable
@@ -52,7 +55,7 @@ export function ReplyQuoteBlock({ quote, currentUserId, onPress }: ReplyQuoteBlo
         ) : null}
         <Text
           style={[styles.preview, { color: theme.mutedForeground }, isDeleted ? styles.deleted : null]}
-          numberOfLines={1}
+          numberOfLines={isQuotedText ? 1 : undefined}
         >
           {label}
         </Text>
@@ -71,15 +74,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
+    // Full width so the thumbnail sits on the block's right edge in every quote, not after the text.
+    alignSelf: 'stretch',
     borderLeftWidth: 2,
     paddingLeft: 8,
     paddingVertical: 2,
     marginBottom: 4,
   },
   text: {
-    flexShrink: 1,
+    flex: 1,
   },
   author: {
     fontSize: 12,
