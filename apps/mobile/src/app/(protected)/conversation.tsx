@@ -29,6 +29,7 @@ import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { selectPostById, selectPostAuthor, selectPostChannel } from '@/store/slices/postsSlice';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { UserProfileModal } from '@/components/UserProfileModal';
+import { VersionLine } from '@/components/VersionLine';
 import { selectMessages, setMessages } from '@/store/slices/conversationSlice';
 import { joinConversation } from '@/store/actions/postActions';
 import { markUserInboxReadForPost, subscribeToMessages } from '@/services/firebase/firestore';
@@ -484,6 +485,7 @@ export default function ConversationScreen() {
         <Button variant="outline" onPress={() => router.replace('/(protected)/feed')}>
           Back to Feed
         </Button>
+        <VersionLine />
       </View>
     );
   }
