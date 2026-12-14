@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin';
-import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { FieldValue } from 'firebase-admin/firestore';
 
@@ -264,6 +264,17 @@ interface Channel {
 	name: string;
 	description: string;
 	inviteCode: string | null;
+	markedForDeletionAt: number | null;
+}
+
+/** Mirrors PublicChannelInvitePreview in src/models/types.ts — keep in sync. */
+interface PublicChannelInvitePreview {
+	channelId: string;
+	inviteCode: string;
+	name: string;
+	description: string;
+	subscriberCount: number;
+	ownerId: string;
 	markedForDeletionAt: number | null;
 }
 
@@ -1512,6 +1523,130 @@ export const deleteExpiredPosts = onSchedule('every 24 hours', async () => {
 
 	if (deleteCount > 0) {
 		console.log(`deleteExpiredPosts: cleaned up ${deleteCount} expired post(s)`);
+	}
+});
+
+// ── Cloud Function: Keep circle invite previews in sync ─────────────────────
+
+const PUBLIC_CHANNEL_INVITE_FIELDS: (keyof PublicChannelInvitePreview)[] = [
+	'channelId',
+	'inviteCode',
+	'name',
+	'description',
+	'subscriberCount',
+	'ownerId',
+	'markedForDeletionAt',
+];
+
+/**
+ * Mirrors buildPublicChannelInvitePreview in src/services/firebase/firestore.ts — keep in sync.
+ * Returns null when the circle shouldn't have a public preview (Daily, no code, or marked for deletion).
+ */
+function buildPublicChannelInvitePreview(
+	channelId: string,
+	channel: Partial<Channel> | undefined,
+): PublicChannelInvitePreview | null {
+	if (!channel || channel.isDaily === true || !channel.inviteCode || channel.markedForDeletionAt != null) {
+		return null;
+	}
+	return {
+		channelId,
+		inviteCode: channel.inviteCode.toUpperCase(),
+		name: channel.name ?? '',
+		description: channel.description ?? '',
+		subscriberCount: (channel.subscribers ?? []).length,
+		ownerId: channel.ownerId ?? '',
+		markedForDeletionAt: null,
+	};
+}
+
+/** True when the stored doc already has exactly the wanted fields (and no extras). */
+function isSamePublicChannelInvitePreview(
+	existing: FirebaseFirestore.DocumentData,
+	wanted: PublicChannelInvitePreview,
+): boolean {
+	return (
+		Object.keys(existing).length === PUBLIC_CHANNEL_INVITE_FIELDS.length &&
+		PUBLIC_CHANNEL_INVITE_FIELDS.every((field) => existing[field] === wanted[field])
+	);
+}
+
+/**
+ * Brings `publicChannelInvites` in line with the circle as it is *now*: the current code's preview
+ * is written when it is missing or differs, and every other code in `staleCodes` has its preview
+ * deleted if it still points at this circle. It reads the channel inside the transaction instead of
+ * trusting the event payload, so a late or retried event can't write an older state over a newer
+ * one, and running it twice changes nothing.
+ */
+async function syncPublicChannelInvitePreviews(channelId: string, staleCodes: string[]): Promise<void> {
+	const channelRef = db.collection('channels').doc(channelId);
+	await db.runTransaction(async (tx) => {
+		const channelSnap = await tx.get(channelRef);
+		const wanted = buildPublicChannelInvitePreview(channelId, channelSnap.data() as Partial<Channel> | undefined);
+
+		const previewRefs = new Map<string, FirebaseFirestore.DocumentReference>();
+		for (const code of [...staleCodes, ...(wanted ? [wanted.inviteCode] : [])]) {
+			const normalized = code.toUpperCase();
+			previewRefs.set(normalized, db.collection('publicChannelInvites').doc(normalized));
+		}
+		const previewSnaps = await Promise.all([...previewRefs.values()].map((ref) => tx.get(ref)));
+
+		for (const previewSnap of previewSnaps) {
+			const existing = previewSnap.data();
+			if (wanted && previewSnap.id === wanted.inviteCode) {
+				if (existing && existing.channelId !== channelId) {
+					// Another circle owns this code; don't take over its link.
+					console.warn(`syncPublicChannelInvitePreviews: code ${previewSnap.id} belongs to another circle; skipping ${channelId}`);
+				} else if (!existing || !isSamePublicChannelInvitePreview(existing, wanted)) {
+					tx.set(previewSnap.ref, wanted);
+				}
+			} else if (existing && existing.channelId === channelId) {
+				tx.delete(previewSnap.ref);
+			}
+		}
+	});
+}
+
+/**
+ * Triggered on any write to a circle. `publicChannelInvites/{INVITECODE}` is the sanitized preview
+ * a visitor sees from an invite link before signing in; the client also writes it (so it is
+ * instant), but only Hosts on 1.0.10+ do, so this trigger is the source of truth for every version:
+ *   - create/update of an active custom circle (not Daily, has a code, not marked for deletion)
+ *     -> write the preview, only when it differs;
+ *   - invite code changed -> delete the old code's preview;
+ *   - circle deleted, marked for deletion, or no longer eligible -> delete its preview(s).
+ * A preview is only ever deleted when it still points at this circle.
+ */
+/** The channel fields a preview is built from; a write that changes none of them can't change the preview. */
+function previewInputsChanged(before: Partial<Channel> | undefined, after: Partial<Channel> | undefined): boolean {
+	if (!before || !after) return true;
+	return (
+		before.inviteCode !== after.inviteCode ||
+		before.name !== after.name ||
+		before.description !== after.description ||
+		(before.subscribers?.length ?? 0) !== (after.subscribers?.length ?? 0) ||
+		before.ownerId !== after.ownerId ||
+		before.isDaily !== after.isDaily ||
+		(before.markedForDeletionAt ?? null) !== (after.markedForDeletionAt ?? null)
+	);
+}
+
+// retry: the sync is idempotent (it re-reads the channel in a transaction), so a failed run is retried
+// instead of leaving the preview stale until the circle's next write.
+export const syncPublicChannelInvitePreview = onDocumentWritten({ document: 'channels/{channelId}', retry: true }, async (event) => {
+	const before = event.data?.before.data() as Partial<Channel> | undefined;
+	const after = event.data?.after.data() as Partial<Channel> | undefined;
+	const channelId = event.params.channelId;
+
+	const staleCodes = [before?.inviteCode, after?.inviteCode].filter((code): code is string => !!code);
+	if (staleCodes.length === 0) return;
+	if (!previewInputsChanged(before, after)) return;
+
+	try {
+		await syncPublicChannelInvitePreviews(channelId, staleCodes);
+	} catch (err) {
+		console.error(`syncPublicChannelInvitePreview: failed for channel ${channelId}:`, err);
+		throw err;
 	}
 });
 
