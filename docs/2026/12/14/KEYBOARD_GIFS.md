@@ -16,7 +16,7 @@ Android keyboards such as Gboard insert GIFs, stickers and images through the Co
 |---|---|
 | Android keyboard | The GIF, sticker and image buttons turn on in the conversation and private-note composers. Picking one attaches it to the message as a photo, in the strip above the input, to send with or without text |
 | Paste | An image or GIF pasted into either composer attaches the same way (Android: the Paste menu and the keyboard's clipboard strip; iPhone: Paste, including a GIF copied from a keyboard or Safari) |
-| Limits | Same as the photo picker: up to 5 per message (a toast when over), 15 MB each (a toast names the ones skipped); GIF, PNG, WebP and JPEG (HEIC too from a clipboard) |
+| Limits | Same as the photo picker: up to 5 per message (a toast when over), under 15 MB each (a toast names the ones skipped); GIF, PNG, WebP and JPEG (HEIC too from a clipboard) |
 | Quality | GIFs stay animated (bytes copied untouched, uploaded without JPEG compression). PNG and WebP stickers are uploaded as they are so a transparent background stays transparent. JPEGs go through `compressImage` like picked photos |
 | Editing a message | Photos can't be added while editing, so an inserted image is refused with a toast instead of vanishing |
 | Not covered | Post captions and every other text field (see "Post composer" below) |
@@ -39,7 +39,9 @@ Why ours is the safer one to maintain on Expo SDK 55 / RN 0.83: it uses only pub
 
 Nothing changes in the data model or Storage rules: the result is an ordinary message image (`Message.images`, `image/*`, under 15 MB), uploaded to the same folders by the same code as a picked photo. The content comes from the person's own keyboard or clipboard; we contact no new third party (what the keyboard's own provider does is the keyboard's business, under its own privacy policy). So `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md` needs no change: its rule asks for an update only for a new third party, an SDK that contacts a server, or a new kind of personal data.
 
-Cached copies live in the app's cache folder (`keyboard-images/`) and are deleted after 3 days (on the next attach) or whenever the OS clears the cache.
+Cached copies live in the app's cache folder (`keyboard-images/`). A copy is deleted once its message has sent, the whole folder is cleared on sign-out, and anything left over (an unsent draft, a failed send) is deleted after 3 days (on the next attach) or whenever the OS clears the cache.
+
+The native side only accepts `content://` URIs and trusts the type the owning provider reports for each item, never the clip's own label, so a forged clip can't make the app read its own private files. It holds the keyboard's `InputContentInfo` (its temporary read grant) until the copy finishes, then releases it.
 
 ## Client file map
 

@@ -1,16 +1,18 @@
 package expo.modules.keyboardimageinput
 
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import androidx.core.os.BundleCompat
 import androidx.core.util.Predicate
 import androidx.core.view.ContentInfoCompat
 import androidx.core.view.OnReceiveContentListener
@@ -22,6 +24,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * Lets a React Native TextInput receive images: GIFs, stickers and images from the keyboard (the
@@ -62,12 +65,13 @@ class KeyboardImageInputModule : Module() {
       if (view.hasFocus()) {
         view.context.getSystemService(InputMethodManager::class.java)?.restartInput(view)
       }
-      worker.execute { deleteStaleFiles(context) }
+      submit { deleteStaleFiles(context) }
       true
     }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
       worker.shutdown()
+      mainHandler.removeCallbacksAndMessages(null)
     }
   }
 
@@ -78,51 +82,105 @@ class KeyboardImageInputModule : Module() {
   ) : OnReceiveContentListener {
     override fun onReceiveContent(view: View, payload: ContentInfoCompat): ContentInfoCompat? {
       val resolver = context.contentResolver
-      val description = payload.clip.description
-      val split = payload.partition(Predicate { item -> imageMimeType(resolver, item, description) != null })
+      // The type of each item is asked of the resolver once (it can be a provider round trip, and
+      // this runs on the main thread); the copy below reuses the answers.
+      val mimeTypes = HashMap<Uri, String>()
+      val split = payload.partition(
+        Predicate { item ->
+          val mimeType = imageMimeType(resolver, item)
+          if (mimeType != null) {
+            mimeTypes[item.uri] = mimeType
+          }
+          mimeType != null
+        },
+      )
       val images: ContentInfoCompat = split.first ?: return payload
 
       val targets = mutableListOf<Pair<Uri, String>>()
       val clip = images.clip
       for (index in 0 until clip.itemCount) {
-        val item = clip.getItemAt(index)
-        val uri = item.uri ?: continue
-        val mimeType = imageMimeType(resolver, item, description) ?: continue
+        val uri = clip.getItemAt(index).uri ?: continue
+        val mimeType = mimeTypes[uri] ?: continue
         targets.add(Pair(uri, mimeType))
       }
       val source = if (images.source == ContentInfoCompat.SOURCE_INPUT_METHOD) "keyboard" else "paste"
+      // The keyboard's temporary read permission lasts as long as this object does (it is only
+      // released when the object is collected), so the copy holds on to it and gives it back itself.
+      val grant = keyboardGrant(payload)
 
-      // Off the main thread: a GIF can be several MB. The keyboard's permission to read the URI
-      // is held until its InputContentInfo is released, which is long after this starts.
-      worker.execute {
-        val copied = mutableListOf<Map<String, Any?>>()
-        var tooLarge = 0
-        var failed = 0
-        for ((uri, mimeType) in targets) {
-          try {
-            copied.add(copyToCache(context, uri, mimeType, maxBytes))
-          } catch (error: TooLargeException) {
-            tooLarge += 1
-          } catch (error: Exception) {
-            failed += 1
+      // Off the main thread: a GIF can be several MB.
+      val queued = submit {
+        try {
+          val copied = mutableListOf<Map<String, Any?>>()
+          var tooLarge = 0
+          var failed = 0
+          for ((uri, mimeType) in targets) {
+            try {
+              copied.add(copyToCache(context, uri, mimeType, maxBytes))
+            } catch (error: TooLargeException) {
+              tooLarge += 1
+            } catch (error: Exception) {
+              failed += 1
+            }
           }
+          mainHandler.post {
+            try {
+              sendEvent(
+                EVENT_IMAGES,
+                mapOf(
+                  "viewTag" to viewTag,
+                  "source" to source,
+                  "images" to copied,
+                  "tooLargeCount" to tooLarge,
+                  "failedCount" to failed,
+                ),
+              )
+            } catch (error: Exception) {
+              // The module was torn down while the copy ran: nobody is listening.
+            }
+          }
+        } finally {
+          releaseGrant(grant)
         }
-        mainHandler.post {
-          sendEvent(
-            EVENT_IMAGES,
-            mapOf(
-              "viewTag" to viewTag,
-              "source" to source,
-              "images" to copied,
-              "tooLargeCount" to tooLarge,
-              "failedCount" to failed,
-            ),
-          )
-        }
+      }
+      if (!queued) {
+        // Torn down: nobody will take the images.
+        releaseGrant(grant)
       }
 
       // Whatever wasn't an image (text pasted next to one, say) goes on to the default handling.
       return split.second
+    }
+  }
+
+  /** Runs `task` on the worker; false (instead of a crash) when the module has been destroyed. */
+  private fun submit(task: () -> Unit): Boolean {
+    return try {
+      worker.execute(task)
+      true
+    } catch (error: RejectedExecutionException) {
+      false
+    }
+  }
+
+  /** The keyboard's `InputContentInfo` (with its read grant) that androidx puts in a commit's extras. */
+  private fun keyboardGrant(payload: ContentInfoCompat): InputContentInfo? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
+      return null
+    }
+    val extras = payload.extras ?: return null
+    return try {
+      BundleCompat.getParcelable(extras, EXTRA_INPUT_CONTENT_INFO, InputContentInfo::class.java)
+    } catch (error: Exception) {
+      null
+    }
+  }
+
+  private fun releaseGrant(grant: InputContentInfo?) {
+    try {
+      grant?.releasePermission()
+    } catch (error: Exception) {
+      // Already released.
     }
   }
 
@@ -144,7 +202,8 @@ class KeyboardImageInputModule : Module() {
               break
             }
             total += read
-            if (total > maxBytes) {
+            // storage.rules take sizes strictly under the limit.
+            if (total >= maxBytes) {
               throw TooLargeException()
             }
             sink.write(buffer, 0, read)
@@ -178,18 +237,23 @@ class KeyboardImageInputModule : Module() {
     }
   }
 
-  /** The image type of a clip item we accept, or null when it isn't one (text, links, other files). */
-  private fun imageMimeType(resolver: ContentResolver, item: ClipData.Item, description: ClipDescription): String? {
+  /**
+   * The image type of a clip item we accept, or null when it isn't one (text, links, other files).
+   * Only `content://` URIs, and only the type the owning provider reports for that item: a clip's
+   * own label is whatever the sender wrote, and a `file://` URI would be read with this app's
+   * access (its private files included).
+   */
+  private fun imageMimeType(resolver: ContentResolver, item: ClipData.Item): String? {
     val uri = item.uri ?: return null
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+      return null
+    }
     val reported = try {
       resolver.getType(uri)
     } catch (error: Exception) {
       null
     }
-    val fromDescription = (0 until description.mimeTypeCount)
-      .map { description.getMimeType(it) }
-      .firstOrNull { it.startsWith("image/") }
-    val mimeType = (reported ?: fromDescription)?.lowercase() ?: return null
+    val mimeType = reported?.lowercase() ?: return null
     return if (mimeType == "image/jpg") "image/jpeg" else mimeType.takeIf { EXTENSIONS.containsKey(it) }
   }
 
@@ -197,6 +261,8 @@ class KeyboardImageInputModule : Module() {
     private const val EVENT_IMAGES = "onImages"
     private const val CACHE_DIRECTORY = "keyboard-images"
     private const val BUFFER_SIZE = 8192
+    /** Where androidx.core's commit-content bridge puts the keyboard's `InputContentInfo` (a private constant there). */
+    private const val EXTRA_INPUT_CONTENT_INFO = "androidx.core.view.extra.INPUT_CONTENT_INFO"
     private const val STALE_AFTER_MS = 3L * 24 * 60 * 60 * 1000
 
     /** What the keyboard is told the field takes. */

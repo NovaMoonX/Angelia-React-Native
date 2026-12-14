@@ -16,6 +16,7 @@ import { useAppDispatch } from '@/store/hooks';
 import { fetchUserProfile, updateAccountProgress } from '@/store/actions/userActions';
 import { ensureDailyChannelExists } from '@/store/actions/channelActions';
 import { resetAllState } from '@/store/actions/globalActions';
+import { clearKeyboardImageFiles } from '@/lib/message/keyboardImageFiles';
 import type { User } from '@/models/types';
 import { FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
@@ -131,6 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const handleSignOut = useCallback(async () => {
     await firebaseSignOut(getAuth());
+    await clearKeyboardImageFiles();
     await AsyncStorage.multiRemove([DEMO_MODE_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY]);
     setIsDemoMode(false);
   }, []);

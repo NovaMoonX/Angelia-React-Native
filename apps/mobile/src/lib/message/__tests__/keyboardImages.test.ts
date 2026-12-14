@@ -53,8 +53,14 @@ describe('planKeyboardImages', () => {
     assert.equal(plan.tooLarge, 3);
   });
 
-  it('accepts an image exactly at the size limit', () => {
+  it('rejects an image exactly at the size limit (storage rules want it strictly under)', () => {
     const plan = planKeyboardImages([file({ size: 15 * 1024 * 1024 })], { room: 5 });
+    assert.equal(plan.accepted.length, 0);
+    assert.equal(plan.tooLarge, 1);
+  });
+
+  it('accepts an image one byte under the size limit', () => {
+    const plan = planKeyboardImages([file({ size: 15 * 1024 * 1024 - 1 })], { room: 5 });
     assert.equal(plan.accepted.length, 1);
     assert.equal(plan.tooLarge, 0);
   });

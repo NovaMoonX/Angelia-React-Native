@@ -77,14 +77,23 @@ export function useKeyboardImageInput(
     return () => subscription.remove();
   }, []);
 
-  // The native view exists once it has laid out, so that is when to attach (not at mount, when
-  // React may be ahead of the native tree). Cheap to repeat; skipped once attached.
-  const onLayout = useCallback(() => {
-    if (!isKeyboardImageInputAvailable || !inputRef.current) {
+  // Set when an attach didn't take, so the next focus tries once more (the view can be missing
+  // from the native tree at first layout; a field that is being typed in certainly exists).
+  const retryOnFocusRef = useRef(false);
+
+  const tryAttach = useCallback(() => {
+    if (!isKeyboardImageInputAvailable) {
       return;
     }
-    const tag = findNodeHandle(inputRef.current);
-    if (tag == null || tag === attachedTagRef.current) {
+    const tag = inputRef.current ? findNodeHandle(inputRef.current) : null;
+    if (tag == null) {
+      if (__DEV__) {
+        console.warn('[keyboard-image-input] no native tag for the TextInput yet; will retry on focus.');
+      }
+      retryOnFocusRef.current = true;
+      return;
+    }
+    if (tag === attachedTagRef.current) {
       return;
     }
     // Set before the call resolves so an image can't arrive ahead of it.
@@ -92,9 +101,25 @@ export function useKeyboardImageInput(
     void attachKeyboardImageInput(tag, MAX_MESSAGE_IMAGE_MB * 1024 * 1024).then((attached) => {
       if (!attached && attachedTagRef.current === tag) {
         attachedTagRef.current = null;
+        retryOnFocusRef.current = true;
       }
     });
   }, [inputRef]);
 
-  return { inputProps: { onLayout } };
+  // The native view exists once it has laid out, so that is when to attach (not at mount, when
+  // React may be ahead of the native tree). Cheap to repeat; skipped once attached.
+  const onLayout = useCallback(() => {
+    tryAttach();
+  }, [tryAttach]);
+
+  // One more try the next time the field is focused after a failed attach.
+  const onFocus = useCallback(() => {
+    if (!retryOnFocusRef.current) {
+      return;
+    }
+    retryOnFocusRef.current = false;
+    tryAttach();
+  }, [tryAttach]);
+
+  return { inputProps: { onLayout, onFocus } };
 }

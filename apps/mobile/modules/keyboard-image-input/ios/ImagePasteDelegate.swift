@@ -54,18 +54,30 @@ final class ImagePasteDelegate: NSObject, UITextPasteDelegate {
   /// replaces the earlier delegate (the field only holds its paste delegate weakly, so the
   /// delegate is kept alive on the field itself).
   static func install(_ delegate: ImagePasteDelegate, on input: UIView) {
-    let configuration = UIPasteConfiguration(forAccepting: NSString.self)
-    configuration.addTypeIdentifiers(forAccepting: UIImage.self)
     if let textView = input as? UITextView {
-      textView.pasteConfiguration = configuration
+      textView.pasteConfiguration = configuration(adding: textView.pasteConfiguration)
       textView.pasteDelegate = delegate
     } else if let textField = input as? UITextField {
-      textField.pasteConfiguration = configuration
+      textField.pasteConfiguration = configuration(adding: textField.pasteConfiguration)
       textField.pasteDelegate = delegate
     } else {
       return
     }
     objc_setAssociatedObject(input, &associatedKey, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+  }
+
+  /// What the field already accepts (rich text, say) plus images. Only a field with no paste
+  /// configuration of its own gets plain text as the base, so a pasteboard that offers only RTF or
+  /// HTML keeps pasting as before.
+  private static func configuration(adding existing: UIPasteConfiguration?) -> UIPasteConfiguration {
+    let configuration: UIPasteConfiguration
+    if let existing = existing {
+      configuration = UIPasteConfiguration(acceptableTypeIdentifiers: existing.acceptableTypeIdentifiers)
+    } else {
+      configuration = UIPasteConfiguration(forAccepting: NSString.self)
+    }
+    configuration.addTypeIdentifiers(forAccepting: UIImage.self)
+    return configuration
   }
 
   // MARK: UITextPasteDelegate
@@ -104,7 +116,7 @@ final class ImagePasteDelegate: NSObject, UITextPasteDelegate {
   private func finish(data: Data?, mimeType: String, fileExtension: String) {
     var result = PastedImagesResult()
     if let data = data, !data.isEmpty {
-      if data.count > maxBytes {
+      if data.count >= maxBytes {
         result.tooLargeCount = 1
       } else if let image = Self.writeToCache(data, mimeType: mimeType, fileExtension: fileExtension) {
         result.images = [image]

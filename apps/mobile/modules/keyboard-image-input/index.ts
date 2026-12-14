@@ -49,8 +49,17 @@ export async function attachKeyboardImageInput(viewTag: number, maxBytes: number
     return false;
   }
   try {
-    return await native.attach(viewTag, maxBytes);
-  } catch {
+    const attached = await native.attach(viewTag, maxBytes);
+    if (!attached && __DEV__) {
+      console.warn(
+        `[keyboard-image-input] attach(${viewTag}) found no native text field for that tag; will retry on focus.`,
+      );
+    }
+    return attached;
+  } catch (error) {
+    if (__DEV__) {
+      console.warn(`[keyboard-image-input] attach(${viewTag}) failed:`, error);
+    }
     return false;
   }
 }

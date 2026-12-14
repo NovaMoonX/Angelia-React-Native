@@ -54,7 +54,8 @@ export function planKeyboardImages(
       failed += 1;
       continue;
     }
-    if (file.size > maxBytes) {
+    // storage.rules takes sizes strictly under the limit, so exactly the limit is too large.
+    if (file.size >= maxBytes) {
       tooLarge += 1;
       continue;
     }

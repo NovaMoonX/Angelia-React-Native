@@ -33,6 +33,7 @@ import {
   validateMessageContent,
 } from '@/lib/message/messageImageUpload';
 import { deleteMessageImages } from '@/services/firebase/storage';
+import { deleteKeyboardImageFiles } from '@/lib/message/keyboardImageFiles';
 import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
 
@@ -143,6 +144,8 @@ export const sendMessage = createAsyncThunk(
 
       if (uploadedImages.length > 0) {
         dispatch(updateMessageImagesOptimistic({ postId, messageId, images: uploadedImages }));
+        // Sent: the uploaded copy is what the message shows now, so the cached copy can go.
+        deleteKeyboardImageFiles(pendingImages.map((image) => image.uri));
       }
 
       const messagePreview = buildMessagePreview(sentMessage, 'New message');
