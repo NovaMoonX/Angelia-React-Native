@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useSyncExternalStore } from 'react';
 import { areFixtureGifsAllowed, fetchGifsBySlug, getGifProvider } from '@/lib/gif/klipyClient';
 import { getFixtureGifBySlug } from '@/lib/gif/klipyFixtures';
 import { FIXTURE_GIF_ID_PREFIX } from '@/lib/reaction/mediaReaction';
-import { getResolvedGif, getResolvedGifsVersion, queueGifSlugs, subscribeResolvedGifs } from '@/lib/gif/gifResolver';
+import { getResolvedGif, getResolvedGifsVersion, getSlugsHeldByLimit, queueGifSlugs, subscribeResolvedGifs } from '@/lib/gif/gifResolver';
 import { getKlipyLimitSnapshot, subscribeKlipyLimit } from '@/lib/gif/klipyLimiter';
 import type { GifResult } from '@/lib/gif/klipy';
 import { useAppSelector } from '@/store/hooks';
@@ -70,4 +70,20 @@ export function useResolvedGifs(slugs: string[]): Map<string, GifResult | null> 
     return result;
     // `version` changes whenever an answer arrives.
   }, [slugKey, fixturesAllowed, version]);
+}
+
+/**
+ * Which of these slugs show no GIF only because KLIPY's request limit is on (they load once it
+ * ends), so a row can say "GIFs are taking a break" for them. A GIF KLIPY no longer has isn't one.
+ */
+export function useGifSlugsHeldByLimit(slugs: string[]): ReadonlySet<string> {
+  const isDemo = useAppSelector((state) => state.demo.isActive);
+  const isKlipy = getGifProvider(isDemo) === 'klipy';
+  const version = useSyncExternalStore(subscribeResolvedGifs, getResolvedGifsVersion);
+  const limited = useKlipyLimitedUntil() !== null && isKlipy;
+  const slugKey = slugs.join(',');
+  return useMemo(() => {
+    return getSlugsHeldByLimit(slugKey.split(',').filter(Boolean), limited);
+    // `version` changes whenever an answer arrives.
+  }, [slugKey, limited, version]);
 }

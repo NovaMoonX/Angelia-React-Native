@@ -145,3 +145,6 @@ export function clearKlipyLimit(): void {
   softFailures = 0;
   notify();
 }
+
+/** What every screen says while KLIPY's limit is on (no trailing full stop: the picker and the reaction rows add their own). */
+export const GIFS_LIMITED_TITLE = 'GIFs are taking a break';

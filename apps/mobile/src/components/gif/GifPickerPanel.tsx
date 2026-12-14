@@ -13,6 +13,7 @@ import { GifImage } from '@/components/gif/GifImage';
 import { useKlipyLimitedUntil } from '@/hooks/useResolvedGifs';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector } from '@/store/hooks';
+import { GIFS_LIMITED_TITLE } from '@/lib/gif/klipyLimiter';
 import { KlipyLimitedError, fetchGifs, getGifProvider, reportGifShared } from '@/lib/gif/klipyClient';
 import { isFixtureGif } from '@/lib/gif/klipyFixtures';
 import { isGifPlaceholder, type GifListItem, type GifResult, type KlipyListKind } from '@/lib/gif/klipy';
@@ -25,7 +26,7 @@ const TILE_GAP = 6;
 // users), so a search starts only after typing pauses, and only from 2 characters.
 const SEARCH_DEBOUNCE_MS = 450;
 const SEARCH_MIN_CHARS = 2;
-const LIMITED_TITLE = 'GIFs are taking a break';
+const LIMITED_TITLE = GIFS_LIMITED_TITLE;
 // A non-breaking space between the last two words keeps "work." from sitting alone on a line.
 const LIMITED_BODY = 'Try again in a few minutes. Emoji reactions still\u00A0work.';
 

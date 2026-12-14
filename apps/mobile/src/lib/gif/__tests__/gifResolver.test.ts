@@ -6,6 +6,7 @@ import {
   clearResolvedGifs,
   flushQueuedGifSlugs,
   getResolvedGif,
+  getSlugsHeldByLimit,
   queueGifSlugs,
   resolveGifSlugs,
 } from '../gifResolver';
@@ -139,5 +140,27 @@ describe('queueGifSlugs', () => {
     queueGifSlugs(['a'], fetcher, 1000);
     await flushQueuedGifSlugs();
     assert.equal(calls.length, 1);
+  });
+});
+
+describe('getSlugsHeldByLimit', () => {
+  beforeEach(() => { clearResolvedGifs(); });
+
+  it('is empty when KLIPY is not limited', () => {
+    assert.equal(getSlugsHeldByLimit(['a', 'b'], false).size, 0);
+  });
+
+  it('holds back slugs nothing has answered yet while limited', () => {
+    assert.deepEqual(Array.from(getSlugsHeldByLimit(['a', 'b'], true)), ['a', 'b']);
+  });
+
+  it('leaves out GIFs that resolved, and ones KLIPY no longer has', async () => {
+    await resolveGifSlugs(['found', 'gone'], async () => [gif('found')]);
+    assert.equal(getResolvedGif('gone'), 'missing');
+    assert.deepEqual(Array.from(getSlugsHeldByLimit(['found', 'gone', 'new'], true)), ['new']);
+  });
+
+  it('leaves out the built-in fixture GIFs, which need no request', () => {
+    assert.equal(getSlugsHeldByLimit(['fixture-1'], true).size, 0);
   });
 });

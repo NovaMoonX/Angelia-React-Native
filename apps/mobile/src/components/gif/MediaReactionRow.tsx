@@ -3,8 +3,9 @@ import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GifImage } from '@/components/gif/GifImage';
-import { useAreFixtureGifsAllowed, useResolvedGifs } from '@/hooks/useResolvedGifs';
+import { useAreFixtureGifsAllowed, useGifSlugsHeldByLimit, useResolvedGifs } from '@/hooks/useResolvedGifs';
 import { useTheme } from '@/hooks/useTheme';
+import { GIFS_LIMITED_TITLE } from '@/lib/gif/klipyLimiter';
 import { getMediaReactionGroups, keepMediaReactionOrder } from '@/lib/reaction/mediaReaction';
 import type { MediaReaction, MediaReactions } from '@/models/types';
 
@@ -39,14 +40,16 @@ interface ThumbProps {
   autoplay: boolean;
   backgroundColor: string;
   iconColor: string;
+  /** No file yet only because KLIPY's request limit is on: a clock instead of the image icon. */
+  waiting: boolean;
 }
 
 /**
  * The GIF's thumbnail. When its file isn't there (KLIPY no longer returns it, the link no longer
  * loads, or it is still loading) a neutral placeholder stays in its place, so the reaction still
- * counts and can still be tapped.
+ * counts and can still be tapped. While KLIPY's limit holds it back, the placeholder carries a clock.
  */
-function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor }: ThumbProps) {
+function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor, waiting }: ThumbProps) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const showImage = uri != null && failedUri !== uri;
   return (
@@ -55,7 +58,7 @@ function MediaReactionThumb({ uri, autoplay, backgroundColor, iconColor }: Thumb
         <GifImage uri={uri} autoplay={autoplay} onError={() => { setFailedUri(uri); }} style={StyleSheet.absoluteFill} />
       ) : (
         <View style={styles.placeholder}>
-          <Feather name="image" size={14} color={iconColor} />
+          <Feather name={waiting ? 'clock' : 'image'} size={14} color={iconColor} />
         </View>
       )}
     </View>
@@ -82,6 +85,7 @@ function MediaReactionRowComponent({ reactions, currentUserId, onToggle, onOpenP
   }, [reactions, currentUserId, allowFixtures]);
   const slugs = useMemo(() => groups.map((group) => group.reaction.slug), [groups]);
   const gifs = useResolvedGifs(slugs);
+  const heldByLimit = useGifSlugsHeldByLimit(slugs);
   // Thumbnails past the autoplay limit start playing once pressed.
   const [pressedKeys, setPressedKeys] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -90,54 +94,60 @@ function MediaReactionRowComponent({ reactions, currentUserId, onToggle, onOpenP
   }
 
   return (
-    <View style={[styles.row, style]}>
-      {groups.map((group, index) => (
-        <Pressable
-          key={group.key}
-          onPressIn={() => {
-            if (index >= MAX_AUTOPLAY_THUMBNAILS && !pressedKeys.has(group.key)) {
-              setPressedKeys((prev) => new Set(prev).add(group.key));
-            }
-          }}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onToggle(group.reaction);
-          }}
-          onLongPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            onOpenPreview(group.key);
-          }}
-          hitSlop={{ top: CHIP_HIT_SLOP, bottom: CHIP_HIT_SLOP }}
-          accessibilityRole="button"
-          accessibilityLabel={`GIF reaction, ${group.count} ${group.count === 1 ? 'person' : 'people'}${group.currentUserReacted ? ', including you' : ''}`}
-          accessibilityHint={group.currentUserReacted ? 'Tap to remove yours. Hold to see who reacted.' : 'Tap to add yours. Hold to see who reacted.'}
-          style={[
-            styles.chip,
-            {
-              borderColor: group.currentUserReacted ? theme.primary : theme.border,
-              backgroundColor: group.currentUserReacted ? `${theme.primary}20` : theme.card,
-            },
-          ]}
-        >
-          <MediaReactionThumb
-            uri={gifs.get(group.reaction.slug)?.previewUrl ?? null}
-            autoplay={index < MAX_AUTOPLAY_THUMBNAILS || pressedKeys.has(group.key)}
-            backgroundColor={theme.muted}
-            iconColor={theme.mutedForeground}
-          />
-          <Text
+    <View>
+      <View style={[styles.row, style]}>
+        {groups.map((group, index) => (
+          <Pressable
+            key={group.key}
+            onPressIn={() => {
+              if (index >= MAX_AUTOPLAY_THUMBNAILS && !pressedKeys.has(group.key)) {
+                setPressedKeys((prev) => new Set(prev).add(group.key));
+              }
+            }}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onToggle(group.reaction);
+            }}
+            onLongPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              onOpenPreview(group.key);
+            }}
+            hitSlop={{ top: CHIP_HIT_SLOP, bottom: CHIP_HIT_SLOP }}
+            accessibilityRole="button"
+            accessibilityLabel={`GIF reaction, ${group.count} ${group.count === 1 ? 'person' : 'people'}${group.currentUserReacted ? ', including you' : ''}${heldByLimit.has(group.reaction.slug) ? ', picture not available right now' : ''}`}
+            accessibilityHint={group.currentUserReacted ? 'Tap to remove yours. Hold to see who reacted.' : 'Tap to add yours. Hold to see who reacted.'}
             style={[
-              styles.count,
+              styles.chip,
               {
-                color: group.currentUserReacted ? theme.primary : theme.foreground,
-                fontWeight: group.currentUserReacted ? '700' : '500',
+                borderColor: group.currentUserReacted ? theme.primary : theme.border,
+                backgroundColor: group.currentUserReacted ? `${theme.primary}20` : theme.card,
               },
             ]}
           >
-            {group.count}
-          </Text>
-        </Pressable>
-      ))}
+            <MediaReactionThumb
+              uri={gifs.get(group.reaction.slug)?.previewUrl ?? null}
+              autoplay={index < MAX_AUTOPLAY_THUMBNAILS || pressedKeys.has(group.key)}
+              backgroundColor={theme.muted}
+              iconColor={theme.mutedForeground}
+              waiting={heldByLimit.has(group.reaction.slug)}
+            />
+            <Text
+              style={[
+                styles.count,
+                {
+                  color: group.currentUserReacted ? theme.primary : theme.foreground,
+                  fontWeight: group.currentUserReacted ? '700' : '500',
+                },
+              ]}
+            >
+              {group.count}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {heldByLimit.size > 0 ? (
+        <Text style={[styles.limitedNote, { color: theme.mutedForeground }]}>{GIFS_LIMITED_TITLE}.</Text>
+      ) : null}
     </View>
   );
 }
@@ -171,6 +181,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  limitedNote: {
+    fontSize: 12,
+    lineHeight: 16,
+    paddingTop: 4,
   },
   count: {
     fontSize: 12,

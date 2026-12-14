@@ -1,5 +1,6 @@
 import { klipySlugMatches } from '@/lib/gif/klipy';
 import { KLIPY_ITEMS_BATCH_SIZE, type GifResult } from './klipy';
+import { FIXTURE_GIF_ID_PREFIX } from '../reaction/mediaReaction';
 import { KlipyLimitedError } from './klipyLimiter';
 
 /**
@@ -38,6 +39,18 @@ export function getResolvedGifsVersion(): number {
 /** The last answer for a slug: the GIF, `'missing'` (KLIPY no longer returns it), or `undefined` (not asked yet, or failed). */
 export function getResolvedGif(slug: string): ResolvedGif | undefined {
   return resolved.get(slug);
+}
+
+/**
+ * The slugs that have no thumbnail only because KLIPY's request limit is on: not answered yet, so
+ * they load once the limit ends. A slug KLIPY answered as `'missing'` (expired or removed) isn't
+ * one of them: it stays gone, limit or not. The built-in fixture GIFs need no request.
+ */
+export function getSlugsHeldByLimit(slugs: string[], limited: boolean): Set<string> {
+  if (!limited) {
+    return new Set();
+  }
+  return new Set(slugs.filter((slug) => !slug.startsWith(FIXTURE_GIF_ID_PREFIX) && !resolved.has(slug)));
 }
 
 /** How long slugs wanted by different rows are collected before one request goes out. */
