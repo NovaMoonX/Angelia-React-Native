@@ -203,7 +203,6 @@ describe('bursts', () => {
   it('groups a burst of messages from one person', () => {
     const rows = buildConversationRows([msg('a', 1000), msg('b', 2000), msg('c', 3000)]);
     assert.deepEqual(rows.map((r) => r.isContinuation), [false, true, true]);
-    assert.deepEqual(rows.map((r) => r.isFollowedByContinuation), [true, true, false]);
   });
 
   it('lets a reply join the burst and keeps its quote', () => {

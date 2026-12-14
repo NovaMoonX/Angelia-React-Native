@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MESSAGE_QUICK_REACTIONS } from '../../../models/constants';
-import { getQuickReactionLabel } from '../quickReactions';
+import { getAddReactionLabel, getMessageSnippet, getQuickReactionLabel } from '../quickReactions';
 
 describe('getQuickReactionLabel', () => {
   it('names every quick reaction', () => {
@@ -20,5 +20,26 @@ describe('getQuickReactionLabel', () => {
 
   it('reads an emoji without a name as itself', () => {
     assert.equal(getQuickReactionLabel('🔥'), 'React with 🔥');
+  });
+});
+
+describe('getAddReactionLabel', () => {
+  it('names the message by its text', () => {
+    assert.equal(getAddReactionLabel({ text: 'Hello there' }), 'Add a reaction to: Hello there');
+  });
+
+  it('folds line breaks and shortens a long text', () => {
+    const snippet = getMessageSnippet({ text: 'That is more like a postcard\nthan a note, honestly, it is a lot' });
+    assert.equal(snippet, 'That is more like a postcard than a…');
+    assert.ok(snippet.length <= 40, snippet);
+  });
+
+  it('names a photo-only message by its photos', () => {
+    assert.equal(getAddReactionLabel({ text: ' ', images: [{}] }), 'Add a reaction to: a photo');
+    assert.equal(getAddReactionLabel({ text: '', images: [{}, {}] }), 'Add a reaction to: 2 photos');
+  });
+
+  it('falls back when there is nothing to name', () => {
+    assert.equal(getAddReactionLabel({ text: '' }), 'Add a reaction to: this message');
   });
 });

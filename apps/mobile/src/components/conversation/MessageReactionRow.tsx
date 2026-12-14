@@ -26,8 +26,8 @@ interface MessageReactionRowProps {
   onOpenMediaReaction?: (key: string) => void;
   /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
   onLongPress?: () => void;
-  /** With no reactions yet, show the lone add button (false inside a burst, except its last message). */
-  showAddWhenEmpty?: boolean;
+  /** What a screen reader says for the add button; it names this message, since a burst has several. */
+  addReactionLabel?: string;
 }
 
 /** A chip is 32pt tall (22pt emoji line + 8pt padding + 2pt border); the add button matches it. */
@@ -47,7 +47,7 @@ export function MessageReactionRow({
   onToggleMediaReaction,
   onOpenMediaReaction,
   onLongPress,
-  showAddWhenEmpty = true,
+  addReactionLabel = 'Add reaction',
 }: MessageReactionRowProps) {
   const { theme } = useTheme();
   const usersMap = useAppSelector(selectAllUsersMapById);
@@ -69,26 +69,21 @@ export function MessageReactionRow({
   ) : null;
 
   if (groups.length === 0) {
-    if (!showAddWhenEmpty && !mediaRow) {
-      return null;
-    }
     return (
       <View>
-        {showAddWhenEmpty ? (
-          <Pressable
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              onAddReaction();
-            }}
-            onLongPress={onLongPress}
-            accessibilityRole="button"
-            accessibilityLabel="Add reaction"
-            style={[styles.addOnlyButton, { borderColor: theme.border }]}
-            hitSlop={ADD_BUTTON_HIT_SLOP}
-          >
-            <AddReactionIcon size={16} color={theme.mutedForeground} />
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            onAddReaction();
+          }}
+          onLongPress={onLongPress}
+          accessibilityRole="button"
+          accessibilityLabel={addReactionLabel}
+          style={[styles.addOnlyButton, { borderColor: theme.border }]}
+          hitSlop={ADD_BUTTON_HIT_SLOP}
+        >
+          <AddReactionIcon size={16} color={theme.mutedForeground} />
+        </Pressable>
         {mediaRow}
       </View>
     );
@@ -119,7 +114,7 @@ export function MessageReactionRow({
           }}
           onLongPress={onLongPress}
           accessibilityRole="button"
-          accessibilityLabel="Add reaction"
+          accessibilityLabel={addReactionLabel}
           hitSlop={ADD_BUTTON_HIT_SLOP}
           style={[styles.addButton, { borderColor: theme.border }]}
         >
