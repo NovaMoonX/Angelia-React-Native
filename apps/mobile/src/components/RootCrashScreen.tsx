@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
 import { VersionLine } from '@/components/VersionLine';
@@ -16,7 +17,7 @@ interface RootCrashScreenProps {
  * and plain components: no router, no toast, no store.
  */
 export function RootCrashScreen({ error, onRetry }: RootCrashScreenProps) {
-  const { theme } = useTheme();
+  const { theme, resolvedTheme } = useTheme();
   const insets = useSafeAreaInsets();
 
   return (
@@ -26,6 +27,8 @@ export function RootCrashScreen({ error, onRetry }: RootCrashScreenProps) {
         { backgroundColor: theme.background, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 },
       ]}
     >
+      {/* The navigation layout's StatusBar isn't mounted here, so set one that contrasts with this background. */}
+      <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
       <Text style={styles.emoji}>⚠️</Text>
       <Text style={[styles.title, { color: theme.foreground }]}>Something went wrong</Text>
       <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
@@ -33,7 +36,7 @@ export function RootCrashScreen({ error, onRetry }: RootCrashScreenProps) {
       </Text>
 
       <View style={styles.actions}>
-        <Button onPress={onRetry}>Try again</Button>
+        <Button onPress={onRetry} style={styles.retryButton}>Try again</Button>
       </View>
 
       {/* The raw message is for developers: people get the version line below to quote to support. */}
@@ -73,6 +76,9 @@ const styles = StyleSheet.create({
   actions: {
     width: '100%',
     maxWidth: 280,
+  },
+  retryButton: {
+    minHeight: Platform.select({ android: 48, default: 44 }),
   },
   errorMessage: {
     fontSize: 12,
