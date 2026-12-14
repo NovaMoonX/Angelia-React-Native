@@ -11,6 +11,7 @@ import { getRelativeTime } from '@/lib/timeUtils';
 import { useTheme } from '@/hooks/useTheme';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { getAddReactionLabel, getMessageSnippet } from '@/lib/message/quickReactions';
+import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { ReplyQuote } from '@/lib/conversation/linearConversation';
 import type { Message, MessageImage } from '@/models/types';
 
@@ -36,8 +37,8 @@ interface ConversationMessageProps {
   onOpenActions?: () => void;
   onAvatarPress?: () => void;
   onToggleReaction?: (emoji: string) => void;
-  /** The add-reaction button beside the reaction chips. */
-  onAddReaction?: () => void;
+  /** The add-reaction button beside the reaction chips; gets the button's rectangle in the window. */
+  onAddReaction?: (anchor: AnchorRect | null) => void;
   /** Unsend one photo (author only; the viewer shows the button when set). */
   onRemoveImage?: (image: MessageImage) => void;
   /** Delete the whole message (already confirmed by the viewer). */

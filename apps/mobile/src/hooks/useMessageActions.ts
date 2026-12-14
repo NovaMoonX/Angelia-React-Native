@@ -15,6 +15,7 @@ import {
 import type { MessageActionId, MessageActionOption } from '@/components/conversation/MessageActionSheet';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { LAST_CONTENT } from '@/lib/message/messageImageUpload';
+import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { Message, MessageImage } from '@/models/types';
 
 export type MessageActionContext =
@@ -40,8 +41,11 @@ export function useMessageActions({
 
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [emojiPickerMessage, setEmojiPickerMessage] = useState<Message | null>(null);
-  // The quick-reaction sheet opened by the add-reaction button beside a message's reaction chips.
-  const [quickReactionMessage, setQuickReactionMessage] = useState<Message | null>(null);
+  // The quick-reaction popover opened by the add-reaction button beside a message's reaction chips:
+  // the message, and where that button is in the window (null when it couldn't be measured).
+  const [quickReaction, setQuickReaction] = useState<{ message: Message; anchor: AnchorRect | null } | null>(null);
+  const quickReactionMessage = quickReaction?.message ?? null;
+  const quickReactionAnchor = quickReaction?.anchor ?? null;
 
   const openActions = useCallback((message: Message) => {
     if (message.isSystem || !isPersistedMessage(message)) {
@@ -65,15 +69,15 @@ export function useMessageActions({
     setEmojiPickerMessage(null);
   }, []);
 
-  const openQuickReactions = useCallback((message: Message) => {
+  const openQuickReactions = useCallback((message: Message, anchor: AnchorRect | null) => {
     if (message.isSystem || !isPersistedMessage(message)) {
       return;
     }
-    setQuickReactionMessage(message);
+    setQuickReaction({ message, anchor });
   }, []);
 
   const closeQuickReactions = useCallback(() => {
-    setQuickReactionMessage(null);
+    setQuickReaction(null);
   }, []);
 
   const toggleReaction = useCallback(async (message: Message, emoji: string) => {
@@ -127,7 +131,7 @@ export function useMessageActions({
     }
   }, [quickReactionMessage, toggleReaction]);
 
-  /** "More" on the quick-reaction sheet: the full picker for the same message. */
+  /** "More" on the quick-reaction popover: the full picker for the same message. */
   const openFullPickerFromQuickReactions = useCallback(() => {
     if (quickReactionMessage) {
       openReactionPicker(quickReactionMessage);
@@ -285,6 +289,7 @@ export function useMessageActions({
     actionMessage,
     emojiPickerMessage,
     quickReactionMessage,
+    quickReactionAnchor,
     actionOptions,
     openActions,
     closeActions,

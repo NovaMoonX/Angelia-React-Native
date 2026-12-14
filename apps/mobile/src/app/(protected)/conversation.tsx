@@ -23,7 +23,7 @@ import { ConversationMessage } from '@/components/conversation/ConversationMessa
 import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { ConversationEmptyState } from '@/components/conversation/ConversationEmptyState';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
-import { QuickReactionSheet } from '@/components/conversation/QuickReactionSheet';
+import { QuickReactionPopover } from '@/components/conversation/QuickReactionPopover';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
@@ -436,7 +436,7 @@ export default function ConversationScreen() {
           onToggleReaction={(emoji) => {
             void messageActionsRef.current.toggleReaction(item.message, emoji);
           }}
-          onAddReaction={() => messageActionsRef.current.openQuickReactions(item.message)}
+          onAddReaction={(anchor) => messageActionsRef.current.openQuickReactions(item.message, anchor)}
           onRemoveImage={(image) => {
             void messageActionsRef.current.removeImage(item.message, image, { confirmed: true });
           }}
@@ -713,9 +713,10 @@ export default function ConversationScreen() {
         }}
       />
 
-      <QuickReactionSheet
+      <QuickReactionPopover
         visible={messageActions.quickReactionMessage != null}
         message={messageActions.quickReactionMessage}
+        anchor={messageActions.quickReactionAnchor}
         currentUserId={currentUser?.id ?? null}
         onClose={messageActions.closeQuickReactions}
         onSelectReaction={messageActions.handleSelectQuickReaction}

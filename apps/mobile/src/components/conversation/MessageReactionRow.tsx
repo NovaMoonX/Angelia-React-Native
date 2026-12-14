@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AddReactionIcon } from '@/components/AddReactionIcon';
 import { ReactionDisplay } from '@/components/ReactionDisplay';
@@ -7,13 +7,17 @@ import { useAppSelector } from '@/store/hooks';
 import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { getMessageReactionDisplayGroups } from '@/lib/message/messageReaction.utils';
+import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 
 interface MessageReactionRowProps {
   reactions: Record<string, string[]>;
   currentUserId: string | null;
   onToggleReaction: (emoji: string) => void;
-  /** The add-reaction button: opens the quick reactions (they lead to the full picker). */
-  onAddReaction: () => void;
+  /**
+   * The add-reaction button: opens the quick reactions (they lead to the full picker), floating over
+   * the button, so it passes the button's rectangle in the window (null when it couldn't be measured).
+   */
+  onAddReaction: (anchor: AnchorRect | null) => void;
   /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
   onLongPress?: () => void;
   /** What a screen reader says for the add button; it names this message, since a burst has several. */
@@ -42,14 +46,26 @@ export function MessageReactionRow({
   // Skin tones of one emoji share a pill (👍 + 👍🏾), like Slack.
   const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId, skinTone);
   const compact = groups.length >= COMPACT_CHIP_THRESHOLD;
+  // Only one of the two add buttons below is on screen at a time.
+  const addButtonRef = useRef<View>(null);
+
+  const handleAddPress = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const button = addButtonRef.current;
+    if (!button) {
+      onAddReaction(null);
+      return;
+    }
+    button.measureInWindow((x, y, width, height) => {
+      onAddReaction(width > 0 && height > 0 ? { x, y, width, height } : null);
+    });
+  };
 
   if (groups.length === 0) {
     return (
       <Pressable
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          onAddReaction();
-        }}
+        ref={addButtonRef}
+        onPress={handleAddPress}
         onLongPress={onLongPress}
         accessibilityRole="button"
         accessibilityLabel={addReactionLabel}
@@ -79,10 +95,8 @@ export function MessageReactionRow({
         />
       ))}
       <Pressable
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          onAddReaction();
-        }}
+        ref={addButtonRef}
+        onPress={handleAddPress}
         onLongPress={onLongPress}
         accessibilityRole="button"
         accessibilityLabel={addReactionLabel}

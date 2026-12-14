@@ -43,7 +43,7 @@ Use the iPhone when:
 
 | # | Feature | Section |
 |---|---|---|
-| 1 | The add-reaction button opens a quick row of reactions (with "more" for the full picker), like Slack | [Feature 11](#feature-11-emoji-reactions-skin-tones-and-scaling) |
+| 1 | The add-reaction button opens a quick row of reactions floating over the button (with "more" for the full picker), like iMessage | [Feature 11](#feature-11-emoji-reactions-skin-tones-and-scaling) |
 
 **From `feature/emoji-reactions-skin-tones`:**
 
@@ -519,20 +519,24 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 
 ### Quick reactions from the add-reaction button
 
-**Devices:** Android + iPhone (sheet, emoji rendering and touch targets differ). Same seed; also open a private-note thread (Jamie → Alex).
+**Devices:** Android + iPhone (placement, emoji rendering and touch targets differ). Same seed; also open a private-note thread (Jamie → Alex). Check light and dark.
 
 - [ ] Message with reactions → the add-reaction button sits at the end of the chip row, as tall as the chips (32pt) and vertically centred with them
-- [ ] Tap the add-reaction button → an "Add reaction" sheet opens with six emoji and a "more" button (not the full picker); on a 402pt phone nothing is squeezed, each button is easy to hit
+- [ ] Tap the add-reaction button → a small floating row of six emoji and a "more" button appears just above that button (8pt gap, centred on it), with no drawer and no full picker; on a 402pt phone nothing is squeezed, each button is easy to hit
+- [ ] Tap a button near the left edge, then one near the right edge → the row stays at least 16pt from the screen edge and still sits over its button
+- [ ] Tap the add-reaction button on a message right under the header → the row appears just below the button instead of under the header
+- [ ] Tap anywhere outside the row (or press Back on Android) → it closes and nothing changes; tapping a different message's button opens the row over that one
+- [ ] The row looks the same in light and dark: raised off the chat with a visible border
 - [ ] The quick row uses your skin tone (set 🏾 in Account → 👍 shows as 👍🏾), and is the same six in the same order on every message (👍 never moves)
-- [ ] An emoji you already reacted with stays in its slot with the chips' selected look (primary border and tint); tapping it removes your reaction and the sheet closes
-- [ ] Tap a quick emoji → the sheet closes and your reaction appears as a chip (or joins the existing one)
+- [ ] An emoji you already reacted with stays in its slot with the chips' selected look (primary border and tint); tapping it removes your reaction and the row closes
+- [ ] Tap a quick emoji → the row closes and your reaction appears as a chip (or joins the existing one)
 - [ ] Tap "more" → the full emoji picker opens for the same message; pick one → it reacts and closes
-- [ ] Tapping an existing chip still toggles your reaction (no sheet); long-press on a chip or the button still opens the message menu
-- [ ] A message with no reactions still shows its lone add-reaction button, and it opens the same sheet
+- [ ] Tapping an existing chip still toggles your reaction (no floating row); long-press on a chip or the button still opens the message menu (a drawer, as before)
+- [ ] A message with no reactions still shows its lone add-reaction button, and it opens the same floating row over it
 - [ ] Burst (Sam's back-to-back messages, or any burst): every message in it has its own add-reaction button under its text, on the text's left edge and the same distance below each message; tapping the first's reacts to the first, the last's to the last; the name and avatar still show once
 - [ ] In a burst, every message has its own ⋯: the first beside the name, each later one at the right edge level with its first line, all in one column; tapping a later message's ⋯ opens that message's menu (not the first's), and a long first line wraps before it instead of running under it. Long-press still opens each message's own menu
 - [ ] Same in a private-note thread
-- [ ] Screen reader: each message's button names it ("Add a reaction to: That is more like a postcard…"), so a burst's buttons are told apart; each message's ⋯ reads "Message options: …" with that message's own words; the sheet's quick emoji reads "React with thumbs up" etc.; "more" reads "More emoji"
+- [ ] Screen reader: each message's button names it ("Add a reaction to: That is more like a postcard…"), so a burst's buttons are told apart; each message's ⋯ reads "Message options: …" with that message's own words; the floating row's emoji read "React with thumbs up" etc.; "more" reads "More emoji"; with VoiceOver on, focus lands in the row, there is a "Close" button after the emoji, and the two-finger scrub gesture closes it
 
 ### Skin tones
 
