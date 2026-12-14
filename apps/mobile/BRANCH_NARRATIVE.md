@@ -8,7 +8,7 @@
 
 ## Story Overview
 
-This branch tightens the parts of Angelia that matter most in daily use: what should ping you, what should stay unread until you actually review it, and whether a half-finished post survives the camera or media flow. The work also makes conversation threads much easier to follow by rendering replies in-place, showing their context, and keeping the visual thread lines connected.
+This branch tightens the parts of Angelia that matter most in daily use: what should ping you, what should stay unread until you actually review it, and whether a half-finished post survives the camera or media flow. The work also makes conversations much easier to follow: replies stay in time order and quote the message they answer.
 
 ---
 
@@ -64,7 +64,7 @@ Conversation replies were hard to track. Flat ordering made it harder to see wha
 
 ### The Solution
 
-Replies now render directly after the message they respond to, quoted context appears in-thread, and the connector lines stay visually connected across sibling and descendant replies. Users can long-press to reply, get a one-time reply hint, double tap their own messages to edit them, and see a clear warning when a thread is already at the maximum reply depth. If they already started typing something new, switching into edit mode first asks for confirmation so that draft is not silently lost. Big News and Worth Knowing banners in conversation also now read as centered header callouts instead of off-balance badges.
+Conversations now read as one linear list in time order, like a messaging app. A reply shows a small quote of the message it answers, tapping the quote scrolls to the original and tints it, and replies have no depth limit. Users can long-press to reply, get a one-time reply hint, double tap their own messages to edit them, If they already started typing something new, switching into edit mode first asks for confirmation so that draft is not silently lost. Big News and Worth Knowing banners in conversation also now read as centered header callouts instead of off-balance badges.
 
 ### Technical Detail
 
@@ -196,7 +196,7 @@ Edit mode now hides Reset entirely, so the top bar stays focused on Cancel and S
 ## Cross-Cutting Changes
 
 - **AsyncStorage state is now versioned and scoped more deliberately.** Notification-release notices, conversation hints, conversation last-seen timestamps, host leave-warning preferences, and post-create drafts all use named constants in [src/models/constants.ts](src/models/constants.ts).
-- **Conversation state is now more intentionally local to the conversation screen.** Reply hints, depth warnings, join-conversation gating, and thread layout all live together in [src/app/(protected)/conversation.tsx](src/app/(protected)/conversation.tsx), making future conversation work easier to reason about.
+- **Conversation state is now more intentionally local to the conversation screen.** Reply hints, join-conversation gating, and the linear list layout all live together in [src/app/(protected)/conversation.tsx](src/app/(protected)/conversation.tsx), making future conversation work easier to reason about.
 - **The compose round-trip is now a true multi-screen workflow instead of separate dead ends.** Camera, gallery, audio record, and upload-complete behavior all now preserve or clear the same draft source of truth.
 
 ---
@@ -224,7 +224,7 @@ Edit mode now hides Reset entirely, so the top bar stays focused on Cancel and S
 - [ ] In Conversation, long-press a message to reply -> the reply banner appears and the reply posts directly under its parent.
 - [ ] Double tap one of your own messages -> edit mode opens, the composer is prefilled, and saving updates that existing message instead of posting a new one.
 - [ ] Start typing a fresh draft, then double tap one of your older messages -> confirmation appears before the draft is cleared and edit mode begins.
-- [ ] Reply to a reply until the thread depth limit is reached -> the warning appears and no deeper reply state is entered.
+- [ ] Reply to a reply to a reply (three or more levels) -> allowed, no depth warning.
 - [ ] Start a post, add text/media/status, then open and close Camera, Gallery, and Audio Record -> Post Create restores the same draft each time.
 - [ ] Reset a draft -> confirmation appears before anything is cleared.
 - [ ] Publish a draft successfully -> reopening Post Create does not restore the old draft.
@@ -248,8 +248,8 @@ Edit mode now hides Reset entirely, so the top bar stays focused on Cancel and S
 | `src/app/(protected)/notifications.tsx` | Release notice card for notification controls |
 | `src/app/(protected)/feed.tsx` | Feed-bell release notice badge behavior |
 | `src/app/(protected)/post-notification-settings.tsx` | Joined-circle grouping and bulk notification toggles |
-| `src/app/(protected)/conversation.tsx` | Threaded conversation ordering, reply hint, and seen-state handling |
-| `src/components/conversation/ConversationMessage.tsx` | Connected thread-line rendering, reply context UI, and double-tap edit gesture |
+| `src/app/(protected)/conversation.tsx` | Linear conversation list (time order), scroll-to-quoted-message, reply hint, and seen-state handling |
+| `src/components/conversation/ConversationMessage.tsx` | Reply quote, highlight, burst layout, and double-tap edit gesture |
 | `src/store/actions/conversationActions.ts` | Send/edit conversation actions with optimistic updates |
 | `src/app/(protected)/post/new.tsx` | Draft persistence, reset confirmation, and compose recovery |
 | `src/app/(protected)/camera.tsx` | Return captured media back into Post Create |

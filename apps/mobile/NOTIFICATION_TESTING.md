@@ -310,7 +310,9 @@ the Circle you want to test.
 ### Scenario H — Comment Reply (someone replied to your conversation message)
 
 You should receive this when another member replies directly to one of your
-messages in a post conversation. Tapping routes to that post's conversation.
+messages in a post conversation. Tapping routes to that post's conversation,
+scrolled to the reply (`messageId`; leave it out, as older app versions do, and it
+opens at the bottom).
 
 ```json
 {
@@ -324,6 +326,7 @@ messages in a post conversation. Tapping routes to that post's conversation.
   "createdAt": 1713484800000,
   "postId": "YOUR_POST_ID",
   "parentMessageId": "YOUR_MESSAGE_ID",
+  "messageId": "ID_OF_THE_REPLY_MESSAGE",
   "senderFirstName": "Taylor",
   "senderLastName": "Test",
   "messagePreview": "Totally agree with this point"

@@ -25,7 +25,7 @@ Password for all: `angelia-fixture` (defined once in `src/lib/dev/fixtureAccount
 
 | Account | Email | What's seeded |
 | --- | --- | --- |
-| Alex Rivera | `alex@angelia.test` | Main tester. A Daily Circle post with reactions, a threaded conversation (including a photo message and a GIF-only message) and two private notes (Jamie's thread has a photo reply); a private note sent on Jamie's post; **6 unread inbox items** across both surfaces |
+| Alex Rivera | `alex@angelia.test` | Main tester. A Daily Circle post with reactions, a linear conversation with replies shown as quotes (a reply three levels deep, a reply to a photo, a reply to a GIF-only message, a reply that carries a photo, a burst that includes a reply, and a reply to a deleted message) plus a photo message and a GIF-only message; two private notes (Jamie's thread has a photo reply); a private note sent on Jamie's post; **7 unread inbox items** (one is a reply notification that opens the conversation at that reply) across both surfaces |
 | Jamie Chen | `jamie@angelia.test` | Connection. Sent Alex a note with a two-way thread; has a post Alex reacted to |
 | Sam Okafor | `sam@angelia.test` | Connection. A fresh "Worth Knowing" post in their Daily Circle (connection circles load last at startup) |
 
@@ -46,12 +46,13 @@ All three are fully onboarded, email-verified, mutually connected and on each ot
 
 ## Message images
 
-The activity seed uploads three small files from `scripts/seeds/assets/` to the Storage emulator, under the post's folder like the app does, and references them from the messages:
+The activity seed uploads small files from `scripts/seeds/assets/` to the Storage emulator, under the post's folder like the app does, and references them from the messages:
 
 | Fixture | Storage path | Message |
 | --- | --- | --- |
 | `snow-walk.jpg` (600x400) | `posts/fixture-post-alex-snow/messages/fixture-jamie/fixture-snow-walk.jpg` | `fixture-msg-jamie-photo` (photo with a caption) |
 | `cocoa-loop.gif` (240x180, looping) | `posts/fixture-post-alex-snow/messages/fixture-alex/fixture-cocoa-loop.gif` | `fixture-msg-alex-gif` (GIF, empty text) |
+| `snow-walk.jpg` (again) | `posts/fixture-post-alex-snow/messages/fixture-alex/fixture-snow-walk-reply.jpg` | `fixture-msg-alex-photo-reply` (a reply that carries a photo) |
 | `thursday-plans.jpg` (400x500) | `posts/fixture-post-alex-snow/privateNotes/fixture-note-jamie-to-alex/fixture-jamie/fixture-thursday-plans.jpg` | `fixture-reply-jamie-photo` (Jamie's reply in the note thread) |
 
 The seeded download URLs point at `127.0.0.1:9209`. That works on the iOS simulator; on the Android emulator run `adb reverse tcp:9209 tcp:9209` once so the images load. The seed needs `FIREBASE_STORAGE_EMULATOR_HOST` as well as the Auth and Firestore hosts (the `seed` script sets it) and still refuses any non-local host. `seed:reset` wipes Firestore and Auth, not Storage; the fixture files keep fixed names and are overwritten on each seed.

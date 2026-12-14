@@ -235,7 +235,12 @@ export async function openUserInboxItem(
     void dismissNotificationsByData({ type: 'comment_reply', postId: item.postId }).catch(() => {});
     router.push({
       pathname: '/(protected)/conversation',
-      params: { postId: item.postId, ...entryParams },
+      params: {
+        postId: item.postId,
+        // Open at the reply itself (items from older versions have no id: open at the bottom).
+        ...(item.messageId ? { messageId: item.messageId } : {}),
+        ...entryParams,
+      },
     });
     break;
   case 'new_post':
