@@ -134,6 +134,7 @@ interface CommentReplyNotification extends BaseAppNotification {
 	type: 'comment_reply';
 	postId: string;
 	parentMessageId: string;
+	messageId: string | null;
 	senderFirstName: string;
 	senderLastName: string;
 	messagePreview: string;
@@ -188,7 +189,7 @@ type UserInboxItem = BaseUserInboxItem & (
 	| { type: 'connection_accepted'; toFirstName: string; toLastName: string; connectionRequestId: string }
 	| { type: 'post_reaction'; postId: string; reactorFirstName: string; reactorLastName: string; emoji: string; mediaKind: 'gif' | null }
 	| { type: 'conversation_message'; postId: string; senderFirstName: string; senderLastName: string; messagePreview: string }
-	| { type: 'comment_reply'; postId: string; parentMessageId: string; senderFirstName: string; senderLastName: string; messagePreview: string }
+	| { type: 'comment_reply'; postId: string; parentMessageId: string; messageId: string | null; senderFirstName: string; senderLastName: string; messagePreview: string }
 	| { type: 'new_post'; postId: string; channelId: string; channelName: string; isDaily: boolean; tier: PostTier; hasAttachments: boolean; authorFirstName: string; authorLastName: string; postTextPreview: string | null }
 	| { type: 'private_note'; postId: string; authorFirstName: string; authorLastName: string }
 	| { type: 'private_note_reply'; postId: string; noteId: string; senderFirstName: string; senderLastName: string; messagePreview: string }
@@ -388,6 +389,8 @@ function buildFcmPayload(notification: AppNotification): {
 				type: n.type,
 				postId: n.postId,
 				parentMessageId: n.parentMessageId,
+				// Absent on notifications written by older app versions; FCM data can't hold null.
+				...(n.messageId ? { messageId: n.messageId } : {}),
 				senderFirstName: n.senderFirstName,
 				senderLastName: n.senderLastName,
 				messagePreview: n.messagePreview,
@@ -831,6 +834,7 @@ async function buildUserInboxItem(
 			surface: 'notifications',
 			postId: notification.postId,
 			parentMessageId: notification.parentMessageId,
+			messageId: notification.messageId ?? null,
 			senderFirstName: notification.senderFirstName,
 			senderLastName: notification.senderLastName,
 			messagePreview: notification.messagePreview,
