@@ -305,6 +305,24 @@ jobs:
           [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
           node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
 
+      # The app config points at the Firebase app files, which aren't in git (EAS's build servers get them from
+      # its environment variables). Both are gitignored, so writing them doesn't put them in an upload. They are
+      # written before anything reads the app config on this runner: the native fingerprint (the ota check below,
+      # and the runtime version `eas update` stamps on an update) hashes them, so without them an `ota` run
+      # computes a fingerprint no store build has. `eas build` also reads the config here before uploading.
+      - name: Write the Firebase app config files
+        if: ${{ steps.mode.outputs.mode == 'build' || steps.mode.outputs.mode == 'ota' }}
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
+            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
+            exit 1
+          }
+          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
+
       # An `ota` PR can only ship if an installed store build runs the same native code: the fingerprint of this
       # commit must match a finished production build on both platforms. If it doesn't (native code changed, or
       # the comparison itself failed), the run fails here rather than publishing an update no device would take.
@@ -360,22 +378,6 @@ jobs:
           eas config --platform android --profile production --non-interactive --json > /dev/null
           echo "✓ eas.json and app.config.js resolve for the production profile"
           npm run release:check-access -- ci
-
-      # `eas build` reads the app config on this runner before uploading, and the config points at the
-      # Firebase app files, which aren't in git (EAS's build servers get them from its environment variables).
-      # Both are gitignored, so writing them here doesn't put them in the upload.
-      - name: Write the Firebase app config files
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
-        env:
-          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
-          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
-        run: |
-          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
-            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
-            exit 1
-          }
-          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
-          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
 
       - name: Build iOS and Android
         id: build
