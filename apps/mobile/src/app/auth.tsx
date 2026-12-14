@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, ExternalPathString } from 'expo-router';
 import { AuthForm } from '@/components/ui/AuthForm';
@@ -12,6 +12,7 @@ import { useAppDispatch } from '@/store/hooks';
 import { enterDemoMode } from '@/store/actions/demoActions';
 import { KEYBOARD_VERTICAL_OFFSET, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import { Loading } from '@/components/Loading';
+import { openPrivacyPolicy } from '@/lib/privacyPolicy';
 
 /** Maps Firebase Auth error codes to friendly, consumer-readable messages. */
 function getFirebaseAuthErrorMessage(err: unknown): string {
@@ -111,6 +112,15 @@ export default function AuthScreen() {
     await sendPasswordReset(email);
   };
 
+  const handleOpenPrivacyPolicy = async () => {
+    const result = await openPrivacyPolicy();
+    if (result === 'copied') {
+      addToast({ type: 'success', title: 'Could not open link, so we copied it for you.' });
+    } else if (result === 'failed') {
+      addToast({ type: 'error', title: 'Could not open or copy the privacy policy link right now.' });
+    }
+  };
+
   const handleDemoMode = async () => {
     await enterDemo();
     dispatch(enterDemoMode());
@@ -161,6 +171,15 @@ export default function AuthScreen() {
             Try Demo Mode
           </Button>
         </View>
+
+        <Pressable
+          onPress={handleOpenPrivacyPolicy}
+          accessibilityRole="link"
+          accessibilityLabel="Privacy policy"
+          style={({ pressed }) => [styles.privacyLink, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={[styles.privacyLinkText, { color: theme.mutedForeground }]}>Privacy policy</Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -186,5 +205,17 @@ const styles = StyleSheet.create({
   },
   demoText: {
     fontSize: 14,
+  },
+  // 44pt tap height; the text is small and quiet, like the footer rows in Account.
+  privacyLink: {
+    minHeight: 44,
+    marginTop: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  privacyLinkText: {
+    fontSize: 13,
+    lineHeight: 18,
+    textDecorationLine: 'underline',
   },
 });

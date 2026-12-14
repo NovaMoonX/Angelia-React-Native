@@ -67,7 +67,8 @@ function itemNoun(item: GalleryItem): string {
 
 /** Mounted only while its page is the visible one, so leaving the page (or closing) stops playback. */
 function VideoPage({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri, (p) => {
+  // Cache remote videos so a replay (or swiping back to one) doesn't download it again.
+  const player = useVideoPlayer({ uri, useCaching: /^https?:/i.test(uri) }, (p) => {
     p.loop = false;
     p.play();
   });

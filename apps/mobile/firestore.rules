@@ -726,6 +726,49 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // Account deletion requests — one per person, keyed by their uid. The person asks for deletion
+    // (create), may take it back while it is still 'requested', and may ask again after cancelling.
+    // 'processing' and 'deleted' are written only by the Admin SDK (scripts/accountDeletion.ts), which
+    // bypasses these rules, so nobody can cancel once deletion has started. Never deletable by clients.
+    match /accountDeletionRequests/{userId} {
+      function isRequestFieldsShape() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['status', 'requestedAt', 'platform', 'appVersion', 'cancelledAt', 'processedAt'])
+          // The client's clock, but not by more than 24 hours either way: wide enough for a phone
+          // with a wrong clock (a tighter bound would lock those people out of ever asking), and
+          // still too narrow to backdate the 14-day clock by weeks or set it in the future.
+          && data.requestedAt is int
+          && data.requestedAt > request.time.toMillis() - 86400000
+          && data.requestedAt < request.time.toMillis() + 86400000
+          && data.platform in ['ios', 'android']
+          && data.appVersion is string
+          && data.appVersion.size() < 32
+          && data.cancelledAt == null
+          && data.processedAt == null;
+      }
+
+      allow read: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && isRequestFieldsShape()
+        && request.resource.data.status == 'requested';
+
+      // Cancel: only 'requested' -> 'cancelled', touching nothing but status and cancelledAt.
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && resource.data.status == 'requested'
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelledAt is int
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']);
+
+      // Ask again after cancelling: 'cancelled' -> 'requested' with a fresh request.
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && resource.data.status == 'cancelled'
+        && isRequestFieldsShape()
+        && request.resource.data.status == 'requested';
+
+      allow delete: if false;
+    }
+
     // Default: deny all reads and writes not explicitly allowed above.
     // This prevents accidental open-read rules from exposing private data.
     match /{document=**} {

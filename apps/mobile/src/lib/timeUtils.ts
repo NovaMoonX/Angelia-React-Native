@@ -81,3 +81,12 @@ export function formatExactExpiry(expiresAt: number): string {
   });
   return `Expires ${dateStr} at ${timeStr}`;
 }
+
+/** A calendar date like "December 13, 2026", in the device's locale. */
+export function formatLongDate(timestamp: number): string {
+  return new Date(timestamp).toLocaleDateString([], {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
