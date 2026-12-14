@@ -18,6 +18,7 @@ import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { LAST_CONTENT } from '@/lib/message/messageImageUpload';
 import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { buildMediaReactionKey, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
+import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { Message, MessageImage } from '@/models/types';
 
 export type MessageActionContext =
@@ -43,14 +44,17 @@ export function useMessageActions({
 
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [emojiPickerMessage, setEmojiPickerMessage] = useState<Message | null>(null);
-  // Which tab the full picker opens on: "Add a GIF" on the quick sheet opens the GIF tab.
+  // Which tab the full picker opens on: "Add a GIF" on the quick-reaction popover opens the GIF tab.
   const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
   // The GIF reaction whose full-size preview is open (long-press on it): the message id and `mediaReactions` key.
   const [mediaPreview, setMediaPreview] = useState<{ messageId: string; key: string } | null>(null);
   // GIF reactions are for conversation messages only (not private-note threads, for now).
   const supportsGifReactions = context.kind === 'conversation';
-  // The quick-reaction sheet opened by the add-reaction button beside a message's reaction chips.
-  const [quickReactionMessage, setQuickReactionMessage] = useState<Message | null>(null);
+  // The quick-reaction popover opened by the add-reaction button beside a message's reaction chips:
+  // the message, and where that button is in the window (null when it couldn't be measured).
+  const [quickReaction, setQuickReaction] = useState<{ message: Message; anchor: AnchorRect | null } | null>(null);
+  const quickReactionMessage = quickReaction?.message ?? null;
+  const quickReactionAnchor = quickReaction?.anchor ?? null;
 
   const openActions = useCallback((message: Message) => {
     if (message.isSystem || !isPersistedMessage(message)) {
@@ -83,15 +87,15 @@ export function useMessageActions({
     setEmojiPickerMessage(message);
   }, [supportsGifReactions]);
 
-  const openQuickReactions = useCallback((message: Message) => {
+  const openQuickReactions = useCallback((message: Message, anchor: AnchorRect | null) => {
     if (message.isSystem || !isPersistedMessage(message)) {
       return;
     }
-    setQuickReactionMessage(message);
+    setQuickReaction({ message, anchor });
   }, []);
 
   const closeQuickReactions = useCallback(() => {
-    setQuickReactionMessage(null);
+    setQuickReaction(null);
   }, []);
 
   const toggleReaction = useCallback(async (message: Message, emoji: string) => {
@@ -185,14 +189,14 @@ export function useMessageActions({
     }
   }, [quickReactionMessage, toggleReaction]);
 
-  /** "More" on the quick-reaction sheet: the full picker for the same message. */
+  /** "More" on the quick-reaction popover: the full picker for the same message. */
   const openFullPickerFromQuickReactions = useCallback(() => {
     if (quickReactionMessage) {
       openReactionPicker(quickReactionMessage);
     }
   }, [openReactionPicker, quickReactionMessage]);
 
-  /** "Add a GIF" on the quick-reaction sheet: the full picker on its GIF tab. */
+  /** "Add a GIF" on the quick-reaction popover: the full picker on its GIF tab. */
   const openGifPickerFromQuickReactions = useCallback(() => {
     if (quickReactionMessage) {
       openGifPicker(quickReactionMessage);
@@ -353,6 +357,7 @@ export function useMessageActions({
     mediaPreview,
     supportsGifReactions,
     quickReactionMessage,
+    quickReactionAnchor,
     actionOptions,
     openActions,
     closeActions,

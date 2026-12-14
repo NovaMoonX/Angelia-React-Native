@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConversationMessage } from '@/components/conversation/ConversationMessage';
 import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
-import { QuickReactionSheet } from '@/components/conversation/QuickReactionSheet';
+import { QuickReactionPopover } from '@/components/conversation/QuickReactionPopover';
 import { EmojiPicker } from '@/components/EmojiPicker';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { PrivateNoteScreenState } from '@/components/PrivateNoteScreenState';
@@ -342,7 +342,7 @@ export default function PrivateNoteThreadScreen() {
                 onToggleReaction={(emoji) => {
                   void messageActions.toggleReaction(item.message, emoji);
                 }}
-                onAddReaction={() => messageActions.openQuickReactions(item.message)}
+                onAddReaction={(anchor) => messageActions.openQuickReactions(item.message, anchor)}
                 onRemoveImage={(image) => {
                   void messageActions.removeImage(item.message, image, { confirmed: true });
                 }}
@@ -466,9 +466,10 @@ export default function PrivateNoteThreadScreen() {
         }}
       />
 
-      <QuickReactionSheet
+      <QuickReactionPopover
         visible={messageActions.quickReactionMessage != null}
         message={messageActions.quickReactionMessage}
+        anchor={messageActions.quickReactionAnchor}
         currentUserId={currentUser?.id ?? null}
         onClose={messageActions.closeQuickReactions}
         onSelectReaction={messageActions.handleSelectQuickReaction}

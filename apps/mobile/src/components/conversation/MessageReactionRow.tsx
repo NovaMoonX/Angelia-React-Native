@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AddReactionIcon } from '@/components/AddReactionIcon';
 import { MediaReactionRow } from '@/components/gif/MediaReactionRow';
@@ -10,6 +10,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { getMessageReactionDisplayGroups } from '@/lib/message/messageReaction.utils';
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
+import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { MediaReaction, MediaReactions } from '@/models/types';
 
 interface MessageReactionRowProps {
@@ -18,8 +19,11 @@ interface MessageReactionRowProps {
   mediaReactions?: MediaReactions;
   currentUserId: string | null;
   onToggleReaction: (emoji: string) => void;
-  /** The add-reaction button: opens the quick reactions (they lead to the full picker). */
-  onAddReaction: () => void;
+  /**
+   * The add-reaction button: opens the quick reactions (they lead to the full picker), floating over
+   * the button, so it passes the button's rectangle in the window (null when it couldn't be measured).
+   */
+  onAddReaction: (anchor: AnchorRect | null) => void;
   /** Tap on a GIF reaction: adds yours or takes it back. */
   onToggleMediaReaction?: (reaction: MediaReaction) => void;
   /** Long-press on a GIF reaction: the full-size preview with who reacted. */
@@ -55,6 +59,20 @@ export function MessageReactionRow({
   // Skin tones of one emoji share a pill (👍 + 👍🏾), like Slack.
   const groups = getMessageReactionDisplayGroups(reactions, usersMap, currentUserId, skinTone);
   const compact = groups.length >= COMPACT_CHIP_THRESHOLD;
+  // Only one of the two add buttons below is on screen at a time.
+  const addButtonRef = useRef<View>(null);
+
+  const handleAddPress = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const button = addButtonRef.current;
+    if (!button) {
+      onAddReaction(null);
+      return;
+    }
+    button.measureInWindow((x, y, width, height) => {
+      onAddReaction(width > 0 && height > 0 ? { x, y, width, height } : null);
+    });
+  };
 
   const fixturesAllowed = useAreFixtureGifsAllowed();
   const hasMediaReactions = getMediaReactionGroups(mediaReactions, currentUserId, fixturesAllowed).length > 0
@@ -72,10 +90,8 @@ export function MessageReactionRow({
     return (
       <View>
         <Pressable
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onAddReaction();
-          }}
+          ref={addButtonRef}
+          onPress={handleAddPress}
           onLongPress={onLongPress}
           accessibilityRole="button"
           accessibilityLabel={addReactionLabel}
@@ -108,10 +124,8 @@ export function MessageReactionRow({
           />
         ))}
         <Pressable
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onAddReaction();
-          }}
+          ref={addButtonRef}
+          onPress={handleAddPress}
           onLongPress={onLongPress}
           accessibilityRole="button"
           accessibilityLabel={addReactionLabel}

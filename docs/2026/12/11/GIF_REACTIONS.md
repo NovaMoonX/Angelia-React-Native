@@ -6,7 +6,7 @@ Branch: `feature/gif-reactions` (stacked on `feature/quick-reaction-picker`, #10
 
 | Area | What it does |
 |---|---|
-| Picking | The emoji picker (post reactions in the feed and post detail, conversation messages) has an **Emoji / GIF** tab bar. The GIF tab has a "Search KLIPY" box, **Trending** and **Recents** chips and a 3-column grid, with "Powered by KLIPY" under it. A message's add-reaction sheet has an **Add a GIF** button that opens the picker on the GIF tab. Private-note threads don't get the tab (not in phase 1) |
+| Picking | The emoji picker (post reactions in the feed and post detail, conversation messages) has an **Emoji / GIF** tab bar. The GIF tab has a "Search KLIPY" box, **Trending** and **Recents** chips and a 3-column grid, with "Powered by KLIPY" under it. The floating quick-reaction row over a message's add-reaction button has a **GIF** button that opens the picker on the GIF tab. Private-note threads don't get the tab (not in phase 1) |
 | Showing | GIF reactions are their own row of thumbnail chips (24pt thumbnail in a chip 32pt tall, the height and padding of the emoji chips) under the emoji chips, each with a count and an accent outline when you reacted. The first 6 thumbnails in a row animate; the rest show a still frame until pressed. A GIF KLIPY no longer returns, or whose file won't load, shows a neutral placeholder (it still counts and can still be tapped) |
 | Tap | Adds your reaction with that GIF, or takes it back |
 | Long-press | A "GIF reaction" sheet: the GIF at full size, who reacted ("You" first) and one button to add or remove yours |
@@ -100,7 +100,7 @@ Nothing with GIF reactions has shipped, so there is no migration: an earlier sha
 | `src/components/gif/GifPickerPanel.tsx` | The GIF tab: search, trending, recents, states, attribution, placeholder cells |
 | `src/components/gif/MediaReactionRow.tsx`, `MediaReactionSheet.tsx`, `GifImage.tsx` | The thumbnail row (memoised, 6 autoplaying thumbnails, placeholder), the long-press sheet, the Reduce-Motion-aware image |
 | `src/components/EmojiPicker.tsx` | `onSelectGif` + `initialTab` add the tab bar; opens on the asked-for tab in the first frame; the emoji grid renders only on the emoji tab |
-| `src/components/conversation/QuickReactionSheet.tsx`, `MessageReactionRow.tsx`, `ConversationMessage.tsx` | "Add a GIF", the row under a message's chips |
+| `src/components/conversation/QuickReactionPopover.tsx`, `MessageReactionRow.tsx`, `ConversationMessage.tsx` | "Add a GIF", the row under a message's chips |
 | `src/hooks/useMessageActions.ts` | `handleSelectGif`, `toggleMediaReaction`, the preview state |
 | `src/store/actions/postActions.ts` → `togglePostMediaReaction`, `conversationActions.ts` → `toggleConversationMessageMediaReaction` | Optimistic toggle of one key, write, revert of that key only, notification |
 | `src/services/firebase/firestore.ts` → `togglePostMediaReaction`, `toggleMessageMediaReaction` | The transactions (field-path update of `mediaReactions.<uid>`) |
