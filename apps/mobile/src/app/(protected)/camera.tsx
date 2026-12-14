@@ -612,9 +612,9 @@ const styles = StyleSheet.create({
 		position: 'absolute',
 		left: 20,
 		zIndex: 10,
-		width: 44,
-		height: 44,
-		borderRadius: 22,
+		width: Platform.select({ android: 48, default: 44 }),
+		height: Platform.select({ android: 48, default: 44 }),
+		borderRadius: 24,
 		backgroundColor: 'rgba(255,255,255,0.12)',
 		alignItems: 'center',
 		justifyContent: 'center',
@@ -643,6 +643,8 @@ const styles = StyleSheet.create({
 		backgroundColor: '#F59E0B',
 		paddingHorizontal: 28,
 		paddingVertical: 13,
+		minHeight: Platform.select({ android: 48, default: 44 }),
+		justifyContent: 'center',
 		borderRadius: 30,
 		marginTop: 8,
 	},
@@ -656,6 +658,7 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		gap: 6,
 		paddingVertical: 8,
+		minHeight: Platform.select({ android: 48, default: 44 }),
 	},
 	secondaryButtonText: {
 		color: '#888',
@@ -807,7 +810,7 @@ const styles = StyleSheet.create({
 		textAlign: 'center',
 	},
 	micHintButton: {
-		minHeight: 44,
+		minHeight: Platform.select({ android: 48, default: 44 }),
 		justifyContent: 'center',
 	},
 	micHintLink: {

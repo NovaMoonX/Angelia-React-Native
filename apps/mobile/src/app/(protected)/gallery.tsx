@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -525,7 +526,7 @@ const styles = StyleSheet.create({
     marginLeft: 30,
   },
   problemButton: {
-    minHeight: 44,
+    minHeight: Platform.select({ android: 48, default: 44 }),
     paddingHorizontal: 16,
     borderWidth: 1,
     borderRadius: 22,
