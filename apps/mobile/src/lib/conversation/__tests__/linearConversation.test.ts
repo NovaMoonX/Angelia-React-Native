@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildConversationRows,
+  getQuoteThumbnailBadge,
+  getReplyQuoteAccessibilityLabel,
   getReplyQuoteLabel,
   getRepliesToMessage,
   resolveReplyQuote,
@@ -16,7 +18,8 @@ const msg = (
   extra: Partial<Message> = {},
 ): Message => ({ id, authorId: 'a', text: id, timestamp, parentId, reactions: {}, ...extra });
 
-const image = (url: string): MessageImage => ({ url, storagePath: url, width: 10, height: 10, mimeType: 'image/jpeg' });
+const image = (url: string, mimeType = 'image/jpeg'): MessageImage => ({ url, storagePath: url, width: 10, height: 10, mimeType });
+const gif = (url: string) => image(url, 'image/gif');
 
 const ids = (messages: Message[]) => buildConversationRows(messages).map((row) => row.message.id);
 
@@ -69,8 +72,10 @@ describe('reply quotes', () => {
       messageId: 'p',
       authorId: 'jamie',
       text: 'Line one and more',
-      imageCount: 0,
+      photoCount: 0,
+      gifCount: 0,
       thumbnailUrl: null,
+      thumbnailIsGif: false,
     });
   });
 
@@ -91,9 +96,72 @@ describe('reply quotes', () => {
 
   it('shows the count for several photos and the text when there is both', () => {
     const several = resolveReplyQuote(msg('r', 2, 'p'), new Map([['p', msg('p', 1, null, { text: '', images: [image('a'), image('b')] })]]));
-    assert.equal(getReplyQuoteLabel(several!), '2 photos');
+    assert.equal(getReplyQuoteLabel(several!), '2\u00A0photos');
     const both = resolveReplyQuote(msg('r', 2, 'p'), new Map([['p', msg('p', 1, null, { text: 'look', images: [image('a')] })]]));
     assert.equal(getReplyQuoteLabel(both!), 'look');
+  });
+
+  describe('media in the parent', () => {
+    const NB = '\u00A0';
+    const quoteOf = (text: string, images: MessageImage[]) => {
+      const quote = resolveReplyQuote(msg('r', 2, 'p'), new Map([['p', msg('p', 1, null, { authorId: 'sam', text, images })]]));
+      assert.equal(quote?.kind, 'message');
+      return quote!;
+    };
+    const cases: Array<{
+      name: string;
+      text: string;
+      images: MessageImage[];
+      label: string;
+      thumbnailUrl: string | null;
+      badge: string | null;
+      spoken: string;
+    }> = [
+      { name: 'text only', text: 'Dinner at 7', images: [], label: 'Dinner at 7', thumbnailUrl: null, badge: null, spoken: 'Reply to Sam: Dinner at 7. Show the original message' },
+      { name: 'one photo', text: '', images: [image('p1')], label: 'Photo', thumbnailUrl: 'p1', badge: null, spoken: 'Reply to Sam: Photo. Show the original message' },
+      { name: 'several photos', text: '', images: [image('p1'), image('p2'), image('p3')], label: `3${NB}photos`, thumbnailUrl: 'p1', badge: '+2', spoken: `Reply to Sam: 3${NB}photos. Show the original message` },
+      { name: 'one GIF', text: '', images: [gif('g1')], label: 'GIF', thumbnailUrl: 'g1', badge: 'GIF', spoken: 'Reply to Sam: GIF. Show the original message' },
+      { name: 'several GIFs', text: '', images: [gif('g1'), gif('g2'), gif('g3')], label: `3${NB}GIFs`, thumbnailUrl: 'g1', badge: '+2', spoken: `Reply to Sam: 3${NB}GIFs. Show the original message` },
+      { name: 'photos and a GIF', text: '', images: [image('p1'), image('p2'), gif('g1')], label: `2${NB}photos and a${NB}GIF`, thumbnailUrl: 'p1', badge: '+2', spoken: `Reply to Sam: 2${NB}photos and a${NB}GIF. Show the original message` },
+      { name: 'a photo and a GIF, GIF first', text: '', images: [gif('g1'), image('p1')], label: `A${NB}photo and a${NB}GIF`, thumbnailUrl: 'g1', badge: '+1', spoken: `Reply to Sam: A${NB}photo and a${NB}GIF. Show the original message` },
+      { name: 'a photo and several GIFs', text: '', images: [image('p1'), gif('g1'), gif('g2')], label: `A${NB}photo and 2${NB}GIFs`, thumbnailUrl: 'p1', badge: '+2', spoken: `Reply to Sam: A${NB}photo and 2${NB}GIFs. Show the original message` },
+      { name: 'text and one photo', text: 'Look at this', images: [image('p1')], label: 'Look at this', thumbnailUrl: 'p1', badge: null, spoken: `Reply to Sam: Look at this, with a${NB}photo. Show the original message` },
+      { name: 'text and one GIF', text: 'lol', images: [gif('g1')], label: 'lol', thumbnailUrl: 'g1', badge: 'GIF', spoken: `Reply to Sam: lol, with a${NB}GIF. Show the original message` },
+      { name: 'text and several photos', text: 'Trip', images: [image('p1'), image('p2')], label: 'Trip', thumbnailUrl: 'p1', badge: '+1', spoken: `Reply to Sam: Trip, with 2${NB}photos. Show the original message` },
+      { name: 'text, photos and a GIF', text: 'Trip', images: [image('p1'), gif('g1')], label: 'Trip', thumbnailUrl: 'p1', badge: '+1', spoken: `Reply to Sam: Trip, with a${NB}photo and a${NB}GIF. Show the original message` },
+      // Stills are re-encoded as JPEG on upload, and a png/webp carries nothing that says it is
+      // transparent, so one reads as a photo.
+      { name: 'a png or webp', text: '', images: [image('s1', 'image/png'), image('s2', 'image/webp')], label: `2${NB}photos`, thumbnailUrl: 's1', badge: '+1', spoken: `Reply to Sam: 2${NB}photos. Show the original message` },
+      { name: 'nothing at all', text: '', images: [], label: 'Message', thumbnailUrl: null, badge: null, spoken: 'Reply to Sam: Message. Show the original message' },
+    ];
+
+    for (const c of cases) {
+      it(`${c.name}: label, thumbnail, badge and spoken label`, () => {
+        const quote = quoteOf(c.text, c.images);
+        assert.equal(getReplyQuoteLabel(quote), c.label);
+        assert.equal(quote.kind === 'message' ? quote.thumbnailUrl : 'x', c.thumbnailUrl);
+        assert.equal(quote.kind === 'message' ? getQuoteThumbnailBadge(quote) : 'x', c.badge);
+        assert.equal(getReplyQuoteAccessibilityLabel(quote, 'Sam'), c.spoken);
+      });
+    }
+
+    it('flags a GIF thumbnail so the quote shows a still frame of it', () => {
+      const first = quoteOf('', [gif('g1'), image('p1')]);
+      const second = quoteOf('', [image('p1'), gif('g1')]);
+      assert.equal(first.kind === 'message' && first.thumbnailIsGif, true);
+      assert.equal(second.kind === 'message' && second.thumbnailIsGif, false);
+    });
+
+    it('keeps a number and its noun together: no ordinary space between them', () => {
+      const labels = cases.map((c) => getReplyQuoteLabel(quoteOf(c.text, c.images)));
+      for (const label of labels) {
+        assert.equal(/\d photos?|\d GIFs?| a (photo|GIF)/.test(label), false, label);
+      }
+    });
+
+    it('says the original was deleted, in words a screen reader can use', () => {
+      assert.equal(getReplyQuoteAccessibilityLabel({ kind: 'deleted' }, null), 'Original message was deleted');
+    });
   });
 
   it('says the original was deleted when the parent is gone, and keeps the reply in place', () => {

@@ -205,9 +205,15 @@ export default function ConversationScreen() {
   }, [rows.length]);
   const handleListLoad = useCallback(() => setListReady(true), []);
 
+  // Every message of the post is in the list (the subscription has no page limit), so a quote's
+  // original is either a row or gone. If it isn't a row, or the list can't scroll to it, say so:
+  // a tap never does nothing.
   const scrollToMessage = useCallback(async (targetId: string) => {
     const index = rowIndexByIdRef.current.get(targetId);
-    if (index == null) return;
+    if (index == null) {
+      addToast({ type: 'warning', title: "Couldn't find that message" });
+      return;
+    }
     Keyboard.dismiss();
     const requestId = ++scrollRequestRef.current;
     if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
@@ -215,6 +221,7 @@ export default function ConversationScreen() {
 
     const scrollTo = (viewPosition?: number) =>
       listRef.current?.scrollToIndex({ index, animated: true, viewPosition });
+    let scrolled = true;
     try {
       await scrollTo(0.35);
     } catch {
@@ -223,17 +230,21 @@ export default function ConversationScreen() {
       try {
         await scrollTo();
       } catch {
-        // Nothing more to do; the highlight below still marks the row if it's on screen.
+        scrolled = false;
       }
     }
 
     // The scroll has settled (the promise resolves after the animation). A newer request, a
     // different conversation or leaving the screen supersedes this one.
     if (requestId !== scrollRequestRef.current) return;
+    if (!scrolled) {
+      addToast({ type: 'warning', title: "Couldn't find that message" });
+      return;
+    }
     highlightTokenRef.current += 1;
     setHighlight({ id: targetId, token: highlightTokenRef.current });
     highlightTimeoutRef.current = setTimeout(() => setHighlight(null), HIGHLIGHT_DURATION_MS);
-  }, []);
+  }, [addToast]);
 
   // A push or inbox row for a reply opens the conversation at that reply. Until it's found (or the
   // first snapshot says it's gone) the list doesn't jump to the bottom.
@@ -395,6 +406,11 @@ export default function ConversationScreen() {
   const messageActionsRef = useRef(messageActions);
   messageActionsRef.current = messageActions;
 
+  const showDeletedOriginal = useCallback(() => {
+    Keyboard.dismiss();
+    addToast({ type: 'info', title: 'The original message was deleted' });
+  }, [addToast]);
+
   const renderMessage = useCallback(
     ({ item }: { item: LinearConversationRow }) => {
       const quote = item.quote;
@@ -404,7 +420,13 @@ export default function ConversationScreen() {
           isContinuation={item.isContinuation}
           isFollowedByContinuation={item.isFollowedByContinuation}
           quote={quote}
-          onPressQuote={quote?.kind === 'message' ? () => void scrollToMessage(quote.messageId) : undefined}
+          onPressQuote={
+            quote?.kind === 'message'
+              ? () => void scrollToMessage(quote.messageId)
+              : quote?.kind === 'deleted'
+                ? showDeletedOriginal
+                : undefined
+          }
           highlightToken={highlight?.id === item.message.id ? highlight.token : 0}
           currentUserId={currentUser?.id ?? null}
           onSinglePress={() => {
@@ -425,7 +447,7 @@ export default function ConversationScreen() {
         />
       );
     },
-    [currentUser?.id, highlight, scrollToMessage],
+    [currentUser?.id, highlight, scrollToMessage, showDeletedOriginal],
   );
 
   const keyExtractor = useCallback((item: LinearConversationRow) => item.message.id, []);
