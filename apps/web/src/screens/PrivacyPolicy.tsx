@@ -48,8 +48,9 @@ export default function PrivacyPolicy() {
           </p>
           <p>
             <strong>GIF reactions.</strong> If you react with a GIF, we store which GIF you chose
-            (its ID and web addresses) with the post or message, so the other people in the
-            conversation can see it. See "Third-Party Services" below for what the GIF picker
+            (KLIPY's ID and name for it, and its size) with the post or message, so the other people
+            in the conversation can see it. We don't store the GIF's image or its web address; the
+            app loads the picture from KLIPY each time. See "Third-Party Services" below for what the GIF picker
             sends to KLIPY.
           </p>
           <p>

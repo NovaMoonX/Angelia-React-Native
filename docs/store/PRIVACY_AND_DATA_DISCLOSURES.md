@@ -6,6 +6,7 @@ The one place that says what personal data Angelia sends where, and the answers 
 
 ## Changelog
 
+- 2026-12-13: policy page: GIF reactions store KLIPY's ID, slug and size only, no media links (the page said "ID and web addresses"). The table already says "chosen GIF"; no store answer changes.
 - 2026-12-13: owner answered the open questions (see Decisions). Policy page: the analytics sentence now matches the app (none yet); KLIPY's own data use and deletion route added; KLIPY policy URL confirmed live.
 - 2026-12-11: first version. Audited every third party; added KLIPY for GIF reactions (#109, ships with the GIF reactions release), and the Expo update service, Apple push and Google Sign-In to the policy page.
 
