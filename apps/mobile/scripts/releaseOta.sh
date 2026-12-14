@@ -5,7 +5,7 @@
 #   npm run release:ota -- --check                           read-only: is the native code the same as a production build's?
 #                                                            (the release workflow uses this to decide whether an `ota` PR can ship)
 #   npm run release:ota -- --next                            read-only: prints the number the next update of this version would get
-# An update is numbered within its version (1.0.10 update 1, 2, 3...): the JavaScript bundle is built with
+# An update is numbered within its version (1.0.10+1, +2, +3...): the JavaScript bundle is built with
 # EXPO_PUBLIC_OTA_LABEL=<number> so Account shows it, and the commit is tagged mobile-v<version>-ota.<number>.
 # The tag is created and pushed BEFORE the publish (the tags are the record of which numbers are taken) and deleted
 # again, locally and on origin, if the publish fails.
@@ -168,7 +168,7 @@ if (( rc == 10 )); then
 fi
 
 [[ -n "$MESSAGE" ]] || MESSAGE="$(git -C "$ROOT" log -1 --format=%s)"
-MESSAGE="$config_version update $number: $MESSAGE ($sha7)"
+MESSAGE="$config_version+$number: $MESSAGE ($sha7)"
 cmd=("${EAS[@]}" update --channel "$CHANNEL" --environment "$ENVIRONMENT" --message "$MESSAGE" --non-interactive)
 [[ -n "$ROLLOUT" ]] && cmd+=(--rollout-percentage "$ROLLOUT")
 
@@ -207,7 +207,7 @@ if ! git -C "$ROOT" push origin "refs/tags/$tag"; then
 fi
 echo "✓ Tagged $tag"
 
-# The bundle is built with these, so Account can show "Version $config_version · Update $number" (AppVersionFooter).
+# The bundle is built with these, so Account can show "Version $config_version+$number" (AppVersionFooter).
 if ! EXPO_PUBLIC_OTA_LABEL="$number" EXPO_PUBLIC_OTA_SHA="$sha7" "${cmd[@]}"; then
   echo "✗ The publish failed, so update $number was not published. Removing the tag $tag so the number is free again." >&2
   git -C "$ROOT" push --delete origin "refs/tags/$tag" \
