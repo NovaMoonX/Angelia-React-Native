@@ -1547,6 +1547,7 @@ export const onAccountDeletionRequested = onDocumentWritten('accountDeletionRequ
 		appVersion: after.appVersion ?? null,
 		requestedAt: after.requestedAt ?? null,
 	});
+});
 
 // ── Cloud Function: Keep circle invite previews in sync ─────────────────────
 
