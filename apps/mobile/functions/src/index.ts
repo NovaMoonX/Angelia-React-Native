@@ -495,7 +495,7 @@ async function getBadgeForRecipient(userId: string): Promise<number | null> {
 }
 
 /** Data keys that identify what a push is about; mirrors PUSH_ITEM_KEYS in the app (`src/lib/notification/presentedNotifications.ts`). */
-const ANDROID_TAG_DATA_KEYS = ['type', 'postId', 'noteId', 'joinRequestId', 'requestId', 'connectionRequestId'];
+const ANDROID_TAG_DATA_KEYS = ['type', 'postId', 'noteId', 'joinRequestId', 'requestId', 'connectionRequestId', 'inboxItemId'];
 
 /**
  * Android notification tag, `angelia:type=new_post&postId=…&n=<notification id>`. A push the
@@ -955,7 +955,13 @@ export const sendAppNotification = onDocumentCreated('notifications/{notificatio
 	if (!snap) return;
 
 	const notification = snap.data() as AppNotification;
-	const payload = buildFcmPayload(notification);
+	const basePayload = buildFcmPayload(notification);
+	// The id the recipient's inbox item is stored under, so a device can match a push in its tray
+	// to that item and clear it once the item is read elsewhere (`getPushInboxItemId` in the app).
+	const payload = {
+		...basePayload,
+		data: { ...basePayload.data, inboxItemId: getInboxItemId(notification) },
+	};
 	const androidTag = buildAndroidTag(payload.data, notification.id || snap.id);
 
 	if (notification.target.type === 'user') {

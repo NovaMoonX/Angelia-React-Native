@@ -164,6 +164,11 @@ describe('getPushInboxItemId', () => {
     assert.equal(getPushInboxItemId({ type: 'new_post', postId: 'p1', n: 'abc' }), 'abc');
     assert.equal(getPushInboxItemId({ type: 'post_reaction', postId: 'p1', n: 'abc' }), 'p1_post_reaction');
     assert.equal(getPushInboxItemId({ type: 'new_post', postId: 'p1' }), null);
+    assert.equal(getPushInboxItemId({ type: 'new_post', postId: 'p1', n: 'abc', inboxItemId: 'xyz' }), 'xyz');
+    assert.equal(
+      getPushInboxItemId({ type: 'post_reaction', postId: 'p1', n: 'abc', inboxItemId: 'p1_post_reaction' }),
+      'p1_post_reaction',
+    );
     assert.equal(getPushInboxItemId(undefined), null);
   });
 });
@@ -243,6 +248,40 @@ describe('getReadPushIdentifiers', () => {
     assert.deepEqual(getReadPushIdentifiers([reaction], recent), ['r']);
     const stale = [item({ id: 'p1_post_reaction', type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT - 1 })];
     assert.deepEqual(getReadPushIdentifiers([reaction], stale), []);
+  });
+
+  it('matches an iOS-shaped push by the inboxItemId in its data', () => {
+    // iOS: expo-notifications puts the FCM data keys in trigger.payload; there is no Android tag.
+    const iosPush = (identifier: string, inboxItemId: string): PresentedPush => {
+      return {
+        identifier,
+        date: PUSHED_AT,
+        data: extractPresentedPushData({
+          date: PUSHED_AT,
+          request: {
+            identifier,
+            content: {},
+            trigger: { payload: { type: 'comment_reply', postId: 'p1', inboxItemId } },
+          },
+        }),
+      };
+    };
+    const recent = [
+      item({ id: 'first', type: 'comment_reply', postId: 'p1', readAt: PUSHED_AT - 60_000 }),
+      item({ id: 'second', type: 'comment_reply', postId: 'p1', readAt: READ_AFTER }),
+      item({ id: 'third', type: 'comment_reply', postId: 'p1' }),
+    ];
+    assert.deepEqual(
+      getReadPushIdentifiers([iosPush('a', 'second'), iosPush('b', 'third'), iosPush('c', 'first')], recent),
+      ['a'],
+    );
+  });
+
+  it('reads inboxItemId from the Android tag too', () => {
+    const data = parseAndroidTagData(
+      androidIdentifier('angelia:type=post_reaction&postId=p1&inboxItemId=p1_post_reaction&n=zzz'),
+    );
+    assert.equal(getPushInboxItemId(data), 'p1_post_reaction');
   });
 
   it('falls back to every matching item when the push has no n', () => {

@@ -171,13 +171,17 @@ export function toEpochMillis(date: number | undefined): number | null {
 }
 
 /**
- * The id of the inbox item a push is about, when the push says so. The server writes each
- * inbox item under its notification's id and puts that id in the Android tag as `n`
- * (`buildAndroidTag`); the exception is `post_reaction`, whose one item per post is
- * `${postId}_post_reaction` (the tag's `n` is the notification id, not the item's). `null`
- * when the push doesn't carry it (iOS pushes, older server payloads).
+ * The id of the inbox item a push is about, when the push says so. Preferred: the server's
+ * `inboxItemId` data key, the id the item is actually stored under (iOS reads it from the
+ * presented notification's data, Android from the tag; see `parseAndroidTagData`). Pushes
+ * from before that key carry none: a `post_reaction`'s one item per post is
+ * `${postId}_post_reaction`, and otherwise the Android tag's `n` is the notification id,
+ * which is the item's id. `null` when the push carries none of these.
  */
 export function getPushInboxItemId(data: Record<string, string> | undefined): string | null {
+  if (data?.inboxItemId) {
+    return data.inboxItemId;
+  }
   if (data?.type === 'post_reaction') {
     return data.postId ? `${data.postId}_post_reaction` : null;
   }
