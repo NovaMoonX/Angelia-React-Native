@@ -40,7 +40,7 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
       <View style={styles.text}>
         <Text style={[styles.title, { color: theme.foreground }]}>Share usage and crash reports</Text>
         <Text style={[styles.hint, { color: theme.mutedForeground }]}>
-          Helps us fix problems and see what to improve. Never your name, messages or photos.
+          {'Helps us fix problems and see what to improve. Never your name, messages or\u00A0photos.'}
         </Text>
       </View>
       <Toggle checked={shareReports} onToggle={() => { void handleToggle(); }} />
