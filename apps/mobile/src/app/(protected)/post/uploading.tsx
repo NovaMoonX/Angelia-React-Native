@@ -23,6 +23,7 @@ import { POST_CREATE_DRAFT_KEY } from '@/models/constants';
 import { useActionModal } from '@/hooks/useActionModal';
 import { describeUploadFailure, type UploadFailure } from '@/lib/media/uploadErrors';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
+import { VersionLine } from '@/components/VersionLine';
 import type { PostTier, UserStatus } from '@/models/types';
 
 // How long to wait before revealing the upload UI (prevents flash on quick uploads)
@@ -452,6 +453,8 @@ export default function PostUploadingScreen() {
           </Pressable>
         </View>
       )}
+
+      {phase === 'error' && <VersionLine />}
     </Animated.View>
   );
 }

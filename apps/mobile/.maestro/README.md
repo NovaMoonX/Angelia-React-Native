@@ -11,7 +11,9 @@ emulators (see `../SEEDING.md`). Install Maestro with `brew install mobile-dev-i
 | `confirm-open-link.yaml` | Accepts iOS's "Open in Angelia?" prompt after `xcrun simctl openurl` |
 
 `push/*.apns` are the payloads `sendAppNotification` builds, pointed at the seeded fixtures, for
-`xcrun simctl push <udid> com.angelia.app push/private-note-reply.apns`.
+`xcrun simctl push <udid> com.angelia.app push/private-note-reply.apns`. `stale-badge.apns` is the
+new-post push with a wrong `aps.badge` (7): the app should put the badge back to its unread count
+the next time it comes to the foreground.
 
 Reach a screen directly with a deep link: `xcrun simctl openurl <udid> "angelia://conversation?postId=fixture-post-alex-snow"`
 (Android: `adb shell am start -a android.intent.action.VIEW -d "<url>" com.angelia.app`).
