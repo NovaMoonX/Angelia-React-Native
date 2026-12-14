@@ -1,14 +1,18 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '@/store';
 import { resetAllState } from '../actions/globalActions';
+import { nextProgressAt } from '@/lib/media/uploadStall';
 
-export type PostUploadStatus = 'queued' | 'uploading' | 'finalizing' | 'error';
+/** `waiting`: no connection; the job is kept and resumes on its own (foreground, timer, launch). */
+export type PostUploadStatus = 'queued' | 'uploading' | 'finalizing' | 'waiting' | 'error';
 
 export interface PostUploadProgress {
   postId: string;
   status: PostUploadStatus;
   progress: number;
   updatedAt: number;
+  /** When progress last moved; a long gap while 'uploading' reads as waiting for a connection (uploadStall.ts). */
+  progressAt?: number;
   errorMessage: string | null;
 }
 
@@ -45,6 +49,7 @@ const uploadsSlice = createSlice({
         status: 'uploading',
         progress: monotonicProgress,
         updatedAt: Date.now(),
+        progressAt: nextProgressAt(prev, monotonicProgress, Date.now()),
         errorMessage: null,
       };
     },
@@ -55,6 +60,17 @@ const uploadsSlice = createSlice({
         postId,
         status: 'finalizing',
         progress: Math.max(prev?.progress ?? 0, 0.98),
+        updatedAt: Date.now(),
+        errorMessage: null,
+      };
+    },
+    setPostUploadWaiting(state, action: PayloadAction<{ postId: string }>) {
+      const { postId } = action.payload;
+      const prev = state.byPostId[postId];
+      state.byPostId[postId] = {
+        postId,
+        status: 'waiting',
+        progress: prev?.progress ?? 0,
         updatedAt: Date.now(),
         errorMessage: null,
       };
@@ -83,9 +99,10 @@ export const {
   setPostUploadQueued,
   setPostUploadProgress,
   setPostUploadFinalizing,
+  setPostUploadWaiting,
   setPostUploadError,
   clearPostUploadProgress,
-} = uploadsSlice.actions;
+} =uploadsSlice.actions;
 
 export const selectUploadProgressByPostId = (state: RootState) => state.uploads.byPostId;
 

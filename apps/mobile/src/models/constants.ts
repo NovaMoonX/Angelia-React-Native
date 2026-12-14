@@ -25,8 +25,22 @@ export const CUSTOM_POST_EXPIRY_WARNING_DAYS = 7;
 export const DAILY_CHANNEL_SUFFIX = '-daily';
 export const ANGELIA_WEB_BASE_URL = 'https://angelia.moondreams.dev';
 export const MAX_FILES = 5;
+/** Photos and GIFs only (videos have their own limits below). */
 export const MAX_FILE_SIZE_MB = 10;
-export const MAX_VIDEO_SECONDS = 30;
+
+/**
+ * Video limits, one place to change them (see docs/2026/12/11/VIDEO_PHASE_1.md).
+ * One size cap for both platforms. iOS converts gallery videos to H.264 1080p when picking, but
+ * its export preset has no fixed bitrate, so it can't promise a size; Android has no on-device
+ * compression yet (1.0.11), so gallery and shared originals stay larger. The camera records at
+ * VIDEO_TARGET_BITRATE_MBPS on both.
+ */
+export const MAX_VIDEO_SECONDS = 60;
+export const MAX_VIDEO_MB = 150;
+/** Slack for a clip that stops past the limit (the camera's once-a-second timer plus the recorder's stop delay). */
+export const VIDEO_DURATION_GRACE_SECONDS = 2;
+/** In-app camera: 1080p at 30 fps, H.264, about 45 MB a minute. */
+export const VIDEO_TARGET_BITRATE_MBPS = 6;
 export const AUDIO_TITLE_MAX_LENGTH = 60;
 export const AUDIO_CAPTION_MAX_LENGTH = 300;
 

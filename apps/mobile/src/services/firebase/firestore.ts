@@ -26,6 +26,7 @@ import {
   createDefaultCirclePostNotificationSettings,
 } from '@/models/constants';
 import { generateId } from '@/utils/generateId';
+import { decideMissingPostSnapshot } from '@/lib/media/uploadQueue';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 
@@ -941,6 +942,22 @@ export async function respondToJoinRequest(
 
 export async function createPost(post: Post): Promise<void> {
   await setDoc(doc(getDb(), 'posts', post.id), post);
+}
+
+/**
+ * One post document, or `null` when the server confirms it doesn't exist. A failed read, or a
+ * "missing" answer that only came from this device's cache (offline), throws an offline-style
+ * error (unknown, not "gone"). A post created offline is in the cache, so it is found.
+ */
+export async function getPost(postId: string): Promise<Post | null> {
+  const snap = await getDoc(doc(getDb(), 'posts', postId));
+  if (snap.exists) {
+    return snap.data() as Post;
+  }
+  if (decideMissingPostSnapshot({ fromCache: snap.metadata?.fromCache }) === 'unknown') {
+    throw new Error('[firestore/unavailable] Could not confirm the post while offline.');
+  }
+  return null;
 }
 
 export async function updatePost(postId: string, data: Partial<Post>): Promise<void> {

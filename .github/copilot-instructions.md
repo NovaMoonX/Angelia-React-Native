@@ -555,6 +555,11 @@ export const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_note
 const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_${postId}`;
 ```
 
+### Stored upload jobs and error copy
+
+- A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Error copy is chosen from the error code that proves it, never from a family of codes.
+
 ### `Number()` vs `parseInt`
 
 Always use `Number()` to convert strings to numbers. Never use `parseInt` or `parseFloat`:
