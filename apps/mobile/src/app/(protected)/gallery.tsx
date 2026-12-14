@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/useToast';
 import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { compressImage } from '@/utils/compressImage';
+import { withExtensionForMimeType } from '@/lib/media/imageFormat';
 import { resolveImageMimeType } from '@/lib/media/gif';
 import { generateVideoThumbnailFileUri } from '@/utils/generateVideoThumbnail';
 
@@ -101,8 +102,8 @@ export default function GalleryScreen() {
       mediaTypes: ['images', 'videos'],
       allowsMultipleSelection: true,
       selectionLimit: remaining - selected.length,
-      // Full quality and the original file: we compress JPEGs ourselves (compressImage), and
-      // anything lower makes iOS re-encode, which turns an animated GIF into a still JPEG.
+      // Full quality and the original file: we compress opaque stills ourselves (compressImage), and
+      // anything lower makes iOS re-encode, which turns an animated GIF or a transparent PNG into a flat JPEG.
       quality: 1,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
     });
@@ -144,7 +145,15 @@ export default function GalleryScreen() {
             thumbnailUri: await generateVideoThumbnailFileUri(f.uri),
           };
         }
-        return { ...f, uri: await compressImage(f.uri, f.type) };
+        // The upload uses this name and type, so they follow the file compressImage returns
+        // (opaque stills become JPEG; transparent ones stay PNG/WebP).
+        const prepared = await compressImage(f.uri, f.type);
+        return {
+          ...f,
+          uri: prepared.uri,
+          type: prepared.mimeType,
+          name: withExtensionForMimeType(f.name, prepared.mimeType),
+        };
       })
     );
 
