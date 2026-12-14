@@ -26,6 +26,7 @@ import {
   createDefaultCirclePostNotificationSettings,
 } from '@/models/constants';
 import { generateId } from '@/utils/generateId';
+import { decideMissingPostSnapshot } from '@/lib/media/uploadQueue';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
 
@@ -941,6 +942,22 @@ export async function respondToJoinRequest(
 
 export async function createPost(post: Post): Promise<void> {
   await setDoc(doc(getDb(), 'posts', post.id), post);
+}
+
+/**
+ * One post document, or `null` when the server confirms it doesn't exist. A failed read, or a
+ * "missing" answer that only came from this device's cache (offline), throws an offline-style
+ * error (unknown, not "gone"). A post created offline is in the cache, so it is found.
+ */
+export async function getPost(postId: string): Promise<Post | null> {
+  const snap = await getDoc(doc(getDb(), 'posts', postId));
+  if (snap.exists) {
+    return snap.data() as Post;
+  }
+  if (decideMissingPostSnapshot({ fromCache: snap.metadata?.fromCache }) === 'unknown') {
+    throw new Error('[firestore/unavailable] Could not confirm the post while offline.');
+  }
+  return null;
 }
 
 export async function updatePost(postId: string, data: Partial<Post>): Promise<void> {
@@ -1954,9 +1971,18 @@ const isUserInboxItemUnread = (item: UserInboxItem): boolean => {
   return item.readAt == null;
 };
 
+/**
+ * Listens to the newest 100 inbox items. `callback` gets the unread ones, and every item
+ * (read ones included) as its second argument.
+ *
+ * An error does NOT call `callback`: an empty list here would read as "loaded, nothing
+ * unread" and zero the app icon badge and clear the tray. The caller keeps what it had
+ * (`null` if nothing yet) and can react through `onError`.
+ */
 export function subscribeToUserInbox(
   userId: string,
-  callback: (items: UserInboxItem[]) => void,
+  callback: (items: UserInboxItem[], allItems: UserInboxItem[]) => void,
+  onError?: (error: unknown) => void,
 ): () => void {
   return onSnapshot(
     query(
@@ -1969,10 +1995,10 @@ export function subscribeToUserInbox(
         return d.data() as UserInboxItem;
       });
       const unreadItems = allItems.filter(isUserInboxItemUnread);
-      callback(unreadItems);
+      callback(unreadItems, allItems);
     },
-    (_error) => {
-      callback([]);
+    (error) => {
+      onError?.(error);
     },
   );
 }

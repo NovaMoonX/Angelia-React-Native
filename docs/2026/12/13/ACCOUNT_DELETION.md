@@ -213,4 +213,4 @@ If the email ever stops coming, `list --production` weekly is still the fallback
 
 ## Manual test steps
 
-`apps/mobile/TESTING.md`, Feature 15.
+`apps/mobile/TESTING.md`, Feature 19.

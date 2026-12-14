@@ -76,6 +76,7 @@ People update at their own pace (the update prompt can be dismissed), so a chang
 - For collection/query listeners, never access `snap.docs` directly. Always read documents via a null-safe fallback such as `snap?.docs ?? []` or a shared helper in `src/services/firebase/firestore.ts`.
 - For document listeners, guard `snap` before reading `exists` or `data`. If a null snapshot arrives transiently, preserve the previous local state or return early rather than throwing.
 - When adding a new Firestore subscription, include an error callback whenever the caller has a sensible fallback state (`[]`, `null`, or previously cached data). Subscription callbacks must fail closed, not crash the app.
+- An error callback must not emit an empty result that downstream treats as loaded (`callback([])` reads as "loaded, nothing there"): leave the store as it was (or `null` for "unknown"). Side effects visible outside the app (the app icon badge, clearing notifications from the tray) wait for "loaded and complete" (the subscription has succeeded and the data it depends on is loaded), never the first snapshot.
 
 ---
 
@@ -555,6 +556,11 @@ export const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_note
 // ❌ wrong — local constant repeated across files
 const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_${postId}`;
 ```
+
+### Stored upload jobs and error copy
+
+- A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Error copy is chosen from the error code that proves it, never from a family of codes.
 
 ### `Number()` vs `parseInt`
 
