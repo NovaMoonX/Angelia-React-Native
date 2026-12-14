@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { VersionLine } from '@/components/VersionLine';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -111,6 +112,7 @@ export default function CircleInviteScreen() {
               View Notifications
             </Button>
           </View>
+          <VersionLine />
         </View>
       </>
     );

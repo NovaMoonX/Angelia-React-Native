@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import { Card } from '@/components/ui/Card';
@@ -16,6 +16,7 @@ import {
   selectCurrentUserUploadProgressMap,
 } from '@/store/crossSelectors/activitySelectors';
 import type { Post } from '@/models/types';
+import { dismissPushesForInboxSurface } from '@/services/notifications';
 
 type SortOrder = 'newest' | 'oldest';
 
@@ -31,12 +32,22 @@ export default function PostActivityScreen() {
   const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
   const uploadProgressMap = useAppSelector(selectCurrentUserUploadProgressMap);
   const currentUser = useAppSelector((state) => state.users.currentUser);
+  const visibleInboxItems = useAppSelector((state) => state.userInbox.items);
   const [selectedCircleId, setSelectedCircleId] = useState<string>('all');
   const [activityScope, setActivityScope] = useState<'all' | 'unread' | 'uploading' | 'expiring'>(
     scope === 'unread' ? 'unread' : scope === 'uploading' ? 'uploading' : 'all',
   );
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [refreshing, setRefreshing] = useState(false);
+
+  // Reactions, messages and private notes on your posts are listed here, so their pushes
+  // no longer need to sit in the system tray too.
+  useFocusEffect(
+    useCallback(() => {
+      void dismissPushesForInboxSurface('post_activity', visibleInboxItems);
+      return undefined;
+    }, [visibleInboxItems]),
+  );
 
   const handleBackPress = useCallback(() => {
     router.dismissTo('/(protected)/feed');

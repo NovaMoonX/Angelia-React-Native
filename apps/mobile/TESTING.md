@@ -13,7 +13,7 @@
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
-- [ ] Deploy functions including `backfillPublicChannelInvitePreviews`, then run the one-time backfill (or dry run) so **pre-existing** custom circles have `publicChannelInvites` docs — see `apps/mobile/functions/README.md`
+- [ ] Deploy Cloud Functions including `syncPublicChannelInvitePreview` (keeps `publicChannelInvites` previews in sync from the server) — see `apps/mobile/functions/README.md`
 - [ ] Launch the app and confirm there is no red screen, Metro error, or broken startup route
 
 ---
@@ -32,7 +32,25 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/message-images-gifs`** (test these before merge):
+**New in `feature/version-on-error-screens`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Root crash screen (instead of a blank screen) and the app version at the bottom of every failure / stuck-loading screen | [Feature 15](#feature-15-version-on-crash-and-failure-screens) |
+
+**From `fix/ios-badge-and-dismissal`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | The app icon badge matches unread items; pushes leave the tray once read | [Feature 16](#feature-16-app-icon-badge-and-clearing-notifications) |
+
+**From `fix/keep-image-transparency`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Transparent PNG/WebP stickers and animated GIFs keep their transparency and animation when uploaded | [Feature 17](#feature-17-transparent-and-animated-images-keep-their-look) |
+
+**From `feature/message-images-gifs`:**
 
 | # | Feature | Section |
 |---|---|---|
@@ -248,6 +266,9 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As message author, choose **Delete** -> destructive confirmation appears, confirming removes the message
 - [ ] As non-author, verify Edit/Delete actions are not shown for someone else's message
 - [ ] Tap another participant avatar in Conversation -> profile modal opens
+- [ ] Replies to a deleted message stay: as A, send a message; as B, reply to it, then reply to B's reply as A. As A, delete the first message -> B's reply and A's reply to it are still listed (both for A and B), in time order, with the thread line intact
+- [ ] Delete only B's reply (the middle one) -> A's reply to it stays, shown as a reply under A's original message
+- [ ] With the parent deleted on one phone, send a reply to it from the other phone before its list refreshes -> the reply still appears for the sender and the recipient
 - [ ] In Private Note Thread, repeat React/Edit/Delete flow on non-seed thread replies
 - [ ] Confirm seed private note message does not expose edit/delete/reaction actions
 - [ ] Tap another participant avatar in Private Note Thread -> profile modal opens
@@ -358,13 +379,14 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As B, note a valid invite code, then manually tamper with the code in a join request path (e.g. edit URL before opening, or use join-channel with one character changed) → join does **not** succeed; user sees expired/invalid code error (not a silent success)
 - [ ] As A, accept B's join request from Notifications → B becomes a circle member
 
-### Android — backfill function (legacy circles)
+### Server preview sync (Hosts on older versions)
 
-- [ ] Pick a custom circle that existed **before** 1.0.10 and has **not** been edited since deploy
-- [ ] Before backfill: open its invite link while logged out → **Circle not found** modal (or missing preview)
-- [ ] Run `backfillPublicChannelInvitePreviews?dryRun=true` → response shows `previewCount` ≥ 1
-- [ ] Run backfill (no `dryRun`) → same link now shows circle name, host, and member count
-- [ ] Confirm Firestore has `publicChannelInvites/{INVITE_CODE}` with expected fields (`channelId`, `name`, `description`, `subscriberCount`, `ownerId`)
+- [ ] With the Functions deployed (or the Functions + Firestore emulators), as a Host on 1.0.9 (or by adding a `channels` doc by hand with no preview) create a custom circle → within a few seconds `publicChannelInvites/{INVITE_CODE}` exists with `channelId`, `inviteCode` (uppercase), `name`, `description`, `subscriberCount`, `ownerId`, `markedForDeletionAt: null`
+- [ ] Open that invite link while logged out → shows the circle name, host, and member count (no **Circle not found**)
+- [ ] Rename the circle → the preview shows the new name
+- [ ] Regenerate the invite code → the old code's preview is gone and the new one exists
+- [ ] Delete the circle (mark for deletion) → its preview is gone and the link shows **Circle not found**
+- [ ] A Daily circle never gets a preview
 
 ### Android — QR and manual code
 
@@ -546,7 +568,70 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
-## Feature 15: Transparent and Animated Images Keep Their Look
+## Feature 15: Version on Crash and Failure Screens
+
+**Branch:** feature/version-on-error-screens. **Devices:** iPhone + Android (the version line sits above the home indicator / gesture bar; check both). Light and dark. No native rebuild needed.
+
+**Setup:** run against the emulators (`npm run start:emulators`), signed in as Alex. The version reads "Version 1.0.10" in dev (no update suffix in a development build); a build with an over-the-air update reads "Version 1.0.10 · Update N".
+
+**Force the root crash (dev only, do not commit):** add `throw new Error('Test crash');` as the first line of the `FeedScreen` component in `src/app/(protected)/feed.tsx` and reload. The throw happens while rendering, so the root error boundary catches it. Delete the line and save (fast refresh) before tapping "Try again", or it crashes again.
+
+- [ ] Force the crash → a "Something went wrong" screen, not a blank one: apology line, a "Try again" button, the error message ("Test crash") in small muted text under it, and "Version 1.0.10" centred at the very bottom, clear of the home indicator
+- [ ] Remove the throw, tap "Try again" → the app comes back to its normal start (feed if signed in)
+- [ ] Long-press the version line on the crash screen → no crash, nothing visible happens; paste somewhere → the version details were copied
+- [ ] Light and dark: text readable; the crash screen follows the system theme
+- [ ] Account still shows its own version row (unchanged)
+
+**Failure and stuck-loading screens** (each shows "Version ..." centred at the bottom, above the home indicator, without moving the content above it):
+- [ ] `error-fallback`: navigate to it (deep link it with `xcrun simctl openurl booted angelia:///error-fallback`, or `router.push` it from a temporary button)
+- [ ] Open a post that doesn't exist (`angelia:///post/does-not-exist`) → "This post is not available"
+- [ ] Open a conversation for a missing post → "This conversation is not available"
+- [ ] Open `circle-invite/nope`, `connection-request/nope`, `join-request/nope` → "Invite unavailable" / "Request unavailable"
+- [ ] Open a private note screen for a missing post → "This private note isn't available"; the loading state of the same screens also shows the version
+- [ ] Open an unknown route → "404 — Page Not Found" (redirects home after 2 seconds) shows the version
+- [ ] Open a Circle invite link with a wrong code → after dismissing the error modal the screen behind it shows the version; same while the preview loads
+- [ ] Open `angelia:///connect-request` with no `from` → "Invalid link" screen shows the version
+- [ ] Post upload failure (turn network off mid-upload, or emulator offline) → "Something went wrong" on the uploading screen shows the version
+- [ ] Cold start while auth resolves (throttle the network) → the spinner screen shows the version at the bottom
+
+**Edge cases**
+- [ ] Largest Dynamic Type / font scale: the crash screen's text wraps, the version line and button stay visible
+- [ ] A very long error message (several lines) is cut at four lines and doesn't push the button off screen
+
+## Feature 16: App Icon Badge and Clearing Notifications
+
+**Branch:** fix/ios-badge-and-dismissal. **Devices:** iPhone for the badge (Android launchers badge from the tray already); both for clearing. See `/docs/2026/12/11/APP_BADGE_AND_TRAY_DISMISSAL.md`.
+
+### Setup
+
+- Seed and sign in as Alex. Simulator pushes: `xcrun simctl push booted com.angelia.app .maestro/push/<file>.apns` (iOS only; on Android create a `notifications` doc as in `NOTIFICATION_TESTING.md` with the Functions emulator running, or on a real phone).
+- The badge is the number of unread items behind the bell plus Post activity.
+
+### iPhone
+
+- [ ] Push `stale-badge.apns` with Angelia in the background → the icon shows 7 → open Angelia → back to the home screen: the badge shows Alex's real unread count (0 when nothing is unread), not 7
+- [ ] Open every unread item (or "Mark all seen" on the bell and open Post activity's unread posts) → home screen: no badge
+- [ ] Push `new-post.apns` and `conversation-message.apns` (background) → open Angelia from its icon → open the bell → only the new-post push leaves Notification Center (the bell lists it); open Post activity → the message push leaves too
+- [ ] Push `conversation-message.apns` → open that conversation from inside the app (not the push) → the push leaves Notification Center
+- [ ] Push `new-post.apns` → mark that post's bell item seen on a second device (or in the Emulator UI set its `readAt`) → bring Angelia to the foreground → the push leaves Notification Center
+- [ ] Swipe a push away in Notification Center without opening the app → the badge stays (expected: the item is still unread in the bell; iOS doesn't tell the app about swipes) → open the bell → the count matches what's listed
+- [ ] Sign out → the badge and Angelia's pushes are gone
+
+### Android
+
+- [ ] With the app in the background, get a new-post push → open the post from the feed (not the push) → the push leaves the tray
+- [ ] Get a connection request push → accept it from the bell → the push leaves the tray
+- [ ] Get a reaction push → open Post activity → the push leaves the tray
+
+### Edge cases
+
+- [ ] Cold launch with unread pushes in the tray and a slow network → nothing is cleared until the inbox has loaded, and an unread item's push stays
+- [ ] A daily reminder in the tray is untouched by opening the bell or Post activity (it still clears when you post)
+- [ ] Cold launch (force quit, reopen) with an unread count showing on the icon → the badge never drops to 0 while Angelia loads, then matches the bell plus Post activity
+- [ ] Read a reaction item (open Post activity), background the app, have another Circle member react again (the same inbox item resets to unread) → the new push arrives → bring Angelia to the foreground → that push stays in Notification Center
+- [ ] A push whose post isn't in the bell (you left that Circle, or it isn't loaded) stays in Notification Center when you open the bell
+
+## Feature 17: Transparent and Animated Images Keep Their Look
 
 **Branch:** fix/keep-image-transparency (JS only, ships over the air; no native build needed). **Devices:** Android and iPhone: the image pickers and the HEIC conversion differ by platform.
 
@@ -578,7 +663,7 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ## Known Limitations / Notes
 
-- **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
+- **Circle invite previews:** `syncPublicChannelInvitePreview` writes them on any circle write, whichever version the Host uses. A circle that predates it and is never written again keeps whatever preview it already has (the 2026-12-11 backfill covered existing circles). See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - Private note threads are flat lists (no nested reply threading like post conversations).

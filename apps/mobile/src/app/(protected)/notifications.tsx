@@ -14,6 +14,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { selectUnreadNotificationsInboxSections } from '@/store/crossSelectors/userInboxSelectors';
 import { markUserInboxItemsRead } from '@/services/firebase/firestore';
+import { dismissPushesForInboxSurface } from '@/services/notifications';
 import { getPostPreviewText } from '@/lib/message/messagePreview.utils';
 import {
   getUserInboxItemLabel,
@@ -47,6 +48,7 @@ export default function NotificationsScreen() {
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const posts = useAppSelector((state) => state.posts.items);
   const { yourPostGroups, otherActivityItems } = useAppSelector(selectUnreadNotificationsInboxSections);
+  const visibleInboxItems = useAppSelector((state) => state.userInbox.items);
 
   const pendingIncoming = incoming.filter((r) => r.status === 'pending');
   const pendingCircleInvites = incomingCircleInvites.filter((r) => r.status === 'pending');
@@ -66,6 +68,14 @@ export default function NotificationsScreen() {
         return null;
       });
   }, []);
+
+  // What's listed here no longer needs to sit in the system tray too.
+  useFocusEffect(
+    useCallback(() => {
+      void dismissPushesForInboxSurface('notifications', visibleInboxItems);
+      return undefined;
+    }, [visibleInboxItems]),
+  );
 
   useFocusEffect(
     useCallback(() => {
