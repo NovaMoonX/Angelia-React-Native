@@ -82,6 +82,29 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
   const jamieSnowPhoto = await uploadFixtureImage(context, `${alexPostFolder}/messages/${jamie.uid}/fixture-snow-walk.jpg`, FIXTURE_IMAGES.snowWalk);
   const alexCocoaGif = await uploadFixtureImage(context, `${alexPostFolder}/messages/${alex.uid}/fixture-cocoa-loop.gif`, FIXTURE_IMAGES.cocoaLoop);
   const alexReplyPhoto = await uploadFixtureImage(context, `${alexPostFolder}/messages/${alex.uid}/fixture-snow-walk-reply.jpg`, FIXTURE_IMAGES.snowWalk);
+  // Attachments for the reply-quote cases: several photos, photos with a GIF, several GIFs, text with photos.
+  const upload = (uploaderId: string, fileName: string, fixture: (typeof FIXTURE_IMAGES)[keyof typeof FIXTURE_IMAGES]) => {
+    return uploadFixtureImage(context, `${alexPostFolder}/messages/${uploaderId}/${fileName}`, fixture);
+  };
+  const jamieThreePhotos = [
+    await upload(jamie.uid, 'fixture-three-photos-1.jpg', FIXTURE_IMAGES.snowWalk),
+    await upload(jamie.uid, 'fixture-three-photos-2.jpg', FIXTURE_IMAGES.thursdayPlans),
+    await upload(jamie.uid, 'fixture-three-photos-3.jpg', FIXTURE_IMAGES.snowWalk),
+  ];
+  const samPhotosAndGif = [
+    await upload(sam.uid, 'fixture-photos-gif-1.jpg', FIXTURE_IMAGES.snowWalk),
+    await upload(sam.uid, 'fixture-photos-gif-2.jpg', FIXTURE_IMAGES.thursdayPlans),
+    await upload(sam.uid, 'fixture-photos-gif-3.gif', FIXTURE_IMAGES.cocoaLoop),
+  ];
+  const jamieThreeGifs = [
+    await upload(jamie.uid, 'fixture-three-gifs-1.gif', FIXTURE_IMAGES.cocoaLoop),
+    await upload(jamie.uid, 'fixture-three-gifs-2.gif', FIXTURE_IMAGES.cocoaLoop),
+    await upload(jamie.uid, 'fixture-three-gifs-3.gif', FIXTURE_IMAGES.cocoaLoop),
+  ];
+  const samTextPhotos = [
+    await upload(sam.uid, 'fixture-text-photos-1.jpg', FIXTURE_IMAGES.thursdayPlans),
+    await upload(sam.uid, 'fixture-text-photos-2.jpg', FIXTURE_IMAGES.snowWalk),
+  ];
   const jamieThursdayPhoto = await uploadFixtureImage(
     context,
     `${alexPostFolder}/privateNotes/${FIXTURE_IDS.jamieNote}/${jamie.uid}/fixture-thursday-plans.jpg`,
@@ -203,7 +226,7 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
     },
     {
       // Sam again within the burst window, replying to the image-only GIF: the quote reads
-      // "Photo" with a thumbnail, and the reply continues Sam's burst (no avatar or name).
+      // "GIF" with a still thumbnail and a "GIF" badge, and the reply continues Sam's burst (no avatar or name).
       id: 'fixture-msg-sam-gif-reply',
       authorId: sam.uid,
       text: 'Okay, now I want cocoa.',
@@ -222,6 +245,95 @@ export async function seedActivity(context: SeedContext): Promise<SeedResult> {
       timestamp: at(50 * MINUTE),
       parentId: 'fixture-msg-deleted',
       rootId: 'fixture-msg-deleted',
+      grandparentId: null,
+      reactions: {},
+    },
+    // The remaining reply-quote cases: a parent message, then the reply that quotes it.
+    {
+      // Three photos, no text: the quote reads "3 photos" with a "+2" badge on the first photo.
+      id: 'fixture-msg-jamie-three-photos',
+      authorId: jamie.uid,
+      text: '',
+      timestamp: at(44 * MINUTE),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: {},
+      images: jamieThreePhotos,
+    },
+    {
+      id: 'fixture-msg-alex-three-photos-reply',
+      authorId: alex.uid,
+      text: 'Frame the third one.',
+      timestamp: at(41 * MINUTE),
+      parentId: 'fixture-msg-jamie-three-photos',
+      rootId: 'fixture-msg-jamie-three-photos',
+      grandparentId: null,
+      reactions: {},
+    },
+    {
+      // Two photos and a GIF, no text: the quote reads "2 photos and a GIF" with a "+2" badge.
+      id: 'fixture-msg-sam-photos-gif',
+      authorId: sam.uid,
+      text: '',
+      timestamp: at(36 * MINUTE),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: {},
+      images: samPhotosAndGif,
+    },
+    {
+      id: 'fixture-msg-jamie-photos-gif-reply',
+      authorId: jamie.uid,
+      text: 'The GIF at the end got me.',
+      timestamp: at(33 * MINUTE),
+      parentId: 'fixture-msg-sam-photos-gif',
+      rootId: 'fixture-msg-sam-photos-gif',
+      grandparentId: null,
+      reactions: {},
+    },
+    {
+      // Three GIFs, no text: the quote reads "3 GIFs" with a "+2" badge on a still of the first.
+      id: 'fixture-msg-jamie-three-gifs',
+      authorId: jamie.uid,
+      text: '',
+      timestamp: at(30 * MINUTE),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: {},
+      images: jamieThreeGifs,
+    },
+    {
+      id: 'fixture-msg-sam-three-gifs-reply',
+      authorId: sam.uid,
+      text: 'I cannot stop watching these.',
+      timestamp: at(28 * MINUTE),
+      parentId: 'fixture-msg-jamie-three-gifs',
+      rootId: 'fixture-msg-jamie-three-gifs',
+      grandparentId: null,
+      reactions: {},
+    },
+    {
+      // Text plus two photos: the quote shows the text, with a thumbnail and a "+1" badge.
+      id: 'fixture-msg-sam-text-photos',
+      authorId: sam.uid,
+      text: 'Sledding report: the big hill won.',
+      timestamp: at(22 * MINUTE),
+      parentId: null,
+      rootId: null,
+      grandparentId: null,
+      reactions: {},
+      images: samTextPhotos,
+    },
+    {
+      id: 'fixture-msg-alex-text-photos-reply',
+      authorId: alex.uid,
+      text: 'Best snow day of the year.',
+      timestamp: at(19 * MINUTE),
+      parentId: 'fixture-msg-sam-text-photos',
+      rootId: 'fixture-msg-sam-text-photos',
       grandparentId: null,
       reactions: {},
     },
