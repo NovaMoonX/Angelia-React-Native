@@ -13,6 +13,7 @@ import { ToastProvider } from '@/providers/ToastProvider';
 import { ActionModalProvider } from '@/providers/ActionModalProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
 import {
 	NOTIFICATION_ID,
@@ -124,7 +125,7 @@ export default function RootLayout() {
 			<ReduxProvider store={store}>
 				<SafeAreaProvider>
 					<ThemeProvider>
-						<ErrorBoundary fallback={null}>
+						<ErrorBoundary fallback={({ error, reset }) => <RootCrashScreen error={error} onRetry={reset} />}>
 							<ToastProvider>
 								<ActionModalProvider>
 									<AuthProvider>

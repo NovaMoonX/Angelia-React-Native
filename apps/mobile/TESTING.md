@@ -13,7 +13,7 @@
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
-- [ ] Deploy functions including `backfillPublicChannelInvitePreviews`, then run the one-time backfill (or dry run) so **pre-existing** custom circles have `publicChannelInvites` docs — see `apps/mobile/functions/README.md`
+- [ ] Deploy Cloud Functions including `syncPublicChannelInvitePreview` (keeps `publicChannelInvites` previews in sync from the server) — see `apps/mobile/functions/README.md`
 - [ ] Launch the app and confirm there is no red screen, Metro error, or broken startup route
 
 ---
@@ -32,7 +32,13 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
-**New in `feature/message-images-gifs`** (test these before merge):
+**New in `feature/version-on-error-screens`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Root crash screen (instead of a blank screen) and the app version at the bottom of every failure / stuck-loading screen | [Feature 15](#feature-15-version-on-crash-and-failure-screens) |
+
+**From `feature/message-images-gifs`:**
 
 | # | Feature | Section |
 |---|---|---|
@@ -361,13 +367,14 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 - [ ] As B, note a valid invite code, then manually tamper with the code in a join request path (e.g. edit URL before opening, or use join-channel with one character changed) → join does **not** succeed; user sees expired/invalid code error (not a silent success)
 - [ ] As A, accept B's join request from Notifications → B becomes a circle member
 
-### Android — backfill function (legacy circles)
+### Server preview sync (Hosts on older versions)
 
-- [ ] Pick a custom circle that existed **before** 1.0.10 and has **not** been edited since deploy
-- [ ] Before backfill: open its invite link while logged out → **Circle not found** modal (or missing preview)
-- [ ] Run `backfillPublicChannelInvitePreviews?dryRun=true` → response shows `previewCount` ≥ 1
-- [ ] Run backfill (no `dryRun`) → same link now shows circle name, host, and member count
-- [ ] Confirm Firestore has `publicChannelInvites/{INVITE_CODE}` with expected fields (`channelId`, `name`, `description`, `subscriberCount`, `ownerId`)
+- [ ] With the Functions deployed (or the Functions + Firestore emulators), as a Host on 1.0.9 (or by adding a `channels` doc by hand with no preview) create a custom circle → within a few seconds `publicChannelInvites/{INVITE_CODE}` exists with `channelId`, `inviteCode` (uppercase), `name`, `description`, `subscriberCount`, `ownerId`, `markedForDeletionAt: null`
+- [ ] Open that invite link while logged out → shows the circle name, host, and member count (no **Circle not found**)
+- [ ] Rename the circle → the preview shows the new name
+- [ ] Regenerate the invite code → the old code's preview is gone and the new one exists
+- [ ] Delete the circle (mark for deletion) → its preview is gone and the link shows **Circle not found**
+- [ ] A Daily circle never gets a preview
 
 ### Android — QR and manual code
 
@@ -549,9 +556,41 @@ Features 1–5 below are inherited regression coverage from prior branches (inbo
 
 ---
 
+## Feature 15: Version on Crash and Failure Screens
+
+**Branch:** feature/version-on-error-screens. **Devices:** iPhone + Android (the version line sits above the home indicator / gesture bar; check both). Light and dark. No native rebuild needed.
+
+**Setup:** run against the emulators (`npm run start:emulators`), signed in as Alex. The version reads "Version 1.0.10" in dev (no update suffix in a development build); a build with an over-the-air update reads "Version 1.0.10 · Update N".
+
+**Force the root crash (dev only, do not commit):** add `throw new Error('Test crash');` as the first line of the `FeedScreen` component in `src/app/(protected)/feed.tsx` and reload. The throw happens while rendering, so the root error boundary catches it. Delete the line and save (fast refresh) before tapping "Try again", or it crashes again.
+
+- [ ] Force the crash → a "Something went wrong" screen, not a blank one: apology line, a "Try again" button, the error message ("Test crash") in small muted text under it, and "Version 1.0.10" centred at the very bottom, clear of the home indicator
+- [ ] Remove the throw, tap "Try again" → the app comes back to its normal start (feed if signed in)
+- [ ] Long-press the version line on the crash screen → no crash, nothing visible happens; paste somewhere → the version details were copied
+- [ ] Light and dark: text readable; the crash screen follows the system theme
+- [ ] Account still shows its own version row (unchanged)
+
+**Failure and stuck-loading screens** (each shows "Version ..." centred at the bottom, above the home indicator, without moving the content above it):
+- [ ] `error-fallback`: navigate to it (deep link it with `xcrun simctl openurl booted angelia:///error-fallback`, or `router.push` it from a temporary button)
+- [ ] Open a post that doesn't exist (`angelia:///post/does-not-exist`) → "This post is not available"
+- [ ] Open a conversation for a missing post → "This conversation is not available"
+- [ ] Open `circle-invite/nope`, `connection-request/nope`, `join-request/nope` → "Invite unavailable" / "Request unavailable"
+- [ ] Open a private note screen for a missing post → "This private note isn't available"; the loading state of the same screens also shows the version
+- [ ] Open an unknown route → "404 — Page Not Found" (redirects home after 2 seconds) shows the version
+- [ ] Open a Circle invite link with a wrong code → after dismissing the error modal the screen behind it shows the version; same while the preview loads
+- [ ] Open `angelia:///connect-request` with no `from` → "Invalid link" screen shows the version
+- [ ] Post upload failure (turn network off mid-upload, or emulator offline) → "Something went wrong" on the uploading screen shows the version
+- [ ] Cold start while auth resolves (throttle the network) → the spinner screen shows the version at the bottom
+
+**Edge cases**
+- [ ] Largest Dynamic Type / font scale: the crash screen's text wraps, the version line and button stay visible
+- [ ] A very long error message (several lines) is cut at four lines and doesn't push the button off screen
+
+---
+
 ## Known Limitations / Notes
 
-- **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
+- **Circle invite previews:** `syncPublicChannelInvitePreview` writes them on any circle write, whichever version the Host uses. A circle that predates it and is never written again keeps whatever preview it already has (the 2026-12-11 backfill covered existing circles). See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - Private note threads are flat lists (no nested reply threading like post conversations).
