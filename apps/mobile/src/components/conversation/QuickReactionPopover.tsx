@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Modal,
+  Platform,
   Pressable,
+  StatusBar,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -90,14 +92,22 @@ function PopoverContent({
   const progress = useRef(new Animated.Value(0)).current;
   // The pill's natural size: measured once on a hidden first pass, then used to place it.
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  // The popover's own full-screen layer, which can differ from the window size on Android (bars).
+  const [layerHeight, setLayerHeight] = useState<number | null>(null);
 
   const options = getQuickReactionOptions({ reactions: message.reactions, currentUserId, skinTone });
-  const button = anchor ?? { x: screenWidth / 2, y: screenHeight / 2, width: 0, height: 0 };
+  // On Android, measureInWindow leaves out the status bar, but this Modal draws from the very top
+  // of the screen (statusBarTranslucent), so the button sits a status bar lower here.
+  const statusBarOffset = Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
+  const button = anchor
+    ? { ...anchor, y: anchor.y + statusBarOffset }
+    : { x: screenWidth / 2, y: screenHeight / 2, width: 0, height: 0 };
+  const layerBottom = layerHeight ?? screenHeight;
   const placement = size
     ? placeAnchoredPopover({
       anchor: button,
       popover: size,
-      screen: { width: screenWidth, height: screenHeight },
+      screen: { width: screenWidth, height: layerBottom },
       topClearance: insets.top + HEADER_CLEARANCE,
       bottomClearance: insets.bottom,
     })
@@ -126,7 +136,7 @@ function PopoverContent({
   const shift = 1 - START_SCALE;
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onLayout={(event) => setLayerHeight(event.nativeEvent.layout.height)}>
       {/* Not announced: a screen reader gets the hidden Close below and the system back/escape gesture. */}
       <Pressable
         style={StyleSheet.absoluteFill}
@@ -145,7 +155,15 @@ function PopoverContent({
             maxWidth: screenWidth - POPOVER_EDGE_MARGIN * 2,
           },
           size && placement
-            ? { left: placement.left, top: placement.top, width: size.width }
+            ? {
+              left: placement.left,
+              width: size.width,
+              // Above the button, pin the pill's bottom edge to the 8pt gap so its rendered height
+              // (which can differ from the hidden first pass) can't move it; under it, pin the top.
+              ...(placement.side === 'above'
+                ? { bottom: layerBottom - (placement.top + size.height) }
+                : { top: placement.top }),
+            }
             : styles.measuring,
           {
             opacity: progress,
