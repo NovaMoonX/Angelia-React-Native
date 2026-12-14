@@ -566,6 +566,7 @@ jobs:
             fi
             if [ -n "$NOTES_WARNING" ]; then echo "- Warning: $NOTES_WARNING"; fi
             if [ -n "$OTA_GROUP" ]; then echo "- Update group: https://expo.dev/accounts/novamoon/projects/angelia/updates/$OTA_GROUP"; fi
+            if [ -n "$OTA_GROUP" ]; then echo "- Watch it reach people: \`eas update:insights $OTA_GROUP\` (or \`.claude/skills/pr-wrap-up/tools/watch-update.sh $OTA_GROUP\`)"; fi
             if [ "$MODE" = "ota" ] && [ -s "$RUNNER_TEMP/included.txt" ]; then
               if [ -n "$OTA_GROUP" ]; then echo "- This update carries everything merged since the last one (pooled changes included):"; else echo "- This update would carry everything merged since the last one (pooled changes included):"; fi
               sed 's/^/  /' "$RUNNER_TEMP/included.txt"

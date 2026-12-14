@@ -1,7 +1,7 @@
 ================================================================================
 ANGELIA — APP STORE LISTING COPY
 ================================================================================
-Last updated: May 7, 2026
+Last updated: December 11, 2026
 
 --------------------------------------------------------------------------------
 SHORT DESCRIPTION (max 80 characters)
@@ -66,4 +66,17 @@ NOTES FOR REVIEWERS
   angelia-support@moondreams.dev
 - Data deletion page: https://angelia-020726.web.app/data-deletion
 - Privacy policy: https://angelia-020726.web.app/privacy-policy
+
+--------------------------------------------------------------------------------
+PRIVACY
+--------------------------------------------------------------------------------
+- Privacy policy: https://angelia-020726.web.app/privacy-policy
+- Data deletion page: https://angelia-020726.web.app/data-deletion
+- Third-party services, the App Store "App Privacy" answers and the Google Play
+  "Data safety" answers to copy into the store forms are kept up to date in
+  docs/store/PRIVACY_AND_DATA_DISCLOSURES.md. Re-submit the store forms whenever
+  that file's answers change.
+- Third parties named in the policy: Google (Firebase, Google Sign-In), Apple
+  (push notifications), Expo (app updates) and KLIPY (GIF reactions, once they
+  ship).
 ================================================================================
