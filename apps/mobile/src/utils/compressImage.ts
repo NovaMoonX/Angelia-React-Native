@@ -2,10 +2,12 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
 import { isGifMimeType } from '@/lib/media/gif';
 import {
+  detectImageDimensions,
   detectImageTraits,
   IMAGE_HEADER_BYTES,
   mimeTypeForFormat,
   planImageAction,
+  type ImageDimensions,
   type ImageTraits,
 } from '@/lib/media/imageFormat';
 
@@ -35,9 +37,11 @@ export async function compressImage(uri: string, mimeType: string): Promise<Comp
   if (isGifMimeType(mimeType)) return original;
 
   try {
-    const traits = readImageTraits(uri) ?? traitsFromMimeType(mimeType);
-    // Fetch the image dimensions first to determine which axis to constrain
-    const { width, height } = await getImageDimensions(uri);
+    const header = readImageHeader(uri);
+    const traits = header?.traits ?? traitsFromMimeType(mimeType);
+    // The size from the file's own header: the platform lookup can report a downsampled size
+    // (Android does for large images), which would skip the resize. It is only the fallback.
+    const { width, height } = header?.dimensions ?? (await getImageDimensions(uri));
     const longest = Math.max(width, height);
     const action = planImageAction(traits, longest, MAX_DIMENSION);
 
@@ -66,14 +70,18 @@ export async function compressImage(uri: string, mimeType: string): Promise<Comp
   }
 }
 
-/** The format and transparency of the file at `uri` from its first bytes, or null if it can't be read. */
-function readImageTraits(uri: string): ImageTraits | null {
+/**
+ * The format, transparency and pixel size of the file at `uri` from its first bytes, or null if it
+ * can't be read. The size is null when the header doesn't hold it.
+ */
+function readImageHeader(uri: string): { traits: ImageTraits; dimensions: ImageDimensions | null } | null {
   try {
     const handle = new File(uri).open();
     try {
       const length = Math.min(handle.size ?? IMAGE_HEADER_BYTES, IMAGE_HEADER_BYTES);
-      const traits = detectImageTraits(handle.readBytes(length));
-      return traits.format === 'unknown' ? null : traits;
+      const bytes = handle.readBytes(length);
+      const traits = detectImageTraits(bytes);
+      return traits.format === 'unknown' ? null : { traits, dimensions: detectImageDimensions(bytes) };
     } finally {
       handle.close();
     }
@@ -95,8 +103,8 @@ function traitsFromMimeType(mimeType: string): ImageTraits {
 
 function getImageDimensions(uri: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve) => {
-    // React Native's Image.getSize is the standard way to fetch dimensions
-    // without loading the full bitmap into JS memory.
+    // Only the fallback for a header we can't parse: Image.getSize avoids loading the full bitmap
+    // into JS memory, but on Android it can return a downsampled size for large images.
     const { Image } = require('react-native') as typeof import('react-native');
     Image.getSize(
       uri,

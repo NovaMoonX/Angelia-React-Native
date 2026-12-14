@@ -182,6 +182,192 @@ export function detectImageTraits(bytes: Uint8Array): ImageTraits {
   return UNKNOWN;
 }
 
+export interface ImageDimensions {
+  width: number;
+  height: number;
+}
+
+function uint16BE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] << 8) | bytes[offset + 1];
+}
+
+function uint16LE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset + 1] << 8) | bytes[offset];
+}
+
+function dimensions(width: number, height: number): ImageDimensions | null {
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+function pngDimensions(bytes: Uint8Array): ImageDimensions | null {
+  // IHDR: width(4) height(4) right after the chunk header.
+  if (bytes.length < 24 || !ascii(bytes, 12, 'IHDR')) {
+    return null;
+  }
+  return dimensions(uint32BE(bytes, 16), uint32BE(bytes, 20));
+}
+
+function webpDimensions(bytes: Uint8Array): ImageDimensions | null {
+  const chunk = 12;
+  if (ascii(bytes, chunk, 'VP8X') && bytes.length >= chunk + 18) {
+    // flags(1) reserved(3) then width-1 and height-1 as 24-bit little-endian.
+    const width = (bytes[chunk + 12] | (bytes[chunk + 13] << 8) | (bytes[chunk + 14] << 16)) + 1;
+    const height = (bytes[chunk + 15] | (bytes[chunk + 16] << 8) | (bytes[chunk + 17] << 16)) + 1;
+    return dimensions(width, height);
+  }
+  if (ascii(bytes, chunk, 'VP8L') && bytes.length >= chunk + 13 && bytes[chunk + 8] === 0x2f) {
+    // After the 0x2F signature: 14 bits width-1, then 14 bits height-1.
+    const header = uint32LE(bytes, chunk + 9);
+    return dimensions((header & 0x3fff) + 1, ((header >>> 14) & 0x3fff) + 1);
+  }
+  if (ascii(bytes, chunk, 'VP8 ') && bytes.length >= chunk + 18) {
+    // Lossy: 3-byte frame tag, start code 9D 01 2A, then 14-bit width and height (little-endian).
+    if (bytes[chunk + 11] !== 0x9d || bytes[chunk + 12] !== 0x01 || bytes[chunk + 13] !== 0x2a) {
+      return null;
+    }
+    return dimensions(uint16LE(bytes, chunk + 14) & 0x3fff, uint16LE(bytes, chunk + 16) & 0x3fff);
+  }
+  return null;
+}
+
+/** The EXIF orientation (1-8) in an APP1 segment whose payload spans `start` to `end`, or 1 when absent. */
+function exifOrientation(bytes: Uint8Array, start: number, end: number): number {
+  if (!ascii(bytes, start, 'Exif\0\0')) {
+    return 1;
+  }
+  const tiff = start + 6;
+  const littleEndian = ascii(bytes, tiff, 'II');
+  if (!littleEndian && !ascii(bytes, tiff, 'MM')) {
+    return 1;
+  }
+  const u16 = (offset: number) => (littleEndian ? uint16LE(bytes, offset) : uint16BE(bytes, offset));
+  const u32 = (offset: number) => (littleEndian ? uint32LE(bytes, offset) : uint32BE(bytes, offset));
+  if (tiff + 8 > end) {
+    return 1;
+  }
+  const ifd = tiff + u32(tiff + 4);
+  if (ifd + 2 > end) {
+    return 1;
+  }
+  const count = u16(ifd);
+  for (let i = 0; i < count; i += 1) {
+    const entry = ifd + 2 + i * 12;
+    if (entry + 12 > end) {
+      break;
+    }
+    if (u16(entry) === 0x0112) {
+      const value = u16(entry + 8);
+      return value >= 1 && value <= 8 ? value : 1;
+    }
+  }
+  return 1;
+}
+
+function jpegDimensions(bytes: Uint8Array): ImageDimensions | null {
+  let orientation = 1;
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      return null;
+    }
+    const marker = bytes[offset + 1];
+    if (marker === 0xff) {
+      // Fill byte before a marker.
+      offset += 1;
+      continue;
+    }
+    // Markers with no length: TEM, RSTn, SOI, EOI.
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) {
+      offset += 2;
+      continue;
+    }
+    // Start of scan without a frame header: the size isn't in what we read.
+    if (marker === 0xda) {
+      return null;
+    }
+    const length = uint16BE(bytes, offset + 2);
+    const payload = offset + 4;
+    const end = offset + 2 + length;
+    if (marker === 0xe1) {
+      orientation = exifOrientation(bytes, payload, Math.min(end, bytes.length));
+    }
+    // SOF0-SOF15 (baseline, extended, progressive, lossless, ...) except DHT, JPG and DAC.
+    const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (isFrame) {
+      // precision(1) height(2) width(2)
+      if (payload + 5 > bytes.length) {
+        return null;
+      }
+      const height = uint16BE(bytes, payload + 1);
+      const width = uint16BE(bytes, payload + 3);
+      // Orientations 5-8 turn the picture a quarter turn: it is shown with width and height swapped.
+      return orientation >= 5 ? dimensions(height, width) : dimensions(width, height);
+    }
+    if (length < 2) {
+      return null;
+    }
+    offset = end;
+  }
+  return null;
+}
+
+function heicDimensions(bytes: Uint8Array): ImageDimensions | null {
+  let offset = 0;
+  while (offset + 8 <= bytes.length) {
+    const size = uint32BE(bytes, offset);
+    if (ascii(bytes, offset + 4, 'meta')) {
+      const end = size >= 8 ? Math.min(offset + size, bytes.length) : bytes.length;
+      // Every image item (the picture, its thumbnail, tiles) declares an `ispe` size: the biggest
+      // is the picture. After the type come a version/flags word(4), then width(4) and height(4).
+      let best: ImageDimensions | null = null;
+      let index = indexOfAscii(bytes, 'ispe', offset + 8, end);
+      while (index >= 0 && index + 16 <= end) {
+        const found = dimensions(uint32BE(bytes, index + 8), uint32BE(bytes, index + 12));
+        if (found && (!best || found.width * found.height > best.width * best.height)) {
+          best = found;
+        }
+        index = indexOfAscii(bytes, 'ispe', index + 4, end);
+      }
+      // An `irot` property of 90 or 270 degrees means the picture is shown turned a quarter.
+      const irot = indexOfAscii(bytes, 'irot', offset + 8, end);
+      if (best && irot >= 0 && irot + 5 <= end && (bytes[irot + 4] & 1) === 1) {
+        return { width: best.height, height: best.width };
+      }
+      return best;
+    }
+    if (size < 8) {
+      break;
+    }
+    offset += size;
+  }
+  return null;
+}
+
+/**
+ * The pixel size of an image as it is shown (EXIF orientation and HEIC rotation applied), read from
+ * the file's header bytes, or null when the format isn't recognised or the header doesn't hold it.
+ * Reliable where the platform's own size lookup isn't: Android reports a downsampled size for large
+ * images.
+ */
+export function detectImageDimensions(bytes: Uint8Array): ImageDimensions | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(bytes, 1, 'PNG\r\n\x1a\n')) {
+    return pngDimensions(bytes);
+  }
+  if (ascii(bytes, 0, 'GIF8') && bytes.length >= 10) {
+    return dimensions(uint16LE(bytes, 6), uint16LE(bytes, 8));
+  }
+  if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) {
+    return webpDimensions(bytes);
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return jpegDimensions(bytes);
+  }
+  if (ascii(bytes, 4, 'ftyp') && HEIC_BRANDS.some((brand) => ascii(bytes, 8, brand))) {
+    return heicDimensions(bytes);
+  }
+  return null;
+}
+
 export type ImageAction =
   /** Upload the file as picked. */
   | { kind: 'keep' }
