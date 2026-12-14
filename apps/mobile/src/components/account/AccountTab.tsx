@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
@@ -32,7 +32,12 @@ import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { formatExactExpiry } from '@/lib/timeUtils';
 import { openPrivacyPolicy } from '@/lib/privacyPolicy';
 
-export function AccountTab() {
+interface AccountTabProps {
+  /** Called when a new deletion request appears (none or cancelled, then requested), so the screen can scroll its new status card into view. */
+  onDeletionRequested?: () => void;
+}
+
+export function AccountTab({ onDeletionRequested }: AccountTabProps) {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { signOut, exitDemo } = useAuth();
@@ -55,8 +60,20 @@ export function AccountTab() {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
 
   const feedbackFormUrl = mobileAppConfig?.feedbackForm.url ?? BETA_FEEDBACK_FORM_URL;
-  const { request: deletionRequest, pendingSync: deletionPendingSync } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
+  const { request: deletionRequest, loaded: deletionLoaded, pendingSync: deletionPendingSync } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
   const hasActiveDeletionRequest = deletionRequest?.status === 'requested' || deletionRequest?.status === 'processing';
+
+  // The request is sent from the Delete screen, so Account is still scrolled where it was left and the new card would be cut off.
+  const deletionStatus = deletionRequest?.status ?? null;
+  const previousDeletionStatus = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!deletionLoaded) return;
+    const previous = previousDeletionStatus.current;
+    previousDeletionStatus.current = deletionStatus;
+    // `undefined` is the first answer: a request that was already there on arrival needs no scroll.
+    if (previous === undefined) return;
+    if (deletionStatus === 'requested' && (previous === null || previous === 'cancelled')) onDeletionRequested?.();
+  }, [deletionLoaded, deletionStatus, onDeletionRequested]);
 
   if (!currentUser) return null;
 

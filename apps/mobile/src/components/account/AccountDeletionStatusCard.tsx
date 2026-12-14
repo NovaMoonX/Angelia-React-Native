@@ -59,7 +59,7 @@ export function AccountDeletionStatusCard({ uid, request, pendingSync = false, s
           ? "We're deleting your account and everything in it right now."
           : isSavedOnPhone
             ? OFFLINE_REQUEST_MESSAGE
-            : `Deletion requested on ${formatLongDate(request.requestedAt)}. We'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days. Until then, Angelia works as usual.`}
+            : `Deletion requested on ${formatLongDate(request.requestedAt)}. We'll email you to confirm first. Then we'll delete your account and everything in it within ${ACCOUNT_DELETION_WINDOW_DAYS}\u00A0days. Until then, Angelia works as usual.`}
       </Text>
       {isProcessing ? null : (
         <Button onPress={handleCancel} loading={cancelling} style={styles.button}>
