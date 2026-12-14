@@ -6,10 +6,11 @@ Branch `feature/account-deletion-request`. Related: [docs/store/PRIVACY_AND_DATA
 
 | | |
 |---|---|
-| Promise to people | "within 14 days" (`ACCOUNT_DELETION_WINDOW_DAYS` in `src/models/constants.ts`; the one number to change, plus the two web pages) |
+| Promise to people | "within 14 days" (`ACCOUNT_DELETION_WINDOW_DAYS` in `src/models/constants.ts`; the one number to change, plus the two web pages). **Decided by the owner, 2026-12-14.** |
 | Where the request lives | `accountDeletionRequests/{uid}` |
 | Who deletes | the owner, with `apps/mobile/scripts/accountDeletion.ts` |
-| How it ships | JavaScript only (no new native dependency): an over-the-air update, plus a Firestore rules deploy (the release workflow does that on merge) |
+| How the owner hears | an email, from a log-based alert on the Function `onAccountDeletionRequested` (see "Telling the owner a request came in"); owner decision, 2026-12-14 |
+| How it ships | JavaScript only (no new native dependency): an over-the-air update, plus a Firestore rules deploy and the alert Function (the release workflow does both on merge), then the owner runs `npm run release:setup-deletion-alert` once |
 
 ## What the person sees
 
@@ -31,7 +32,7 @@ Branch `feature/account-deletion-request`. Related: [docs/store/PRIVACY_AND_DATA
 | `cancelledAt` | epoch ms, or `null` |
 | `processedAt` | epoch ms we started / finished, or `null`; written only by the script |
 
-The Cloud Functions types are unaffected (no Function reads this collection), so the type-sync rule doesn't apply.
+The Cloud Functions types are unaffected, so the type-sync rule doesn't apply: the one Function that reads this collection (`onAccountDeletionRequested`, the owner's alert) reads `status`, `platform`, `appVersion` and `requestedAt` through a local type and shares nothing with `src/models/types.ts`.
 
 ### Rules (`firestore.rules`)
 
@@ -92,7 +93,7 @@ Not touched, because it holds nothing about them: other people's `userNotificati
 
 ### Circles they host
 
-**Decision (proposed): a Circle's Host leaving deletes the Circle**, Daily and custom, with everything members posted in it. It is what the existing cleanup (`deleteMarkedChannels`) already does when a Host deletes a Circle, there is no way to hand a Circle to another member (`ownerId` can't change, and there is no Host-transfer flow), and keeping a Circle with no Host leaves posts nobody can manage. The delete screen tells people this in plain words. If the owner would rather hand Circles over, that is a new feature (transfer flow, rules, notifications), not a change to this script.
+**Decision (owner, 2026-12-14): a Circle's Host leaving deletes the Circle**, Daily and custom, with everything members posted in it. It is what the existing cleanup (`deleteMarkedChannels`) already does when a Host deletes a Circle, there is no way to hand a Circle to another member (`ownerId` can't change, and there is no Host-transfer flow), and keeping a Circle with no Host leaves posts nobody can manage. The delete screen tells people this in plain words. If the owner would rather hand Circles over, that is a new feature (transfer flow, rules, notifications), not a change to this script.
 
 ### Known limits
 
@@ -125,7 +126,7 @@ This is a recurring admin tool, not a one-time backfill, so it isn't a private C
 
 ### How the owner runs it
 
-When a request arrives (nothing tells you yet; see below), from `apps/mobile`:
+When the alert email arrives (or weekly, if you missed one), from `apps/mobile`:
 
 ```bash
 gcloud auth application-default login      # once
@@ -175,11 +176,40 @@ The script prints this checklist after every `--apply`. The 14 days we promise c
 ## Testing (emulators)
 
 - `npm run test:rules:account-deletion`: the rules, 44 checks.
+- `npm run test:deletion-alert`: the owner's alert Function on its own emulators (see "Telling the owner a request came in").
 - `npm run seed:reset && npm run test:account-deletion`: end to end. Adds extra data the seed doesn't reach (Alex's reaction, message and photo on Jamie's post, a Circle Jamie hosts with Alex as a member, Jamie's post in Alex's Circle, a connection request, feedback, a notification, an inbox item, Storage files), has Alex create his request **as himself through the rules**, runs the script (list, dry run, `--apply`, `--apply` again), then checks: the dry run changed nothing; no document path, field or Storage file still names Alex (except his request, marked `deleted`); his Circles and the posts in them are gone; every document that doesn't involve him is byte-identical; Jamie's and Sam's accounts, Daily Circles, posts, messages and photos are intact with only Alex's reactions and membership removed; the second `--apply` finds 0 steps and changes nothing. Run it, then `npm run seed:reset` to bring Alex back.
 
 ## Telling the owner a request came in
 
-Nothing exists today: no email or push Function, no admin notification (the `feedback` collection is read in the console, and `notifications` only pushes to app users). Smallest proposal, **not built**: a ~15 line Function `onDocumentCreated('accountDeletionRequests/{uid}')` that writes one `logger.error('Account deletion requested', { uid, platform, appVersion })` line, plus a log-based alert in Google Cloud Monitoring (a console step: filter on that message, notify the owner's email). No new service, no secrets, no code path in the app. Until then: `list --production` weekly.
+**Decision (owner, 2026-12-14): an email alert when someone requests deletion.** No new service and no secrets: a Cloud Function writes one log line, and Cloud Monitoring emails the owner when it sees that line.
+
+1. **The Function** `onAccountDeletionRequested` (`functions/src/index.ts`) fires when `accountDeletionRequests/{uid}` is created, or goes from `cancelled` (or anything not `requested`) back to `requested` (a re-request). It writes one structured warning, `logger.warn('account_deletion_requested', { uid, platform, appVersion, requestedAt })`. The uid only: no email, no name. Edits that leave the status at `requested`, cancelling, and the script's `processing` and `deleted` write nothing. It has no other side effect.
+2. **The alert** is a log-based alerting policy named "Angelia: account deletion requested" in the project, matching `resource.type="cloud_run_revision" AND severity=WARNING AND jsonPayload.message="account_deletion_requested"`, emailing one notification channel. A log-based alert sends at most one notification per five minutes (the shortest Google allows), so a second request inside five minutes has no email of its own; it still shows in `list --production`. The email links to the policy's documentation, which says to run `npm run account-deletion -- list --production`.
+3. **One-time setup, after the Function is deployed** (a release does that): from `apps/mobile`
+
+   ```bash
+   gcloud auth login                                # if `--check` says you're signed out
+   npm run release:setup-deletion-alert -- --check  # shows what exists and what it would create; changes nothing
+   npm run release:setup-deletion-alert             # asks for the email address, then creates what is missing
+   ```
+
+   `scripts/setupDeletionAlert.sh` never stores an address (it asks), reuses an existing email channel for the same address, and is safe to re-run: it creates only what is missing, and attaches the channel to an existing policy if it isn't already. To test, request deletion of a throwaway account in the app; the email arrives within a few minutes.
+
+The script runs these `gcloud` commands (project `angelia-020726`):
+
+| Step | Command |
+|---|---|
+| Find email channels | `gcloud beta monitoring channels list --filter='type="email"' --format='value(name,labels.email_address,displayName)'` |
+| Create the channel (only if none has that address) | `gcloud beta monitoring channels create --display-name="Angelia owner email" --type=email --channel-labels=email_address=<address>` |
+| Find the policy | `gcloud monitoring policies list --filter='display_name="Angelia: account deletion requested"' --format='value(name)'` |
+| Create the policy (only if missing) | `gcloud monitoring policies create --policy-from-file=<policy.json>`, a `conditionMatchedLog` condition with the filter above, `alertStrategy.notificationRateLimit.period` `300s`, `autoClose` `604800s`, and the channel |
+| Attach the channel (only if the policy lacks it) | `gcloud monitoring policies update <policy> --add-notification-channels=<channel>` |
+
+Why these commands: `gcloud monitoring policies create --policy-from-file` is the generally-available command, and Google's own log-based-alert guide uses it ([Create a log-based alerting policy by using the API](https://cloud.google.com/logging/docs/alerting/log-based-alerts)); `notificationRateLimit` is required for a log-match condition. Notification channels are still `gcloud beta monitoring channels` (there is no generally-available `channels` group; see [Create and manage notification channels by API](https://cloud.google.com/monitoring/alerts/using-channels-api)). The email channel type takes a single label, `email_address`. The Monitoring API must be enabled on the project; if it is not, gcloud says so and offers `gcloud services enable monitoring.googleapis.com --project=angelia-020726`. Log-based alerts: [overview](https://cloud.google.com/logging/docs/alerting/log-based-alerts), [monitoring your logs](https://cloud.google.com/logging/docs/alerting/monitoring-logs).
+
+Tested without credentials: signed out (an empty gcloud config) the script stops with "Not signed in to gcloud. Run gcloud auth login". The policy and channel calls were exercised against a stand-in `gcloud` (nothing was created in the real project), and the Function on its own emulators (`npm run test:deletion-alert`). The first real run is the owner's.
+
+If the email ever stops coming, `list --production` weekly is still the fallback.
 
 ## Manual test steps
 

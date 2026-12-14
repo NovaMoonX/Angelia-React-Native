@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
-import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
+import * as logger from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { FieldValue } from 'firebase-admin/firestore';
 
@@ -1513,6 +1514,28 @@ export const deleteExpiredPosts = onSchedule('every 24 hours', async () => {
 	if (deleteCount > 0) {
 		console.log(`deleteExpiredPosts: cleaned up ${deleteCount} expired post(s)`);
 	}
+});
+
+/**
+ * Tells the owner a person asked to delete their account. Fires when `accountDeletionRequests/{uid}`
+ * is created, or goes back to `requested` after a cancel (a re-request), and writes one log line with
+ * a fixed marker. A Cloud Monitoring log-based alert on that marker emails the owner
+ * (`npm run release:setup-deletion-alert`; docs/2026/12/13/ACCOUNT_DELETION.md). Logs the uid only:
+ * no email or name. No other side effects, and the request document has no type here to keep in sync.
+ */
+export const onAccountDeletionRequested = onDocumentWritten('accountDeletionRequests/{uid}', (event) => {
+	const before = event.data?.before.data() as { status?: string } | undefined;
+	const after = event.data?.after.data() as
+		| { status?: string; platform?: string; appVersion?: string; requestedAt?: number }
+		| undefined;
+	if (after?.status !== 'requested' || before?.status === 'requested') return;
+
+	logger.warn('account_deletion_requested', {
+		uid: event.params.uid,
+		platform: after.platform ?? null,
+		appVersion: after.appVersion ?? null,
+		requestedAt: after.requestedAt ?? null,
+	});
 });
 
 // The one-time backfillPublicChannelInvitePreviews ran on 2026-12-11 (31 previews) and was removed:

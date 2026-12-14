@@ -30,9 +30,15 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 
 ## Account deletion (feature/account-deletion-request)
 
-- [ ] **Decision: confirm the 14 days.** The app, the web Data Deletion page and the privacy policy promise "within 14 days" (`ACCOUNT_DELETION_WINDOW_DAYS`, one constant). Say if you want a different number.
-- [ ] **Decision: Circles you host are deleted with the account, along with what members posted in them.** The alternative (hand a Circle to a member) isn't built. See [docs/2026/12/13/ACCOUNT_DELETION.md](../../docs/2026/12/13/ACCOUNT_DELETION.md).
-- [ ] **Each request needs you:** nothing tells you one came in, so look weekly. Sign in once with `gcloud auth application-default login`, then from `apps/mobile`:
+- [x] **Decided by the owner, 2026-12-14:** 14 days (`ACCOUNT_DELETION_WINDOW_DAYS`, one constant; the app, the web Data Deletion page and the privacy policy say "within 14 days"); Circles you host are deleted with the account, along with what members posted in them (the alternative, handing a Circle to a member, isn't built; [docs/2026/12/13/ACCOUNT_DELETION.md](../../docs/2026/12/13/ACCOUNT_DELETION.md)); an email alert when someone requests deletion (next item).
+- [ ] **After the release deploys the `onAccountDeletionRequested` Function, set up the email alert once.** Needs your Google account (the one with access to the project). From `apps/mobile`:
+  ```bash
+  gcloud auth login                                # only if it says you're signed out
+  npm run release:setup-deletion-alert -- --check  # prints what exists and what it would create; changes nothing
+  npm run release:setup-deletion-alert             # asks for the email address, then creates the alert; safe to run again
+  ```
+  Tick this with the date. Afterwards a deletion request emails you, and the email says what to run. How it works and the exact `gcloud` commands: [docs/2026/12/13/ACCOUNT_DELETION.md](../../docs/2026/12/13/ACCOUNT_DELETION.md) ("Telling the owner a request came in").
+- [ ] **Each request needs you:** the alert email tells you one came in (until it is set up, look weekly). Sign in once with `gcloud auth application-default login`, then from `apps/mobile`:
   ```bash
   npm run account-deletion -- list --production
   npm run account-deletion -- process <uid> --production            # dry run: lists everything it would delete
