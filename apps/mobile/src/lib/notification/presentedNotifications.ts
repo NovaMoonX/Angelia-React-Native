@@ -171,6 +171,20 @@ export function toEpochMillis(date: number | undefined): number | null {
 }
 
 /**
+ * The id of the inbox item a push is about, when the push says so. The server writes each
+ * inbox item under its notification's id and puts that id in the Android tag as `n`
+ * (`buildAndroidTag`); the exception is `post_reaction`, whose one item per post is
+ * `${postId}_post_reaction` (the tag's `n` is the notification id, not the item's). `null`
+ * when the push doesn't carry it (iOS pushes, older server payloads).
+ */
+export function getPushInboxItemId(data: Record<string, string> | undefined): string | null {
+  if (data?.type === 'post_reaction') {
+    return data.postId ? `${data.postId}_post_reaction` : null;
+  }
+  return data?.n ? data.n : null;
+}
+
+/**
  * Pushes whose inbox items were read AFTER the push arrived: the thing they're about has
  * been seen (in this app, on another device, or by handling the request), so they leave the
  * tray.
@@ -178,11 +192,15 @@ export function toEpochMillis(date: number | undefined): number | null {
  * Needs positive evidence on both counts:
  * - a push with no matching item in `recentItems` (not loaded yet, older than the inbox
  *   window, or deleted) is left alone;
- * - every matching item's `readAt` must be at or after the push's date. An inbox item is
- *   reused and reset to unread by each new event on the same thing (e.g.
- *   `${postId}_post_reaction`), so a snapshot from before the app went to the background
- *   can still show it read while a newer push for it is in the tray. A push with an unknown
- *   date is left alone too.
+ * - the item's `readAt` must be at or after the push's date. An inbox item is reused and
+ *   reset to unread by each new event on the same thing (e.g. `${postId}_post_reaction`),
+ *   so a snapshot from before the app went to the background can still show it read while a
+ *   newer push for it is in the tray. A push with an unknown date is left alone too.
+ *
+ * A push is matched to its own item by id (`getPushInboxItemId`), so an earlier item on the
+ * same post that was read before this push arrived can't hold the push in the tray. Only a
+ * push with no item id falls back to every item of the same type and ids, which must all be
+ * read after the push.
  * (`readAt` is the reading device's clock and the push date this device's; a few seconds of
  * skew can only delay a clear, since the next inbox snapshot or foreground re-checks.)
  */
@@ -190,17 +208,30 @@ export function getReadPushIdentifiers(
   presented: PresentedPush[],
   recentItems: UserInboxItem[],
 ): string[] {
+  const isReadSince = (item: UserInboxItem, pushedAt: number): boolean => {
+    return item.readAt !== null && item.readAt >= pushedAt;
+  };
+
   return presented
     .filter((push) => {
       const pushedAt = toEpochMillis(push.date);
       if (pushedAt === null) {
         return false;
       }
+
+      const itemId = getPushInboxItemId(push.data);
+      if (itemId !== null) {
+        const own = recentItems.find((item) => {
+          return item.id === itemId && pushMatchesInboxItem(push.data, item);
+        });
+        return own !== undefined && isReadSince(own, pushedAt);
+      }
+
       const matches = recentItems.filter((item) => {
         return pushMatchesInboxItem(push.data, item);
       });
       return matches.length > 0 && matches.every((item) => {
-        return item.readAt !== null && item.readAt >= pushedAt;
+        return isReadSince(item, pushedAt);
       });
     })
     .map((push) => {

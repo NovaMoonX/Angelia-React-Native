@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import type { UserInboxItem } from '@/models/types';
 import {
   extractPresentedPushData,
+  getPushInboxItemId,
   getPushIdentifiersForSurface,
   getReadPushIdentifiers,
   matchesDataFilter,
@@ -158,6 +159,15 @@ describe('toEpochMillis', () => {
   });
 });
 
+describe('getPushInboxItemId', () => {
+  it('uses n, or the per-post id for a post_reaction, and is null without either', () => {
+    assert.equal(getPushInboxItemId({ type: 'new_post', postId: 'p1', n: 'abc' }), 'abc');
+    assert.equal(getPushInboxItemId({ type: 'post_reaction', postId: 'p1', n: 'abc' }), 'p1_post_reaction');
+    assert.equal(getPushInboxItemId({ type: 'new_post', postId: 'p1' }), null);
+    assert.equal(getPushInboxItemId(undefined), null);
+  });
+});
+
 describe('getReadPushIdentifiers', () => {
   const READ_AFTER = PUSHED_AT + 5000;
   const presented = [
@@ -185,16 +195,68 @@ describe('getReadPushIdentifiers', () => {
   it('leaves a push that arrived after the item was read (item reused by a new event)', () => {
     // The pre-background snapshot says the reaction item was read at T; a new reaction then
     // reset it to unread server-side and its push arrived after T.
-    const stale = [item({ type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT - 60_000 })];
+    const stale = [item({ id: 'p1_post_reaction', type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT - 60_000 })];
     const fresh = [push('new-reaction', { type: 'post_reaction', postId: 'p1' })];
     assert.deepEqual(getReadPushIdentifiers(fresh, stale), []);
   });
 
   it('clears a push that was read after it arrived, and the older one read since', () => {
-    const recent = [item({ type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT + 1 })];
+    const recent = [item({ id: 'p1_post_reaction', type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT + 1 })];
     const older = push('older', { type: 'post_reaction', postId: 'p1' }, PUSHED_AT - 60_000);
     const exact = push('exact', { type: 'post_reaction', postId: 'p1' }, PUSHED_AT + 1);
     assert.deepEqual(getReadPushIdentifiers([older, exact], recent), ['older', 'exact']);
+  });
+
+  it('clears a second push on a post when its own item is read elsewhere, despite an earlier read item', () => {
+    // First reply read before the second push arrived; the second item read on another device after it.
+    const recent = [
+      item({ id: 'first', type: 'comment_reply', postId: 'p1', readAt: PUSHED_AT - 60_000 }),
+      item({ id: 'second', type: 'comment_reply', postId: 'p1', readAt: READ_AFTER }),
+    ];
+    const first = push('first-push', { type: 'comment_reply', postId: 'p1', n: 'first' }, PUSHED_AT - 120_000);
+    const second = push('second-push', { type: 'comment_reply', postId: 'p1', n: 'second' });
+    assert.deepEqual(getReadPushIdentifiers([first, second], recent), ['first-push', 'second-push']);
+  });
+
+  it('leaves a push whose own item was read before it arrived, even if another item on the post was read after', () => {
+    const recent = [
+      item({ id: 'first', type: 'comment_reply', postId: 'p1', readAt: READ_AFTER }),
+      item({ id: 'second', type: 'comment_reply', postId: 'p1', readAt: PUSHED_AT - 60_000 }),
+    ];
+    const second = push('second-push', { type: 'comment_reply', postId: 'p1', n: 'second' });
+    assert.deepEqual(getReadPushIdentifiers([second], recent), []);
+  });
+
+  it('leaves a push whose own item is still unread or not loaded', () => {
+    const recent = [
+      item({ id: 'first', type: 'new_post', postId: 'p1', readAt: READ_AFTER }),
+      item({ id: 'second', type: 'new_post', postId: 'p1' }),
+    ];
+    const unread = push('unread', { type: 'new_post', postId: 'p1', n: 'second' });
+    const missing = push('missing', { type: 'new_post', postId: 'p1', n: 'gone' });
+    assert.deepEqual(getReadPushIdentifiers([unread, missing], recent), []);
+  });
+
+  it('matches a post_reaction to its per-post item, whatever the tag n is', () => {
+    const recent = [item({ id: 'p1_post_reaction', type: 'post_reaction', postId: 'p1', readAt: READ_AFTER })];
+    const reaction = push('r', { type: 'post_reaction', postId: 'p1', n: 'some-notification-id' });
+    assert.deepEqual(getReadPushIdentifiers([reaction], recent), ['r']);
+    const stale = [item({ id: 'p1_post_reaction', type: 'post_reaction', postId: 'p1', readAt: PUSHED_AT - 1 })];
+    assert.deepEqual(getReadPushIdentifiers([reaction], stale), []);
+  });
+
+  it('falls back to every matching item when the push has no n', () => {
+    const recent = [
+      item({ id: 'first', type: 'comment_reply', postId: 'p1', readAt: PUSHED_AT - 60_000 }),
+      item({ id: 'second', type: 'comment_reply', postId: 'p1', readAt: READ_AFTER }),
+    ];
+    const noN = push('old-payload', { type: 'comment_reply', postId: 'p1' });
+    assert.deepEqual(getReadPushIdentifiers([noN], recent), []);
+    const allRead = [
+      item({ id: 'first', type: 'comment_reply', postId: 'p1', readAt: READ_AFTER }),
+      item({ id: 'second', type: 'comment_reply', postId: 'p1', readAt: READ_AFTER }),
+    ];
+    assert.deepEqual(getReadPushIdentifiers([noN], allRead), ['old-payload']);
   });
 
   it('reads the push date in seconds as well as milliseconds', () => {
