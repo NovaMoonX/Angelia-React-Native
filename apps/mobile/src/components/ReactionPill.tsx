@@ -10,6 +10,10 @@ interface ReactionPillProps {
   selectedEmojis?: string[];
   onSelect: (emoji: string) => void;
   onOpenPicker?: () => void;
+  /** Adds a "GIF" button inside the pill, just before the full-picker button (GIF reactions). */
+  onOpenGifPicker?: () => void;
+  /** Spoken label for the GIF button. */
+  openGifPickerLabel?: string;
   /** Spoken label for each emoji button (screen readers). */
   getEmojiLabel?: (emoji: string) => string;
   /** Spoken label for the button that opens the full picker. */
@@ -24,6 +28,8 @@ export function ReactionPill({
   selectedEmojis,
   onSelect,
   onOpenPicker,
+  onOpenGifPicker,
+  openGifPickerLabel,
   getEmojiLabel,
   openPickerLabel,
   highlighted = false,
@@ -48,7 +54,7 @@ export function ReactionPill({
   const [innerWidth, setInnerWidth] = useState(0);
   // Show only the suggestions that fit at the smallest size (the picker has the rest), so the row
   // never ends on a half-hidden emoji.
-  const addSlots = onOpenPicker ? 1 : 0;
+  const addSlots = (onOpenPicker ? 1 : 0) + (onOpenGifPicker ? 1 : 0);
   const maxItems = innerWidth > 0
     ? Math.floor((innerWidth - endPadding + gap) / (MIN_BUTTON + gap))
     : Number.POSITIVE_INFINITY;
@@ -117,6 +123,23 @@ export function ReactionPill({
           );
         })}
 
+        {onOpenGifPicker ? (
+          <Pressable
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpenGifPicker(); }}
+            accessibilityRole="button"
+            accessibilityLabel={openGifPickerLabel}
+            style={[styles.emojiButton, { width: buttonSize, height: buttonSize }]}
+          >
+            {/* A small "GIF" tag in the same muted colour and weight as the add icon beside it,
+                and the same shape as the GIF badge on GIF photos, so it reads as one of the row's buttons. */}
+            <View style={[styles.gifTag, { borderColor: theme.mutedForeground }, isCompact && styles.gifTagCompact]}>
+              <Text allowFontScaling={false} style={[styles.gifTagText, { color: theme.mutedForeground }, isCompact && styles.gifTagTextCompact]}>
+                GIF
+              </Text>
+            </View>
+          </Pressable>
+        ) : null}
+
         {onOpenPicker ? (
           <Pressable
             onPress={onOpenPicker}
@@ -158,6 +181,27 @@ const styles = StyleSheet.create({
   addButton: {
     borderWidth: 1,
     borderRadius: 22,
+  },
+  gifTag: {
+    borderWidth: 1.5,
+    borderRadius: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  gifTagCompact: {
+    borderRadius: 5,
+    paddingHorizontal: 3,
+    paddingVertical: 1,
+  },
+  gifTagText: {
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  gifTagTextCompact: {
+    fontSize: 10,
+    lineHeight: 12,
   },
   emojiText: {
     fontSize: 24,

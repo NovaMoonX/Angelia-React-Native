@@ -4,13 +4,11 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
 import { ReactionPill } from '@/components/ReactionPill';
 import { useTheme } from '@/hooks/useTheme';
 import { getQuickReactionOptions } from '@/lib/message/messageReaction.utils';
@@ -39,16 +37,12 @@ const HEADER_CLEARANCE = 56;
 /** The popover starts this much smaller and grows to full size from the button. */
 const START_SCALE = 0.9;
 const ANIMATION_MS = 150;
-/** The GIF button matches the pill's default 44pt buttons, so it shares their size and vertical centre. */
-const GIF_BUTTON_SIZE = 44;
-/** Space between the pill and the GIF button; also the room left of the surface's rounded end. */
-const ROW_GAP = 6;
 
 /**
  * Opened by the add-reaction button next to a message's reaction chips: the quick reactions in the
  * person's skin tone, and a button for the full picker, floating over the button like the reaction
- * bar in iMessage. Picking one reacts and closes. Where GIF reactions are on, a "GIF" button sits in the
- * same row, after the pill, and opens the full picker on its GIF tab.
+ * bar in iMessage. Picking one reacts and closes. Where GIF reactions are on, the pill has a "GIF"
+ * button before More emoji, which opens the full picker on its GIF tab.
  */
 export function QuickReactionPopover({
   visible,
@@ -169,39 +163,25 @@ function PopoverContent({
           },
         ]}
       >
-        <View style={[styles.row, onOpenGifPicker ? styles.rowWithGif : null]}>
-          <ReactionPill
-            emojis={options.map((option) => option.emoji)}
-            selectedEmojis={options.filter((option) => option.selected).map((option) => option.emoji)}
-            onSelect={(emoji) => {
-              onSelectReaction(emoji);
-              onClose();
-            }}
-            onOpenPicker={() => {
-              onOpenReactionPicker();
-              onClose();
-            }}
-            getEmojiLabel={getQuickReactionLabel}
-            openPickerLabel="More emoji"
-            style={styles.pill}
-          />
-          {onOpenGifPicker ? (
-            <Pressable
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                onClose();
-                onOpenGifPicker();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Add a GIF reaction"
-              style={[styles.gifButton, { borderColor: theme.border }]}
-            >
-              <Text allowFontScaling={false} style={[styles.gifLabel, { color: theme.foreground }]}>
-                GIF
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <ReactionPill
+          emojis={options.map((option) => option.emoji)}
+          selectedEmojis={options.filter((option) => option.selected).map((option) => option.emoji)}
+          onSelect={(emoji) => {
+            onSelectReaction(emoji);
+            onClose();
+          }}
+          onOpenGifPicker={onOpenGifPicker ? () => {
+            onClose();
+            onOpenGifPicker();
+          } : undefined}
+          openGifPickerLabel="Add a GIF reaction"
+          onOpenPicker={() => {
+            onOpenReactionPicker();
+            onClose();
+          }}
+          getEmojiLabel={getQuickReactionLabel}
+          openPickerLabel="More emoji"
+        />
         {/* Invisible, for screen readers: the way out of the popover (the backdrop is hidden from them). */}
         <Pressable
           onPress={onClose}
@@ -227,36 +207,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 12,
     elevation: 8,
-  },
-  // The pill and the GIF button side by side, centred on each other.
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: ROW_GAP,
-  },
-  // The surface ends in the pill's 24pt radius, so the button needs room before that curve.
-  rowWithGif: {
-    paddingRight: ROW_GAP,
-  },
-  // Shrinks when the row would be wider than the screen allows (the GIF button never does), and
-  // grows to fill the measured width once placed.
-  pill: {
-    flexShrink: 1,
-    flexGrow: 1,
-  },
-  gifButton: {
-    width: GIF_BUTTON_SIZE,
-    height: GIF_BUTTON_SIZE,
-    borderRadius: GIF_BUTTON_SIZE / 2,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Fixed-size like the emoji buttons, so it doesn't scale with Dynamic Type and outgrow the circle.
-  gifLabel: {
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '700',
   },
   // First pass: laid out at its natural size at the corner, drawn once placed.
   measuring: {

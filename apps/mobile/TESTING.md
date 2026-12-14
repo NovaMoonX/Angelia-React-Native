@@ -640,7 +640,7 @@ Send each of these as A, reply to it as B, and look at B's quote (and at A's, wh
 - [ ] Build without a key (no `EXPO_PUBLIC_KLIPY_API_KEY`, not the emulators): the GIF tab says "GIFs aren't set up yet" and emoji still work
 - [ ] Demo mode: the GIF tab lists the sample swatches
 - [ ] Feed: long-press a post → the pill → the add button → the same picker with a GIF tab; pick one → the picker closes (open the post to see it)
-- [ ] Message: tap a message's add-reaction button → the floating row now has a **GIF** button right after the quick emoji (same height as the pill, vertically centred with it, label "Add a GIF reaction" for screen readers); it opens the picker on the GIF tab; "More emoji" still opens the emoji tab; the message menu's "React with emoji" has the GIF tab too
+- [ ] Message: tap a message's add-reaction button → the floating row has a **GIF** button inside the pill, between the quick emoji and the "more" button: a small outlined "GIF" tag the same muted colour as the "more" icon, the same button size and spacing as the emoji (label "Add a GIF reaction" for screen readers); it opens the picker on the GIF tab; "More emoji" still opens the emoji tab; the message menu's "React with emoji" has the GIF tab too
 - [ ] Private-note thread: no GIF tab, no GIF button in the floating row (GIF reactions are for posts and conversation messages)
 
 ### Reacting and the GIF row
