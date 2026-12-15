@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Avatar } from '@/components/ui/Avatar';
 import { DraftTag, withDraftLabel } from '@/components/DraftTag';
@@ -17,6 +17,9 @@ interface PrivateNoteListCardProps {
   onPress: () => void;
 }
 
+/** Text scale above which the timestamp moves to its own line under the name. */
+const STACK_HEADER_SCALE = 1.3;
+
 export function PrivateNoteListCard({
   note,
   author,
@@ -26,6 +29,9 @@ export function PrivateNoteListCard({
   onPress,
 }: PrivateNoteListCardProps) {
   const { theme } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // At accessibility text sizes the timestamp drops under the name row, so the name keeps the full width.
+  const stackHeader = fontScale > STACK_HEADER_SCALE;
   const unreadHighlightColor = '#D4A017';
   const timeLabel = getRelativeTime(note.timestamp);
   // A label of our own replaces the one read from the row's text, so it repeats that text.
@@ -49,7 +55,7 @@ export function PrivateNoteListCard({
     >
       <Avatar user={author} size="sm" showStatus={false} />
       <View style={styles.noteContent}>
-        <View style={styles.noteHeader}>
+        <View style={[styles.noteHeader, stackHeader && styles.noteHeaderStacked]}>
           <View style={styles.nameRow}>
             <Text style={[styles.authorName, { color: theme.foreground }]} numberOfLines={1}>{authorLabel}</Text>
             {hasDraft ? <DraftTag /> : null}
@@ -91,6 +97,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  // Large text: name row on top at full width, timestamp below it.
+  noteHeaderStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 2,
   },
   nameRow: {
     flexDirection: 'row',
