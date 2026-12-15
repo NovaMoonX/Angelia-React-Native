@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   buildErrorReport,
   formatErrorReport,
+  formatRoute,
   matchFirestoreFailure,
   readRawErrorDetails,
   type FirestoreFailure,
@@ -147,5 +148,35 @@ describe('error report store', () => {
     assert.equal(reports[0].id, `s${MAX_ERROR_REPORTS + 4}`);
     assert.equal(getErrorReport('s0'), null);
     assert.equal(getErrorReport(`s${MAX_ERROR_REPORTS + 4}`)?.action, 'test');
+  });
+});
+
+describe('formatRoute', () => {
+  it('shows the pathname alone when there are no params', () => {
+    assert.equal(formatRoute('/account', {}), '/account');
+  });
+
+  it("keeps the route's own params", () => {
+    assert.equal(formatRoute('/conversation', { postId: 'p1', from: 'feed' }), '/conversation?postId=p1&from=feed');
+  });
+
+  it('drops expo-router internals from a deep-link or push open, and lists a repeated value once', () => {
+    assert.equal(
+      formatRoute('/conversation', {
+        postId: ['p1', 'p1'],
+        messageId: 'm1',
+        pop: 'true',
+        initial: 'true',
+        path: '/conversation?postId=p1',
+        screen: 'conversation',
+        params: 'x',
+        __internal__expo_router_is_preview_navigation: 'true',
+      }),
+      '/conversation?postId=p1&messageId=m1',
+    );
+  });
+
+  it('skips undefined values', () => {
+    assert.equal(formatRoute('/post/abc', { id: 'abc', from: undefined }), '/post/abc?id=abc');
   });
 });

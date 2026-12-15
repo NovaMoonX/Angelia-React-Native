@@ -80,6 +80,8 @@ apps/mobile/scripts/*
 !apps/mobile/scripts/accountDeletion.ts
 !apps/mobile/scripts/testAccountDeletion.ts
 !apps/mobile/scripts/testAccountDeletionRules.ts
+# The emulator checks of the post and message update rules (npm run test:rules; CI runs them). No keys.
+!apps/mobile/scripts/testPostRules.ts
 # The deletion alert: its owner setup (gcloud only, no keys) and the emulator check of its Function.
 !apps/mobile/scripts/setupDeletionAlert.sh
 !apps/mobile/scripts/testDeletionAlert.ts

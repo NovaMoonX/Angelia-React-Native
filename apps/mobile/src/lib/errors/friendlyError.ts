@@ -43,7 +43,7 @@ const USER_FACING_TEXTS = new Set<string>();
 /**
  * Marks a sentence written for people (a limit, a rule they can act on) so `friendlyError` shows it
  * as is instead of replacing it. Use it where the sentence is defined; it returns the text unchanged:
- * `export const LIMIT_MESSAGE = userFacing('You can react with up to 3 different GIFs …');`
+ * `export const LIMIT_MESSAGE = userFacing('You can react with up to 10 different GIFs …');`
  */
 export function userFacing(text: string): string {
   USER_FACING_TEXTS.add(text);

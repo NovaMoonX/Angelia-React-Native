@@ -248,74 +248,33 @@ service cloud.firestore {
         && request.resource.data.authorId == resource.data.authorId
         && optionalFieldUnchanged('mediaReactions');
 
-      // Channel members (non-author) may add or remove their own reaction.
-      // Only the reactions field may change; everything else must stay the same.
-      allow update: if isSignedIn()
-        && isChannelMember(resource.data.channelId)
-        && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.conversationEnrollees == resource.data.conversationEnrollees
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && optionalFieldUnchanged('mediaReactions')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt;
+      // Rule evaluation budget. Firestore stops a request that evaluates more than 1000 expressions
+      // ("maximum of 1000 expressions to evaluate has been reached") and denies it, and it tries every
+      // `allow update` in order until one passes. A Daily Circle subscriber who is also connected to the
+      // Host passes both membership checks, so long field-by-field equality chains here used up the
+      // budget before the last rule (GIF reactions) could return true. So every rule below that is not
+      // the author's starts with one cheap `affectedKeys().hasOnly([...])` guard, which fails fast when
+      // the request touches other fields, and only then checks membership (the costly get()/exists()).
+      // affectedKeys covers fields added, removed and changed, so it is at least as strict as comparing
+      // each field. New update rules follow the same shape.
+      function onlyChangesPostFields(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+      // A member of the post's Circle, or (for a Daily Circle post) someone connected to its Host.
+      function isMemberOrConnectedToAuthor() {
+        return isSignedIn()
+          && (isChannelMember(resource.data.channelId) || isConnectedToAuthorDailyChannel());
+      }
 
-      // Connected users (non-channel-member) may add or remove their own reaction
-      // on posts in their connection's daily channel.
-      // Only the reactions field may change; everything else must stay the same.
-      allow update: if isConnectedToAuthorDailyChannel()
-        && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.conversationEnrollees == resource.data.conversationEnrollees
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && optionalFieldUnchanged('mediaReactions')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt;
+      // A member (or, on a Daily Circle post, a connection) may add or remove their own emoji reaction.
+      // Only the reactions field may change.
+      allow update: if onlyChangesPostFields(['reactions'])
+        && isMemberOrConnectedToAuthor();
 
-      // Channel members who have reacted may join the conversation
-      // (append themselves to conversationEnrollees) without being the post author.
-      // Only the conversationEnrollees field may change; everything else must stay the same.
-      allow update: if isSignedIn()
-        && isChannelMember(resource.data.channelId)
-        && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.reactions == resource.data.reactions
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && optionalFieldUnchanged('mediaReactions')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt
-        && request.resource.data.conversationEnrollees is list
-        && request.resource.data.conversationEnrollees.size() == resource.data.conversationEnrollees.size() + 1
-        && request.resource.data.conversationEnrollees.toSet().hasAll(resource.data.conversationEnrollees.toSet())
-        && request.resource.data.conversationEnrollees.hasAny([request.auth.uid]);
-
-      // Connected users (non-channel-member) may join the conversation on posts
-      // in their connection's daily channel (append themselves to conversationEnrollees).
-      // Only the conversationEnrollees field may change; everything else must stay the same.
-      allow update: if isConnectedToAuthorDailyChannel()
-        && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.reactions == resource.data.reactions
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && optionalFieldUnchanged('mediaReactions')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt
+      // A member (or connection) may join the conversation: append themselves to
+      // conversationEnrollees. Only that field may change.
+      allow update: if onlyChangesPostFields(['conversationEnrollees'])
+        && isMemberOrConnectedToAuthor()
         && request.resource.data.conversationEnrollees is list
         && request.resource.data.conversationEnrollees.size() == resource.data.conversationEnrollees.size() + 1
         && request.resource.data.conversationEnrollees.toSet().hasAll(resource.data.conversationEnrollees.toSet())
@@ -335,9 +294,8 @@ service cloud.firestore {
           && own.size() <= 10
           && incoming.diff(resource.data.get('mediaReactions', {})).affectedKeys().hasOnly([request.auth.uid]);
       }
-      allow update: if isSignedIn()
-        && (isChannelMember(resource.data.channelId) || isConnectedToAuthorDailyChannel())
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
+      allow update: if onlyChangesPostFields(['mediaReactions'])
+        && isMemberOrConnectedToAuthor()
         && isOwnMediaReactionsChange();
 
       // Only the author can delete their post
@@ -405,25 +363,18 @@ service cloud.firestore {
           // A photo-only message keeps at least one photo (delete the message instead).
           && (request.resource.data.text != '' || request.resource.data.images.size() > 0);
 
-        // Conversation participants may toggle reactions on a message.
-        allow update: if isSignedIn()
-          && canReadConversationMessage()
-          && request.resource.data.id == resource.data.id
-          && request.resource.data.authorId == resource.data.authorId
-          && request.resource.data.text == resource.data.text
-          && request.resource.data.timestamp == resource.data.timestamp
-          && request.resource.data.parentId == resource.data.parentId
-          && optionalFieldUnchanged('isSystem')
-          && optionalFieldUnchanged('rootId')
-          && optionalFieldUnchanged('grandparentId')
-          && optionalFieldUnchanged('mediaReactions')
-          && optionalFieldUnchanged('images');
+        // Conversation participants may toggle reactions on a message. Only `reactions` may change.
+        // The cheap affectedKeys guard goes first so the membership lookups below run only for a
+        // request that really is a reaction (see the evaluation budget note on the post rules).
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && isSignedIn()
+          && canReadConversationMessage();
 
         // GIF reactions on a message: a conversation participant may change only their own key of
         // `mediaReactions` (see the post rule above).
-        allow update: if isSignedIn()
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
+          && isSignedIn()
           && canReadConversationMessage()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
           && isOwnMediaReactionsChange();
 
         allow delete: if isSignedIn()
@@ -526,16 +477,11 @@ service cloud.firestore {
           // A photo-only message keeps at least one photo (delete the message instead).
           && (request.resource.data.text != '' || request.resource.data.images.size() > 0);
 
-          allow update: if isSignedIn()
-            && isPrivateNoteParticipant()
-            && request.resource.data.id == resource.data.id
-            && request.resource.data.authorId == resource.data.authorId
-            && request.resource.data.text == resource.data.text
-            && request.resource.data.timestamp == resource.data.timestamp
-            && request.resource.data.parentId == resource.data.parentId
-            && optionalFieldUnchanged('isSystem')
-            && optionalFieldUnchanged('mediaReactions')
-            && optionalFieldUnchanged('images');
+          // A participant (the Host or the note's author) may toggle reactions: only `reactions` may
+          // change. The affectedKeys guard goes first so the get() lookups run only for a reaction.
+          allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+            && isSignedIn()
+            && isPrivateNoteParticipant();
 
           allow delete: if isSignedIn()
             && request.auth.uid == resource.data.authorId

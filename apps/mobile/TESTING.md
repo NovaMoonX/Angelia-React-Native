@@ -861,6 +861,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Tap your GIF → it's removed (the row disappears if nobody else used it); tap again after re-picking → adds; tap someone else's GIF → yours joins it (count goes up, outline appears)
 - [ ] Several GIFs on one post or message are fine; the 11th different GIF you add on one post or message shows "You can react with up to 10 different GIFs on one post or message." (other people still have their own 10)
 - [ ] Two quick taps on two different GIFs, with the network off (or a rule denial): both roll back, and a third GIF you had added earlier stays
+- [ ] **Regression (rules, `fix/post-rules-eval-budget`):** as a Daily Circle subscriber who is also connected to the Host (the normal Daily Circle case), add a GIF reaction to the Host's post -> it sticks (no "couldn't react" error, still there after a reload), and an emoji reaction and joining the conversation still work. The automated version is `npm run test:rules`
 - [ ] A post with more than 6 GIF reactions: only the first 6 thumbnails animate, the rest are still until you press them
 - [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts and still toggles on tap
 - [ ] Long-press a GIF chip → a "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one button: "React with this GIF" or "Remove my reaction"
@@ -916,7 +917,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - Debug list: run the website with `VITE_USE_FIREBASE_EMULATORS=true npm run dev` in `apps/web`, open `/admin`, and sign in as the admin (create `nova@moondreams.dev` in the Auth emulator UI with a verified email, or give any fixture account the `admin` claim there).
 
 ### Friendly words, never codes
-- [ ] With the GIF reaction rule refused: react to a message with a GIF → the toast reads "Couldn't update your GIF reaction" / "It looks like you don't have access to that right now. If it keeps happening, let us know." No `[firestore/permission-denied]` anywhere
+- [ ] With the GIF reaction rule forced to fail on purpose (see Setup; GIF reactions work normally otherwise): react to a message with a GIF → the toast reads "Couldn't update your GIF reaction" / "It looks like you don't have access to that right now. If it keeps happening, let us know." No `[firestore/permission-denied]` anywhere
 - [ ] Airplane mode, then delete a Circle you host / update notification settings → "Couldn't … " / "Check your connection and try again."
 - [ ] A purpose-written message still shows as is: react with an 11th different GIF → "You can react with up to 10 different GIFs on one post or message."
 - [ ] Invite someone already in your Circle → "This person is already in your Circle."
@@ -927,6 +928,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 ### Details for debug users
 - [ ] As a debug user, the error toast has a **Details** link under its words; tapping it closes the toast and opens **Error details** with the report and one **Copy report** button
 - [ ] The report shows What, When, Shown, Code, Message, Firestore (operation and document path, e.g. `transaction get posts/…/messages/…; update posts/…/messages/…`), the post and message ids, Version (like `1.0.10+3`), Platform with OS version, User (uid) and Screen (route with params)
+- [ ] The Screen line names the screen the error came from, even when that screen crashed on its first render (the crash report of the forced `FeedScreen` crash says `/feed`, not the screen before it), and shows only the route's own params: open a conversation from a push or a link and it reads `/conversation?postId=…` with no `pop=true&initial=true&path=…` and no repeated id
 - [ ] **Copy report** shows "Copied!"; pasting into Notes gives the same text
 - [ ] The post upload failure screen ("Hmm, that didn't post") shows **Details** under its message; the background upload failure toast has **Details** too
 - [ ] Account shows an **Error reports** row (debug users only) above What's new; it lists the errors since the app opened, newest first, each opening its report

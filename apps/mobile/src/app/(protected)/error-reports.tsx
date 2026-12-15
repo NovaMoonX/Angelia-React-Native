@@ -64,7 +64,7 @@ export default function ErrorReportsScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
           ListHeaderComponent={
             <Text style={[styles.lead, { color: theme.mutedForeground }]}>
-              Errors shown since the app opened, newest first. Tap one to copy its report.
+              Errors shown since the app opened, newest first. Tap one to open its full report, which you can copy.
             </Text>
           }
           ListEmptyComponent={

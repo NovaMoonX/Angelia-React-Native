@@ -75,6 +75,13 @@ People update at their own pace (the update prompt can be dismissed), so a chang
 - **Admin scripts that delete Storage objects delete exact paths derived from document ids** (a post's folder from its id, an uploader's folder from their uid), never a prefix taken from a user-written field such as `images[].storagePath`: the rules only constrain how such a field starts, so a crafted value would wipe other people's files.
 - **A destructive admin script takes its lock before it reads what it will delete.** The lock is the status change (in a transaction), so a person's cancel either lands first and the script refuses, or comes too late; reading first and locking after lets a cancel slip in between. `apps/mobile/scripts/accountDeletion.ts` is the pattern.
 
+### Firestore rules (`apps/mobile/firestore.rules`)
+
+- **Every rules change adds cases to the rules tests** (`apps/mobile/scripts/test*Rules.*`, run all of them with `npm run test:rules` from `apps/mobile`; CI runs it on every PR that touches the rules). For anything on posts or messages, include the **Daily Circle shape where the person is both a member of the Circle and connected to its Host**: that is the common case, and it passes two membership checks. Show the new case failing on the old rules before the fix.
+- **Firestore stops a request that evaluates more than 1000 rule expressions, and denies it** ("maximum of 1000 expressions to evaluate has been reached"). It tries every `allow update` on a document in order until one passes, so one request can run all of them: a long chain of `request.resource.data.x == resource.data.x` checks plus `get()`/`exists()` membership calls in several rules starved the last rule (GIF reactions) and production refused every GIF reaction from a Daily Circle subscriber who was also connected to the Host.
+- **A non-author update rule starts with a cheap guard**: `request.resource.data.diff(resource.data).affectedKeys().hasOnly([...the one field it may change...])`, then the membership check, then any value checks (for example the append-yourself checks on `conversationEnrollees`). `affectedKeys` covers fields added, removed and changed, so it is at least as strict as comparing each field and far cheaper. Don't repeat a chain of equality checks for the fields that must not change, and merge rules that differ only in who may use them (`isChannelMember(...) || isConnectedToAuthorDailyChannel()`).
+- Never widen a rule while restructuring it: each case that was denied before must still be denied, and the tests assert it.
+
 ### Firestore subscription snapshots
 
 - Treat every `onSnapshot` callback parameter as potentially nullable in React Native Firebase. Do **not** assume query listeners always receive a non-null snapshot.

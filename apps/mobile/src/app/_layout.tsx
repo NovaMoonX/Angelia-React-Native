@@ -17,6 +17,7 @@ import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
 import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
 import { startDebugAccess } from '@/lib/debugProfiles/debugAccess';
+import { formatRoute } from '@/lib/errors/errorReport';
 import { reportError, setCurrentRoute } from '@/lib/errors/reportError';
 import {
 	NOTIFICATION_ID,
@@ -86,23 +87,15 @@ Notifications.setNotificationHandler({
 startDebugAccess();
 
 /**
- * Keeps the current screen (with its params) for debug reports. Its own component, so a params change
- * re-renders only this, never the navigator beside it.
+ * Keeps the current screen (with its own params) for debug reports. Its own component, so a params change
+ * re-renders only this, never the navigator beside it. It records the route during render, not in an effect:
+ * it renders before the navigator, so a screen that crashes on its first render already reports itself, not
+ * the screen before it. Recording is a plain assignment, so it costs no extra render.
  */
 function RouteTrackerForReports() {
 	const pathname = usePathname();
 	const params = useGlobalSearchParams();
-	useEffect(() => {
-		const query = Object.entries(params)
-			.filter(([, value]) => {
-				return value !== undefined;
-			})
-			.map(([key, value]) => {
-				return `${key}=${Array.isArray(value) ? value.join(',') : value}`;
-			})
-			.join('&');
-		setCurrentRoute(query ? `${pathname}?${query}` : pathname);
-	}, [pathname, params]);
+	setCurrentRoute(formatRoute(pathname, params));
 	return null;
 }
 

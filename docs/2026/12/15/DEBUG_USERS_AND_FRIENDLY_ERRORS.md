@@ -2,7 +2,7 @@
 
 **Branch:** `feature/debug-users-friendly-errors` · **Date:** 2026-12-15 · **Ships:** over the air (JavaScript only); the rules deploy on merge; the website deploys on merge.
 
-The owner, 2026-12-15: "fix our error messages so all of them are consumer friendly. Right now we're outputting as a Firebase error code" (a toast read `[firestore/permission-denied] The caller does not have permission to execute the specified operation.` after adding a GIF reaction), and "start working on the concept of debug users … an admin path on the web page … for debug users, when things fail, they'll be able to see a full report, a copy-paste report that I can pass to you … even when users are on a separate screen."
+The owner, 2026-12-15: "fix our error messages so all of them are consumer friendly. Right now we're outputting as a Firebase error code" (a toast read `[firestore/permission-denied] The caller does not have permission to execute the specified operation.` after adding a GIF reaction; that refusal was a rules bug, fixed on its own in PR #131, and GIF reactions work again), and "start working on the concept of debug users … an admin path on the web page … for debug users, when things fail, they'll be able to see a full report, a copy-paste report that I can pass to you … even when users are on a separate screen."
 
 | | What | Where |
 |---|---|---|
@@ -43,16 +43,16 @@ The code is read from `error.code`, or from the `[service/code]` prefix React Na
 `reportError({ action, error, context, componentStack?, shown? })` builds the report, keeps the last 25 in memory (`errorReportStore.ts`; gone when the app is closed) and returns the friendly copy plus a `reportId`. `useShowError()` does that and shows the toast, so a call site is one line:
 
 ```ts
-showError({ action: 'update your GIF reaction', error: err, context: { postId, messageId } });
+showError({ action: 'unsend your message', error: err, context: { postId, messageId } });
 ```
 
 What the copied report holds:
 
 ```
 Angelia error report
-What: update your GIF reaction
+What: unsend your message
 When: 2026-12-15T10:00:00.000Z
-Shown: Couldn't update your GIF reaction. It looks like you don't have access to that right now. If it keeps happening, let us know.
+Shown: Couldn't unsend your message. It looks like you don't have access to that right now. If it keeps happening, let us know.
 
 Error
   Code: firestore/permission-denied
@@ -101,7 +101,7 @@ Stack
 | Signed-in person with a verified email | get **only** `debugProfiles/<their own email, lowercased>` | none |
 | Unverified email, signed out, anyone else | none | none |
 
-Proven against the emulator with user tokens: `npm run test:rules:debug-profiles` (24 cases; on the base rules every case is denied, only the intended rows differ).
+Proven against the emulator with user tokens: `npm run test:rules:debug-profiles` (24 cases; part of `npm run test:rules`, which CI runs; on the base rules every case is denied, only the intended rows differ).
 
 ### Website: `/admin`
 
@@ -110,7 +110,7 @@ Sign-in gated (email and password, or Google). The admin sees **Debug users**: a
 ## Client file map
 
 - `apps/mobile/src/lib/errors/friendlyError.ts` — the mapping, `userFacing`, `UserFacingError` (pure, node-tested)
-- `apps/mobile/src/lib/errors/errorReport.ts` — report builder and formatter (pure, node-tested)
+- `apps/mobile/src/lib/errors/errorReport.ts` — report builder and formatter; `formatRoute` (the Screen line: pathname plus the route's own params, no expo-router internals) (pure, node-tested)
 - `apps/mobile/src/lib/errors/errorReportStore.ts` — last 25 reports, recent Firestore failures
 - `apps/mobile/src/lib/errors/reportError.ts` — gathers version, platform, user, screen; `setCurrentRoute`
 - `apps/mobile/src/services/firebase/firestoreTrace.ts` — traced Firestore calls

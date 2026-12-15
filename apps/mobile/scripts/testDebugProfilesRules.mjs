@@ -1,10 +1,11 @@
 // Proves the debugProfiles rules (firestore.rules) against the Firestore emulator with user tokens:
 // only the admin lists and writes; a person with a verified email may read only their own entry.
-// `npm run test:rules:debug-profiles` with `npm run emulators` running, or inside
+// `npm run test:rules` (runs inside `firebase emulators:exec`, which sets the host variables), or
+// `npm run test:rules:debug-profiles` with `FIRESTORE_EMULATOR_HOST` set and the emulator running, or inside
 // `firebase emulators:exec --only firestore`. Pass `base` to check the expectations of the rules before
 // debugProfiles existed (everything denied). Prints one row per case; exits nonzero on any mismatch.
 // Writes only to the emulator (it refuses to run without FIRESTORE_EMULATOR_HOST).
-const PROJECT = process.env.GCLOUD_PROJECT || 'demo-test';
+const PROJECT = process.env.GCLOUD_PROJECT || 'angelia-020726';
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 if (!HOST) {
   console.error('FIRESTORE_EMULATOR_HOST is not set: this test only runs against the emulator.');

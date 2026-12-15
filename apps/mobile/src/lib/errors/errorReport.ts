@@ -202,3 +202,23 @@ export function formatErrorReport(report: ErrorReport): string {
   if (report.componentStack) lines.push('', 'Component stack', indent(report.componentStack));
   return lines.join('\n');
 }
+
+/**
+ * Keys expo-router and React Navigation add to a route's params when a screen is opened by a deep link or a
+ * push (`pop=true&initial=true&path=…`, a nested `screen`/`params`): navigation plumbing, not the screen's own.
+ */
+const NAVIGATION_PARAM_KEYS = new Set(['pop', 'initial', 'path', 'screen', 'params']);
+
+/**
+ * The screen as a report shows it: the pathname plus the route's own params, without the navigation keys, with
+ * a value repeated by a nested navigator listed once.
+ */
+export function formatRoute(pathname: string, params: Record<string, string | string[] | undefined>): string {
+  const pairs: string[] = [];
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || NAVIGATION_PARAM_KEYS.has(key) || key.startsWith('__')) continue;
+    const text = Array.isArray(value) ? [...new Set(value)].join(',') : value;
+    pairs.push(`${key}=${text}`);
+  }
+  return pairs.length > 0 ? `${pathname}?${pairs.join('&')}` : pathname;
+}

@@ -9,7 +9,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AngeliaLogo } from '@components/AngeliaLogo';
 import {
@@ -46,11 +46,32 @@ function FailureNotice({ failure }: { failure: ShownError | null }) {
   );
 }
 
+/**
+ * Ties a `Label` to its `Input`. dreamer-ui's Input always sets its own `id`, so `htmlFor` can't reach it:
+ * the label gets an id the input names as `aria-labelledby` (screen readers read the label), and clicking
+ * the label focuses the input.
+ */
+function useFieldLabel(name: string) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const labelId = `${name}-label`;
+  return {
+    labelProps: {
+      id: labelId,
+      onClick: () => {
+        inputRef.current?.focus();
+      },
+    },
+    inputProps: { ref: inputRef, 'aria-labelledby': labelId },
+  };
+}
+
 function SignInCard() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [failure, setFailure] = useState<ShownError | null>(null);
+  const emailField = useFieldLabel('admin-email');
+  const passwordField = useFieldLabel('admin-password');
 
   const run = async (action: () => Promise<unknown>) => {
     setIsBusy(true);
@@ -76,9 +97,9 @@ function SignInCard() {
       <p className='text-foreground/80'>Sign in with the admin account you use in the Angelia app.</p>
       <form className='space-y-3' onSubmit={handleSubmit}>
         <div className='space-y-1'>
-          <Label htmlFor='admin-email'>Email</Label>
+          <Label {...emailField.labelProps}>Email</Label>
           <Input
-            id='admin-email'
+            {...emailField.inputProps}
             type='email'
             autoComplete='email'
             value={email}
@@ -88,9 +109,9 @@ function SignInCard() {
           />
         </div>
         <div className='space-y-1'>
-          <Label htmlFor='admin-password'>Password</Label>
+          <Label {...passwordField.labelProps}>Password</Label>
           <Input
-            id='admin-password'
+            {...passwordField.inputProps}
             type='password'
             autoComplete='current-password'
             value={password}
@@ -128,6 +149,7 @@ function DebugUsersSection({ user }: { user: User }) {
   const [loadFailure, setLoadFailure] = useState<ShownError | null>(null);
   const [email, setEmail] = useState('');
   const [inputError, setInputError] = useState<string | undefined>(undefined);
+  const emailField = useFieldLabel('debug-email');
   const [isSaving, setIsSaving] = useState(false);
   const [failure, setFailure] = useState<ShownError | null>(null);
 
@@ -265,14 +287,14 @@ function DebugUsersSection({ user }: { user: User }) {
         </p>
       </div>
 
-      <form className='space-y-2' onSubmit={(event) => {
+      <form noValidate className='space-y-2' onSubmit={(event) => {
           void handleAdd(event);
         }}>
-        <Label htmlFor='debug-email'>Add someone by email</Label>
+        <Label {...emailField.labelProps}>Add someone by email</Label>
         <div className='flex flex-col gap-2 sm:flex-row sm:items-start'>
           <div className='flex-1'>
             <Input
-              id='debug-email'
+              {...emailField.inputProps}
               type='email'
               placeholder='name@example.com'
               value={email}
