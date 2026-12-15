@@ -284,6 +284,8 @@ describe('isConfirmedGone', () => {
   it('maps what a read returns to the decision', async () => {
     assert.equal(await isConfirmedGone(async () => ({ id: 'p1' })), false);
     assert.equal(await isConfirmedGone(async () => null), true);
+    assert.equal(await isConfirmedGone(async () => ({ id: 'p1', markedForDeletionAt: 1765800000000 })), true);
+    assert.equal(await isConfirmedGone(async () => ({ id: 'p1', markedForDeletionAt: null })), false);
     assert.equal(
       await isConfirmedGone(async () => {
         throw Object.assign(new Error('denied'), { code: 'permission-denied' });

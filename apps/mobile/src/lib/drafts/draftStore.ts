@@ -90,7 +90,10 @@ export function shouldClearDraftsAfterRead(outcome: ServerReadOutcome): boolean 
 export async function isConfirmedGone(read: () => Promise<unknown | null>): Promise<boolean> {
   try {
     const found = await read();
-    return shouldClearDraftsAfterRead(found == null ? { status: 'missing' } : { status: 'exists' });
+    // Deleting a post only marks it (`markedForDeletionAt`) until a Function removes it: to the person it is gone.
+    const markedForDeletion =
+      typeof found === 'object' && found !== null && (found as { markedForDeletionAt?: unknown }).markedForDeletionAt != null;
+    return shouldClearDraftsAfterRead(found == null || markedForDeletion ? { status: 'missing' } : { status: 'exists' });
   } catch (error) {
     return shouldClearDraftsAfterRead({ status: 'error', error });
   }

@@ -875,7 +875,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Ads: in the KLIPY Partner Panel, ads are off for the key; the picker grid shows no ads (if one ever shows up, it is an empty cell and a console warning)
 - [ ] Version 1.0.10 (if you have a device on it): the post and message still open; GIF reactions simply don't show; its emoji reactions still work and don't remove the GIF reactions; its push reads "reacted with 🖼️"
 
-## Feature 21: Message Drafts
+## Feature 22: Message Drafts
 
 **Branch:** feature/message-drafts. **Devices:** Android + iPhone (keyboard, photo picker and the app-restart behaviour differ). JavaScript only: no native build. Two accounts help for the sign-out checks. Drafts live on the phone only: nothing is written to Firestore.
 
