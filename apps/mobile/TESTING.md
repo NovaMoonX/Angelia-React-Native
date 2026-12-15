@@ -891,7 +891,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Type a few letters and tap Back right away (within a second) → the last letters are still there on return
 - [ ] Reply to a message (the quote strip shows), type text, leave and return → the text and the reply strip are back
 - [ ] Reply to a message, type text, leave; have the other account delete that message; return → the text is back, with no reply strip
-- [ ] Add a photo and a GIF (no text), leave and return → both thumbnails are back; add three, delete one of the files from the phone's cache if you can (or reinstall a debug build's cache), return → the missing one is gone with no message, the others stay
+- [ ] Add a photo and a GIF (no text), leave and return → both thumbnails are back; add three, delete one of the files from the phone's cache if you can (or reinstall a debug build's cache), return → the missing one is gone and a toast says "Some photos from your draft aren't on this phone anymore." (once, on return; a single photo reads "A photo from your draft isn't on this phone anymore."); the others and the text stay
 - [ ] Two different posts keep separate drafts
 - [ ] Send the message → the box empties; leave and return → no old draft comes back
 - [ ] Turn on airplane mode, send a message with text → it shows as pending in the list and the box empties; leave and return → the box is still empty (no draft to send twice); turn airplane mode off → it sends once
@@ -905,7 +905,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Send the reply → it clears; offline (airplane mode) it goes out as pending and the box stays empty after leaving and returning
 - [ ] Post detail → "Private note" to the Host (as a visitor, e.g. Jamie on Alex's post): type a note, close the sheet with ✕ or by tapping outside, reopen it → the note text is still there; leave the post and come back → still there
 - [ ] Send that note → "Note sent!"; reopen the sheet → it is empty
-- [ ] Airplane mode, send a note from the new-note sheet → the text clears at once and the sheet shows "Sending…"; close it with ✕ and reopen → the box is empty, no "Draft" tag on the post's Private Note pill (nothing to send twice); airplane mode off → the note arrives once
+- [ ] Airplane mode, send a note from the new-note sheet → the text clears at once and the sheet shows "Sending…" with a muted line under it, "If you're offline, it'll send when you're back online." (the line goes once the note sends); close it with ✕ and reopen → the box is empty, no "Draft" tag on the post's Private Note pill (nothing to send twice); airplane mode off → the note arrives once
 - [ ] "Your Notes" screen → "Send another note" shows the same draft for that post
 
 ### Clearing
@@ -920,7 +920,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
   - [ ] Post detail, **Conversation** pill (the "N messages" pill): tag after a conversation draft, with the pill label still fully shown at 375pt width (smaller phone or large text: it may end in "…", never overlap the tag)
   - [ ] Post detail as a visitor (Jamie on Alex's post), **Private Note** pill: tag after leaving text in the new-note sheet
   - [ ] Post detail as a visitor, **"Your N notes"** row: tag after a draft reply in any of your note threads
-  - [ ] Post detail as the Host (Alex), **Private Notes** pill: tag after a draft reply in any note thread; the pill reads "Private Notes" (no count) beside the tag and "Private Notes (N)" without it
+  - [ ] Post detail as the Host (Alex), **Private Notes** pill: tag after a draft reply in any note thread; on a wide phone at normal text size the pill reads "Private Notes (N)" beside the tag; on a narrow phone (under 400pt) or at larger text it drops to "Private Notes" beside the tag, and shows "Private Notes (N)" without a tag
   - [ ] Host's Private Notes screen and the visitor's "Your Notes" screen: the tag sits after the name on the note whose thread holds a draft, and only on that note
   - [ ] "Your Notes" screen, **Send another note** button: tag (light on the filled button) after a new-note draft
   - [ ] The feed post card has no tag; demo mode shows none

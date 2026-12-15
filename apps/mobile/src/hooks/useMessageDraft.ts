@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useAppSelector } from '@/store/hooks';
 import { selectPostById } from '@/store/slices/postsSlice';
 import { isConfirmedGone, messageDrafts } from '@/lib/drafts';
+import { useToast } from '@/hooks/useToast';
 import { getPost } from '@/services/firebase/firestore';
 import type { Message, PendingMessageImage } from '@/models/types';
 
@@ -50,6 +51,7 @@ export function useMessageDraft({
   messagesLoaded = true,
   paused = false,
 }: UseMessageDraftOptions) {
+  const { addToast } = useToast();
   const active = Boolean(enabled && userId && scope);
   const [hydrated, setHydrated] = useState(false);
   // A restored reply target waits here until `messages` can say whether it still exists.
@@ -87,8 +89,17 @@ export function useMessageDraft({
     if (!userId || !scope || !enabled) return undefined;
 
     let cancelled = false;
-    void messageDrafts.load(userId, scope).then((draft) => {
+    void messageDrafts.loadWithNotice(userId, scope).then(({ draft, droppedAttachments }) => {
       if (cancelled) return;
+      if (droppedAttachments > 0) {
+        addToast({
+          type: 'info',
+          description: 'The rest of your draft is still here.',
+          title: droppedAttachments === 1
+            ? "A photo from your draft isn't on this phone anymore."
+            : "Some photos from your draft aren't on this phone anymore.",
+        });
+      }
       if (draft) {
         // Anything typed while this was loading wins over the saved text.
         setText((current) => (current.trim() ? current : draft.text));
@@ -103,7 +114,7 @@ export function useMessageDraft({
     return () => {
       cancelled = true;
     };
-    // `setText` and `restoreImages` are stable setters; restoring must not rerun when they change.
+    // `setText` and `restoreImages` are stable; restoring must not rerun when they change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, scope, enabled]);
 

@@ -220,29 +220,38 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
   }
 
   /**
-   * The saved draft, with attachments whose files are gone dropped (silently; the rest stay).
-   * Null when there is none or nothing is left of it.
+   * The saved draft, with attachments whose files are gone dropped (the rest stay), and how many
+   * were dropped so the screen can say so. `draft` is null when there is none or nothing is left.
    */
-  async function load(userId: string, scope: string): Promise<MessageDraft | null> {
-    if (signedOutUserIds.has(userId)) return null;
+  async function loadWithNotice(
+    userId: string,
+    scope: string,
+  ): Promise<{ draft: MessageDraft | null; droppedAttachments: number }> {
+    if (signedOutUserIds.has(userId)) return { draft: null, droppedAttachments: 0 };
     const key = MESSAGE_DRAFT_KEY(userId, scope);
     try {
       const draft = parseDraft(await storage.getItem(key));
-      if (!draft) return null;
+      if (!draft) return { draft: null, droppedAttachments: 0 };
       const checks = await Promise.all(
         (draft.images ?? []).map((image) => fileExists(image.uri).catch(() => false)),
       );
       const images = (draft.images ?? []).filter((_, index) => checks[index]);
+      const droppedAttachments = (draft.images ?? []).length - images.length;
       const restored: MessageDraft = { ...draft, images };
       if (isDraftEmpty(restored)) {
         await storage.removeItem(key);
         notify();
-        return null;
+        return { draft: null, droppedAttachments };
       }
-      return restored;
+      return { draft: restored, droppedAttachments };
     } catch {
-      return null;
+      return { draft: null, droppedAttachments: 0 };
     }
+  }
+
+  /** The saved draft with missing attachments dropped; null when there is none or nothing is left. */
+  async function load(userId: string, scope: string): Promise<MessageDraft | null> {
+    return (await loadWithNotice(userId, scope)).draft;
   }
 
   async function clear(userId: string, scope: string): Promise<void> {
@@ -321,7 +330,7 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
     }
   }
 
-  return { save, load, clear, clearForPost, allowPost, clearAllForUser, allowUser, scopesWithDrafts, subscribe };
+  return { save, load, loadWithNotice, clear, clearForPost, allowPost, clearAllForUser, allowUser, scopesWithDrafts, subscribe };
 }
 
 export type DraftStore = ReturnType<typeof createDraftStore>;

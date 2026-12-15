@@ -151,6 +151,31 @@ describe('missing attachment files', () => {
     assert.deepEqual(draft?.images?.map((item) => item.uri), ['file:///a.jpg', 'file:///c.gif']);
   });
 
+  it('reports how many attachments were dropped', async () => {
+    const present = new Set(['file:///a.jpg']);
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async (uri) => present.has(uri) });
+    const scope = conversationDraftScope('p1');
+    await store.save('u1', scope, { text: 'look', images: [image('file:///a.jpg'), image('file:///b.jpg'), image('file:///c.jpg')] });
+    const loaded = await store.loadWithNotice('u1', scope);
+    assert.equal(loaded.draft?.images?.length, 1);
+    assert.equal(loaded.droppedAttachments, 2);
+  });
+
+  it('reports dropped attachments even when nothing is left of the draft', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => false });
+    const scope = conversationDraftScope('p1');
+    await store.save('u1', scope, { text: '', images: [image('file:///a.jpg')] });
+    assert.deepEqual(await store.loadWithNotice('u1', scope), { draft: null, droppedAttachments: 1 });
+  });
+
+  it('reports none dropped when every file is there or there is no draft', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => true });
+    const scope = conversationDraftScope('p1');
+    assert.deepEqual(await store.loadWithNotice('u1', scope), { draft: null, droppedAttachments: 0 });
+    await store.save('u1', scope, { text: 'hi', images: [image('file:///a.jpg')] });
+    assert.equal((await store.loadWithNotice('u1', scope)).droppedAttachments, 0);
+  });
+
   it('treats a file check that throws as missing', async () => {
     const store = createDraftStore({
       storage: memoryStorage(),

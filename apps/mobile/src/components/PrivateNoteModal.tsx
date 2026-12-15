@@ -138,6 +138,11 @@ export function PrivateNoteModal({
 							{sending ? 'Sending…' : 'Send note'}
 						</Text>
 					</Pressable>
+					{sending ? (
+						<Text style={[styles.sendingHint, { color: theme.mutedForeground }]}>
+							If you're offline, it'll send when you're back online.
+						</Text>
+					) : null}
 				</View>
 			</View>
 		</Pressable>
@@ -190,6 +195,11 @@ const styles = StyleSheet.create({
 	nudge: {
 		fontSize: 13,
 		lineHeight: 18,
+	},
+	sendingHint: {
+		fontSize: 13,
+		lineHeight: 18,
+		textAlign: 'center',
 	},
 	input: {
 		borderWidth: 1,

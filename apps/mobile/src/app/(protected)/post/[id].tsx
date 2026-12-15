@@ -899,8 +899,8 @@ export default function PostDetailScreen() {
 										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: hostPrivateNotesTextColor }]}
 										numberOfLines={1}
 									>
-										{/* The count is dropped beside the tag: with it the label doesn't fit the pill. */}
-										{hasNoteThreadDraftTag ? 'Private Notes' : `Private Notes (${privateNotes.length})`}
+										{/* On a narrow phone or at larger text the count is dropped beside the tag: it doesn't fit the pill. */}
+										{tightPills && hasNoteThreadDraftTag ? 'Private Notes' : `Private Notes (${privateNotes.length})`}
 									</Text>
 									{hasNoteThreadDraftTag ? <DraftTag dotAtLargeText /> : null}
 								</View>
