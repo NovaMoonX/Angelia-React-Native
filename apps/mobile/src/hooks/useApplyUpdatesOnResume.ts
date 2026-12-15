@@ -116,9 +116,10 @@ export function useApplyUpdatesOnResume(): void {
       try {
         const check = await Updates.checkForUpdateAsync();
         lastCheckAtRef.current = Date.now();
-        if (check.isAvailable) {
+        // A roll back to the build's own code is how a bad update gets pulled, so it lands as fast as an update.
+        if (check.isAvailable || check.isRollBackToEmbedded) {
           const fetched = await Updates.fetchUpdateAsync();
-          if (fetched.isNew) {
+          if (fetched.isNew || fetched.isRollBackToEmbedded) {
             pendingRef.current = true;
           }
         }
