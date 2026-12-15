@@ -38,7 +38,21 @@ export function isAdminAccount(account: {
   return Boolean(account.email) && account.emailVerified && toDebugProfileId(account.email ?? '') === ADMIN_EMAIL;
 }
 
-/** Who sees debug Details: development builds, the admin, and listed emails. */
-export function canSeeDebugDetails(access: { isDevBuild: boolean; isAdmin: boolean; isListed: boolean }): boolean {
-  return access.isDevBuild || access.isAdmin || access.isListed;
+/**
+ * Who sees debug Details: development builds, the admin, and listed emails. With nobody signed in (the sign-in
+ * screen) the account answers nothing, so the phone's last answer stands (`deviceAnswer`): a debug tester sees
+ * Details on a sign-in failure. Unknown is no.
+ */
+export function canSeeDebugDetails(access: {
+  isDevBuild: boolean;
+  isAdmin: boolean;
+  isListed: boolean;
+  /** Is anyone signed in? Defaults to yes. */
+  signedIn?: boolean;
+  /** Could the last signed-in account on this phone see Details? Used only when nobody is signed in. */
+  deviceAnswer?: boolean;
+}): boolean {
+  if (access.isDevBuild) return true;
+  if (access.signedIn === false) return access.deviceAnswer === true;
+  return access.isAdmin || access.isListed;
 }

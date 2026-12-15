@@ -251,7 +251,7 @@ export default function ConversationScreen() {
     highlightTokenRef.current += 1;
     setHighlight({ id: targetId, token: highlightTokenRef.current });
     highlightTimeoutRef.current = setTimeout(() => setHighlight(null), HIGHLIGHT_DURATION_MS);
-  }, [addToast, showError]);
+  }, [addToast]);
 
   // A push or inbox row for a reply opens the conversation at that reply. Until it's found (or the
   // first snapshot says it's gone) the list doesn't jump to the bottom.
@@ -443,7 +443,7 @@ export default function ConversationScreen() {
   const showDeletedOriginal = useCallback(() => {
     Keyboard.dismiss();
     addToast({ type: 'info', title: 'The original message was deleted' });
-  }, [addToast, showError]);
+  }, [addToast]);
 
   const renderMessage = useCallback(
     ({ item }: { item: LinearConversationRow }) => {

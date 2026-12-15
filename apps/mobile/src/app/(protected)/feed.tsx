@@ -772,7 +772,7 @@ export default function FeedScreen() {
 				addToast({ type: 'error', title: 'Could not open or copy the feedback link right now.' });
 			}
 		}
-	}, [mobileConfig, addToast, showError]);
+	}, [mobileConfig, addToast]);
 
 	const renderPost = useCallback(
 		({ item }: { item: Post }) => {

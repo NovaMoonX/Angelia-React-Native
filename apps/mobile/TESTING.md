@@ -922,13 +922,21 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] A purpose-written message still shows as is: react with an 11th different GIF → "You can react with up to 10 different GIFs on one post or message."
 - [ ] Invite someone already in your Circle → "This person is already in your Circle."
 - [ ] Sign in with a wrong password → "Incorrect email or password. Please try again." (same as before)
-- [ ] Join by code while offline → the code screen shows "Couldn't look up that Circle. Check your connection and try again."
+- [ ] Join by code while offline → the code screen shows "Couldn't look up that Circle. Check your connection and try again." inline, and the "Circle not found" modal does **not** open. Typing a code that matches no Circle still opens that modal
+- [ ] Open a Circle invite link (`angelia://invite/<channelId>/<code>`) while offline → the screen says "Couldn't open that invite. Check your connection and try again." with **Try again** and a Back / Go to Feed button, and a toast; no "Circle not found" modal. An expired or wrong code still opens the modal
+- [ ] Mark an invite task done by sharing it, with the task update forced to fail (airplane mode after the share sheet opens) → "Couldn't mark that task done"; cancelling the share sheet still does nothing
+- [ ] Record a video and make it fail (stop it at once, or deny the microphone) → "Couldn't record that video"; an audio recording that stops with no file says "Couldn't save that recording"; a profile photo that fails to upload still shows its warning toast, and the failure is in Error reports
+- [ ] Forgot password with airplane mode on still says the email was sent (on purpose, it never reveals whether an email is registered), and Error reports has "send the password reset email" for a debug user
+- [ ] A Firestore `failed-precondition` (for example a missing index) reads "Try again in a moment.", not "Something else changed at the same moment"
+- [ ] With VoiceOver or TalkBack on, an error toast with **Details**: swiping reaches the title, the words and Details as separate stops, and Details can be activated
 - [ ] Start a voice recording when the microphone fails (or deny it mid-way) → "Couldn't start recording" with no "Step: …" text
 
 ### Details for debug users
 - [ ] As a debug user, the error toast has a **Details** link under its words; tapping it closes the toast and opens **Error details** with the report and one **Copy report** button
 - [ ] The report shows What, When, Shown, Code, Message, Firestore (operation and document path, e.g. `transaction get posts/…/messages/…; update posts/…/messages/…`), the post and message ids, Version (like `1.0.10+3`), Platform with OS version, User (uid) and Screen (route with params)
-- [ ] The Screen line names the screen the error came from, even when that screen crashed on its first render (the crash report of the forced `FeedScreen` crash says `/feed`, not the screen before it), and shows only the route's own params: open a conversation from a push or a link and it reads `/conversation?postId=…` with no `pop=true&initial=true&path=…` and no repeated id
+- [ ] The Screen line names the screen the error came from, even when that screen crashed on its first render (the crash report of the forced `FeedScreen` crash says `/feed`, not the screen before it), and shows only the route's own identifiers: open a conversation from a push or a link and it reads `/conversation?postId=…` with no `pop=true&initial=true&path=…` and no repeated id
+- [ ] The Screen line never holds what someone wrote or a link: fail a post upload on `/post/uploading` and the line reads `/post/uploading?mode=…&channelId=…&text=…&mediaJson=…` (keys with `…`, no values); an invite opens as `/invite/<channelId>/…` and `/circle-invite-link?channelId=…&inviteCode=…`; a sign-in `redirect` shows as `redirect=…`
+- [ ] A thunk failure (react, edit or delete a message while the rule is forced to fail) still has the raw error in its report: Type, Native code or Cause and the Stack are present, not just the message
 - [ ] **Copy report** shows "Copied!"; pasting into Notes gives the same text
 - [ ] The post upload failure screen ("Hmm, that didn't post") shows **Details** under its message; the background upload failure toast has **Details** too
 - [ ] Account shows an **Error reports** row (debug users only) above What's new; it lists the errors since the app opened, newest first, each opening its report
@@ -939,6 +947,8 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Add your email on `/admin` → after reopening the app (or coming back after 5 minutes), Details appear. Remove it → they disappear on the next check
 - [ ] Airplane mode after a check that said yes → Details still show (the answer is remembered on the phone)
 - [ ] An unverified email on the list sees no Details
+- [ ] A debug user signs out, then fails to sign in (wrong password): the sign-in screen shows **Details**. After signing in as someone who is not a debug user, then signing out, a sign-in failure shows no Details. A fresh install shows none
+- [ ] Sign out as a debug user, sign in as another account: Error reports is empty (the last account's reports are gone, and so is the Firestore line in a new report)
 
 ### Website `/admin`
 - [ ] Signed out: the sign-in card (email and password, Continue with Google)
@@ -962,7 +972,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - **GIF reactions** (phase 1): posts and conversation messages only (not private-note messages); the feed's post cards don't show them yet (only post detail and conversation messages do). Needs `EXPO_PUBLIC_KLIPY_API_KEY` in the production EAS environment (`npm run release:set-klipy-key`); without it the GIF tab says GIFs aren't set up.
-- **Debug reports** are kept in memory only (the last 25) and never sent anywhere; a full close empties Error reports. System alerts (video checks) can't hold a Details link: their raw error is in Error reports.
+- **Debug reports** are kept in memory only (the last 25) and never sent anywhere; a full close or a change of signed-in account empties Error reports. System alerts (video checks) can't hold a Details link: their raw error is in Error reports.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
 - **Account deletion** is a request: nothing is deleted until the owner runs `scripts/accountDeletion.ts` (docs/2026/12/13/ACCOUNT_DELETION.md). Older app versions don't show the option.

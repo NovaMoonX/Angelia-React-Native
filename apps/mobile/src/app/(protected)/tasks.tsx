@@ -108,10 +108,15 @@ export default function TasksScreen() {
           message: `Join my "${channel.name}" Circle on Angelia! 🎉\n\n${inviteLink}\n\nInvite code: ${channel.inviteCode}`,
           title: `Join ${channel.name} on Angelia`,
         });
-        // Mark done after a successful share attempt
-        await dispatch(completeTask(task.id)).unwrap();
       } catch {
         // User cancelled share — no-op
+        return;
+      }
+      // Mark done after a successful share attempt; this one failing is not a cancel, so say so.
+      try {
+        await dispatch(completeTask(task.id)).unwrap();
+      } catch (err) {
+        showError({ action: 'mark that task done', error: err, context: { taskId: task.id } });
       }
     },
     [channels, dispatch, addToast, showError],

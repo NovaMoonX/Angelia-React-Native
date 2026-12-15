@@ -28,6 +28,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { useShowError } from '@/hooks/useShowError';
+import { reportError } from '@/lib/errors/reportError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { createUserProfile, updateAccountProgress } from '@/store/actions/userActions';
@@ -448,7 +449,7 @@ export default function CompleteProfileScreen() {
     } catch {
       setAvatarPhotoUri(result.assets[0].uri);
     }
-  }, [addToast, showError]);
+  }, [addToast]);
 
   // ── Navigation helpers ──────────────────────────────────────────────────
 
@@ -599,8 +600,9 @@ export default function CompleteProfileScreen() {
       if (avatarPhotoUri) {
         try {
           uploadedAvatarUrl = await uploadUserAvatar(firebaseUser.uid, avatarPhotoUri);
-        } catch {
-          // Non-fatal: fall back to preset avatar, but let the user know
+        } catch (avatarError) {
+          // Non-fatal: fall back to preset avatar, but let the user know (the raw error waits in the report)
+          reportError({ action: 'upload your photo', error: avatarError });
           addToast({ type: 'warning', title: "Couldn't upload your photo — we'll use the emoji avatar for now. You can change it later in settings." });
         }
       }

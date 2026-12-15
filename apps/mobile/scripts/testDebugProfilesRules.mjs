@@ -4,7 +4,8 @@
 // `npm run test:rules:debug-profiles` with `FIRESTORE_EMULATOR_HOST` set and the emulator running, or inside
 // `firebase emulators:exec --only firestore`. Pass `base` to check the expectations of the rules before
 // debugProfiles existed (everything denied). Prints one row per case; exits nonzero on any mismatch.
-// Writes only to the emulator (it refuses to run without FIRESTORE_EMULATOR_HOST).
+// Writes only to the emulator (it refuses to run without FIRESTORE_EMULATOR_HOST). Re-runnable against an emulator
+// that keeps its data: it deletes what its create cases make before it starts.
 const PROJECT = process.env.GCLOUD_PROJECT || 'angelia-020726';
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 if (!HOST) {
@@ -68,10 +69,6 @@ function profile(email, addedBy, extra = {}) {
 const doc = (id) => `debugProfiles/${encodeURIComponent(id)}`;
 const create = (id) => `${doc(id)}?currentDocument.exists=false`;
 
-// Seed as the emulator owner (bypasses rules).
-await call('owner', 'PATCH', doc('sam@angelia.test'), profile('sam@angelia.test', 'admin-uid'));
-await call('owner', 'PATCH', doc('jamie@angelia.test'), profile('jamie@angelia.test', 'admin-uid'));
-
 // [name, user, method, path, body, expected under new rules, expected under base rules]
 const ALLOW = 200;
 const DENY = 403;
@@ -101,6 +98,15 @@ const CASES = [
   ['signed out adds an email', 'signedOut', 'PATCH', create('anon@angelia.test'), profile('anon@angelia.test', 'x'), DENY, DENY],
   ['admin removes an email', 'admin', 'DELETE', doc('jamie@angelia.test'), null, ALLOW, DENY],
 ];
+
+// Start from a known state as the emulator owner (bypasses rules), so the script can run again against an
+// emulator that keeps its data: remove every document a create case could have left behind, then seed.
+const CREATE_SUFFIX = '?currentDocument.exists=false';
+for (const [, , , path] of CASES) {
+  if (path.endsWith(CREATE_SUFFIX)) await call('owner', 'DELETE', path.slice(0, -CREATE_SUFFIX.length));
+}
+await call('owner', 'PATCH', doc('sam@angelia.test'), profile('sam@angelia.test', 'admin-uid'));
+await call('owner', 'PATCH', doc('jamie@angelia.test'), profile('jamie@angelia.test', 'admin-uid'));
 
 let failures = 0;
 for (const [name, user, method, path, body, expectNew, expectBase] of CASES) {

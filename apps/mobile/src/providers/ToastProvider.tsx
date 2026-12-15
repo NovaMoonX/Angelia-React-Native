@@ -280,6 +280,9 @@ function Toast({
             }
           }}
           disabled={!item.onPress}
+          // A Pressable is one accessibility element that swallows what is inside it, so VoiceOver and TalkBack
+          // could not reach Details. Without an onPress there is nothing to activate: let the children be reached.
+          accessible={!!item.onPress}
         >
           <Text style={styles.toastIcon}>{TOAST_ICONS[item.type]}</Text>
           <View style={styles.toastTextContainer}>

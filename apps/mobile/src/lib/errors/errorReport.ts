@@ -19,6 +19,15 @@ export interface FirestoreFailure {
   at: number;
 }
 
+/** An error object a thunk caught, kept for a short while so its rejected string can find it again. */
+export interface RememberedRawError {
+  /** The message the thunk rejected with: the key. */
+  message: string;
+  error: object;
+  /** Epoch ms. */
+  at: number;
+}
+
 /** Ids involved (postId, messageId, noteId, channelId …): short facts, one per line in the report. */
 export type ErrorReportContext = Record<string, string | number | boolean | null | undefined>;
 
@@ -73,10 +82,15 @@ export interface BuildErrorReportInput {
   env: ReportEnvironment;
   /** Recent Firestore failures, newest last; the one behind this error is matched by message, then code. */
   firestoreFailures?: readonly FirestoreFailure[];
+  /** Raw errors thunks caught, newest last; a string `error` is matched against them by message. */
+  rawErrors?: readonly RememberedRawError[];
   componentStack?: string | null;
   /** Purpose-written copy shown for this failure instead of the mapping (an upload's own wording). */
   shown?: string | null;
 }
+
+/** How long a thunk's caught error stays findable by the message it rejected with. */
+export const RAW_ERROR_MATCH_MS = 60_000;
 
 /** How long after a Firestore call fails its record can still explain an error shown for it. */
 export const FIRESTORE_FAILURE_MATCH_MS = 60_000;
@@ -130,6 +144,24 @@ export function matchFirestoreFailure(
   return null;
 }
 
+/**
+ * A thunk rejects with only `err.message` (a string, so the store can hold it), which drops the error's name,
+ * code, stack and `cause`. When `error` is such a string, the error the thunk caught under the same message,
+ * in the last minute, stands in for it.
+ */
+export function matchRawError(
+  error: unknown,
+  remembered: readonly RememberedRawError[],
+  now: number,
+): unknown {
+  if (typeof error !== 'string') return error;
+  for (let i = remembered.length - 1; i >= 0; i -= 1) {
+    const entry = remembered[i];
+    if (entry.message === error && now - entry.at <= RAW_ERROR_MATCH_MS && entry.at <= now + 1000) return entry.error;
+  }
+  return error;
+}
+
 function cleanContext(context: ErrorReportContext | undefined): Record<string, string> {
   const result: Record<string, string> = {};
   if (!context) return result;
@@ -141,7 +173,7 @@ function cleanContext(context: ErrorReportContext | undefined): Record<string, s
 }
 
 export function buildErrorReport(input: BuildErrorReportInput): ErrorReport {
-  const raw = readRawErrorDetails(input.error);
+  const raw = readRawErrorDetails(matchRawError(input.error, input.rawErrors ?? [], input.now));
   const failure = matchFirestoreFailure(raw, input.firestoreFailures ?? [], input.now);
   return {
     id: input.id,
@@ -204,21 +236,67 @@ export function formatErrorReport(report: ErrorReport): string {
 }
 
 /**
+ * The only route params a report prints with their value: short identifiers and flags that say which record
+ * or tab a screen was showing. Every other param (post text, media JSON, a sign-in `redirect`, an invite
+ * `code`, a Circle name) can carry what a person wrote or a secret, so it prints as `key=…` with no value.
+ */
+const REPORTED_PARAM_KEYS = new Set([
+  'id',
+  'postId',
+  'noteId',
+  'messageId',
+  'channelId',
+  'editPostId',
+  'existingChannel',
+  'existingTier',
+  'tier',
+  'from',
+  'fromApp',
+  'fromOnboarding',
+  'tab',
+  'mode',
+  'scope',
+  'pickMode',
+  'autoLookup',
+  'notificationPrompt',
+]);
+
+/** Longest param value a report prints (ids are about 20 characters). */
+const MAX_ROUTE_VALUE_LENGTH = 60;
+
+/**
  * Keys expo-router and React Navigation add to a route's params when a screen is opened by a deep link or a
  * push (`pop=true&initial=true&path=…`, a nested `screen`/`params`): navigation plumbing, not the screen's own.
  */
 const NAVIGATION_PARAM_KEYS = new Set(['pop', 'initial', 'path', 'screen', 'params']);
 
+/** An invite code is a secret that lets someone join: `/invite/<channelId>/<code>` keeps the Circle, not the code. */
+function redactPathname(pathname: string): string {
+  return pathname.replace(/^(\/invite\/[^/]+)\/[^/]+/, '$1/…');
+}
+
 /**
- * The screen as a report shows it: the pathname plus the route's own params, without the navigation keys, with
- * a value repeated by a nested navigator listed once.
+ * The screen as a report shows it: the pathname (invite codes replaced by `…`) plus the route's own params.
+ * Only identifier params (`REPORTED_PARAM_KEYS`) keep their value, capped at 60 characters; any other key
+ * prints as `key=…`. Navigation keys are dropped, a value repeated by a nested navigator is listed once, and a
+ * param that only repeats a path segment (`/post/abc?id=abc`) is dropped.
  */
 export function formatRoute(pathname: string, params: Record<string, string | string[] | undefined>): string {
+  const segments = new Set(pathname.split('/').filter(Boolean));
   const pairs: string[] = [];
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || NAVIGATION_PARAM_KEYS.has(key) || key.startsWith('__')) continue;
-    const text = Array.isArray(value) ? [...new Set(value)].join(',') : value;
-    pairs.push(`${key}=${text}`);
+    if (!REPORTED_PARAM_KEYS.has(key)) {
+      pairs.push(`${key}=…`);
+      continue;
+    }
+    const values = Array.isArray(value) ? [...new Set(value)] : [value];
+    if (values.every((entry) => {
+      return segments.has(entry);
+    })) continue;
+    const text = values.join(',');
+    pairs.push(`${key}=${text.length > MAX_ROUTE_VALUE_LENGTH ? `${text.slice(0, MAX_ROUTE_VALUE_LENGTH)}…` : text}`);
   }
-  return pairs.length > 0 ? `${pathname}?${pairs.join('&')}` : pathname;
+  const path = redactPathname(pathname);
+  return pairs.length > 0 ? `${path}?${pairs.join('&')}` : path;
 }

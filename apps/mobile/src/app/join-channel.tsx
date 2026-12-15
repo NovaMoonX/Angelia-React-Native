@@ -100,9 +100,9 @@ export default function JoinChannelScreen() {
       setStep('confirm-channel');
     } catch (err) {
       const shown = reportError({ action: 'look up that Circle', error: err, context: { code: trimmed } });
+      // A lookup that failed (offline, refused) is not "Circle not found": show the friendly line inline.
       setLookupError(shown.text);
       setLookupReportId(shown.reportId);
-      setShowErrorModal(true);
     } finally {
       setLookupLoading(false);
     }
@@ -133,7 +133,6 @@ export default function JoinChannelScreen() {
         const shown = reportError({ action: 'look up that Circle', error: err, context: { code: initialCode } });
         setLookupError(shown.text);
         setLookupReportId(shown.reportId);
-        setShowErrorModal(true);
       })
       .finally(() => setLookupLoading(false));
     // params values captured at mount; this effect is intentionally mount-only

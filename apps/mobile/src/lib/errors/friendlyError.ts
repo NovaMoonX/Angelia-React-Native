@@ -109,7 +109,7 @@ const KIND_BY_BARE_CODE: Record<string, FailureKind> = {
   'already-exists': 'alreadyExists',
   'resource-exhausted': 'busy',
   aborted: 'conflict',
-  'failed-precondition': 'conflict',
+  // `failed-precondition` is also what a missing Firestore index reports, so it gets the neutral 'unknown' line.
   cancelled: 'cancelled',
   'invalid-argument': 'invalid',
   'out-of-range': 'invalid',

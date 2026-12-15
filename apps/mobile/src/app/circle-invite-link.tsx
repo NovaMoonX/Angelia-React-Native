@@ -16,7 +16,6 @@ import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
 import { VersionLine } from '@/components/VersionLine';
 import { CircleInviteErrorModal } from '@/components/invite/CircleInviteErrorModal';
-import { reportError } from '@/lib/errors/reportError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -55,6 +54,8 @@ export default function CircleInviteLinkScreen() {
   const [hostUser, setHostUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [showErrorModal, setShowErrorModal] = useState(false);
+  // The invite couldn't be looked up (offline, refused): said in place, not as "Circle not found".
+  const [lookupFailure, setLookupFailure] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [joinLoading, setJoinLoading] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -78,6 +79,7 @@ export default function CircleInviteLinkScreen() {
     }
 
     setLoading(true);
+    setLookupFailure(null);
     try {
       let found = await getPublicChannelInvitePreview(normalizedCode);
 
@@ -116,14 +118,14 @@ export default function CircleInviteLinkScreen() {
         setIsSubscribed(false);
       }
     } catch (err) {
-      // The modal keeps its own words; the raw error waits in Account → Error reports for debug users.
-      reportError({ action: 'open that invite', error: err, context: { channelId, code: normalizedCode } });
+      // A failed lookup is not "Circle not found" (offline says nothing about the Circle): say what happened.
+      const shown = showError({ action: 'open that invite', error: err, context: { channelId, code: normalizedCode } });
       setPreview(null);
-      setShowErrorModal(true);
+      setLookupFailure(shown.text);
     } finally {
       setLoading(false);
     }
-  }, [normalizedCode, channelId, isAuthenticated, viewerUserId]);
+  }, [normalizedCode, channelId, isAuthenticated, viewerUserId, showError]);
 
   useEffect(() => {
     void loadInvite();
@@ -301,6 +303,21 @@ export default function CircleInviteLinkScreen() {
               variant="tertiary"
               onPress={() => router.replace(isAuthenticated ? '/(protected)/feed' : '/auth')}
               style={{ marginTop: 12 }}
+            >
+              {isAuthenticated ? 'Go to Feed' : 'Back'}
+            </Button>
+          </>
+        ) : lookupFailure ? (
+          <>
+            <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
+              {lookupFailure}
+            </Text>
+            <Button onPress={() => void loadInvite()} size="lg" style={styles.cta}>
+              Try again
+            </Button>
+            <Button
+              variant="tertiary"
+              onPress={() => router.replace(isAuthenticated ? '/(protected)/feed' : '/auth')}
             >
               {isAuthenticated ? 'Go to Feed' : 'Back'}
             </Button>

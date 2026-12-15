@@ -177,7 +177,12 @@ export default function AudioRecordScreen() {
       const status = recorder.getStatus();
       const nextUri = status.url ?? recorder.uri;
       if (!nextUri) {
-        addToast({ type: 'error', title: 'Recording failed. Please try again.' });
+        // The recorder gives no error here, only no file: say so in the report.
+        showError({
+          action: 'save that recording',
+          error: new Error('The recorder stopped without giving a file'),
+          context: { step: stopStep },
+        });
         return;
       }
       const nextDuration = Math.max(1, Math.min(MAX_RECORDING_SECONDS, currentDurationSeconds));

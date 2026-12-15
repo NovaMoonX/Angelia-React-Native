@@ -5,10 +5,10 @@
  */
 import { Platform } from 'react-native';
 import { getAuth } from '@react-native-firebase/auth';
-import { getRunningVersion } from '@/components/account/AppVersionFooter';
+import { getRunningVersion } from '@/lib/version/runningVersion';
 import { APP_VERSION } from '@/models/constants';
 import { buildErrorReport, type ErrorReport, type ErrorReportContext, type ReportEnvironment } from './errorReport';
-import { addErrorReport, getFirestoreFailures } from './errorReportStore';
+import { addErrorReport, getFirestoreFailures, getRememberedRawErrors } from './errorReportStore';
 import type { FriendlyError } from './friendlyError';
 
 export interface ReportErrorInput {
@@ -76,6 +76,7 @@ export function reportError({ action, error, context, componentStack, shown }: R
     context,
     env: readEnvironment(),
     firestoreFailures: getFirestoreFailures(),
+    rawErrors: getRememberedRawErrors(),
     componentStack,
     shown,
   });

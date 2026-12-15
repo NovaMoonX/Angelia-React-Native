@@ -18,7 +18,7 @@ import { ensureDailyChannelExists } from '@/store/actions/channelActions';
 import { resetAllState } from '@/store/actions/globalActions';
 import { clearAllPresentedNotifications } from '@/services/notifications';
 import type { User } from '@/models/types';
-import { FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
+import { DEBUG_DETAILS_ANSWER_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
 const DEMO_MODE_KEY = '@angelia/demo_mode';
 /** Maximum time (ms) to wait for a Firestore profile fetch before giving up. */
@@ -133,8 +133,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const handleSignOut = useCallback(async () => {
+    const uid = getAuth().currentUser?.uid;
     await firebaseSignOut(getAuth());
-    await AsyncStorage.multiRemove([DEMO_MODE_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY]);
+    await AsyncStorage.multiRemove([
+      DEMO_MODE_KEY,
+      FEED_LAST_SEEN_TIMESTAMP_KEY,
+      FEED_SEEN_POST_IDS_KEY,
+      ...(uid ? [DEBUG_DETAILS_ANSWER_KEY(uid)] : []),
+    ]);
     setIsDemoMode(false);
   }, []);
 

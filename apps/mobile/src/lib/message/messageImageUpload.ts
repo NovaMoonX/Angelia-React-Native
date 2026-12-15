@@ -4,7 +4,7 @@ import { deleteMessageImages, uploadMessageImage } from '@/services/firebase/sto
 import { compressImage } from '@/utils/compressImage';
 import { generateId } from '@/utils/generateId';
 import { getInfoAsync } from 'expo-file-system/legacy';
-import { UserFacingError } from '@/lib/errors/friendlyError';
+import { userFacing, UserFacingError } from '@/lib/errors/friendlyError';
 
 /** Longest side `compressImage` caps still images at (keep in sync with src/utils/compressImage.ts). */
 const COMPRESSED_MAX_DIMENSION = 1920;
@@ -45,10 +45,10 @@ export function toOptimisticMessageImages(pending: PendingMessageImage[], isDemo
 export function validateMessageContent(text: string, images: PendingMessageImage[] | undefined): string | null {
   const imageCount = images?.length ?? 0;
   if (!text.trim() && imageCount === 0) {
-    return 'Message cannot be empty';
+    return userFacing('Message cannot be empty');
   }
   if (imageCount > MAX_MESSAGE_IMAGES) {
-    return `You can add up to ${MAX_MESSAGE_IMAGES} photos to a message.`;
+    return userFacing(`You can add up to ${MAX_MESSAGE_IMAGES} photos to a message.`);
   }
   return null;
 }

@@ -5,6 +5,7 @@ import { createPrivateNote, createAppNotification } from '@/services/firebase/fi
 import { addPrivateNoteOptimistic, removePrivateNoteOptimistic } from '@/store/slices/privateNotesSlice';
 import { generateId } from '@/utils/generateId';
 import { isDemoActive } from './globalActions';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 /**
  * Sends a private note from the current user (visitor) to the post's Host.
@@ -57,7 +58,7 @@ export const sendPrivateNote = createAsyncThunk(
       return note;
     } catch (err) {
       dispatch(removePrivateNoteOptimistic({ postId, noteId: note.id }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to send note');
+      return rejectWithError(err, 'Failed to send note', rejectWithValue);
     }
   },
 );

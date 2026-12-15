@@ -3,13 +3,17 @@
  * outside the Auth and Toast providers) can ask too. Started once from the root layout.
  *
  * The answer for the signed-in account is remembered on the phone (`DEBUG_DETAILS_ANSWER_KEY`), so an
- * error with no connection still shows Details; each fresh answer from Firestore replaces it.
+ * error with no connection still shows Details; each fresh answer from Firestore replaces it. The last
+ * answer for any account is also kept for the device (`DEBUG_DETAILS_DEVICE_ANSWER_KEY`): with nobody
+ * signed in there is no account to ask, and the sign-in screen uses it. When the signed-in account changes
+ * (or signs out) the reports of the last one are cleared.
  */
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuth, onAuthStateChanged, type FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { doc, getDoc, getFirestore } from '@react-native-firebase/firestore';
-import { DEBUG_DETAILS_ANSWER_KEY } from '@/models/constants';
+import { DEBUG_DETAILS_ANSWER_KEY, DEBUG_DETAILS_DEVICE_ANSWER_KEY } from '@/models/constants';
+import { clearErrorReports } from '@/lib/errors/errorReportStore';
 import { readErrorCode } from '@/lib/errors/friendlyError';
 import { DEBUG_PROFILES_COLLECTION, isAdminAccount, toDebugProfileId } from './debugProfiles';
 
@@ -17,22 +21,60 @@ export interface DebugAccess {
   uid: string | null;
   isAdmin: boolean;
   isListed: boolean;
+  /** Could the last signed-in account on this phone see Details? What the sign-in screen goes by. */
+  deviceAnswer: boolean;
 }
 
 /** How long a fresh answer stands before coming back to the app checks again. */
 const RECHECK_AFTER_MS = 5 * 60 * 1000;
 
-let access: DebugAccess = { uid: null, isAdmin: false, isListed: false };
+let access: DebugAccess = { uid: null, isAdmin: false, isListed: false, deviceAnswer: false };
 let lastCheckedAt = 0;
 let started = false;
+/** A check has answered since launch, so the stored device answer is stale if it arrives later. */
+let deviceAnswerFresh = false;
+/** The account the last check was for: null is signed out, undefined is before the first check. */
+let checkedUid: string | null | undefined;
 const listeners = new Set<() => void>();
 
-function setAccess(next: DebugAccess) {
-  if (next.uid === access.uid && next.isAdmin === access.isAdmin && next.isListed === access.isListed) return;
+function publish(next: DebugAccess) {
+  if (
+    next.uid === access.uid &&
+    next.isAdmin === access.isAdmin &&
+    next.isListed === access.isListed &&
+    next.deviceAnswer === access.deviceAnswer
+  ) {
+    return;
+  }
   access = next;
   listeners.forEach((listener) => {
     listener();
   });
+}
+
+function setAccess(next: Omit<DebugAccess, 'deviceAnswer'>) {
+  publish({ ...next, deviceAnswer: access.deviceAnswer });
+}
+
+/** Remembers on the phone whether the last signed-in account could see Details (see `DEBUG_DETAILS_DEVICE_ANSWER_KEY`). */
+async function setDeviceAnswer(canSee: boolean) {
+  deviceAnswerFresh = true;
+  publish({ ...access, deviceAnswer: canSee });
+  try {
+    if (canSee) await AsyncStorage.setItem(DEBUG_DETAILS_DEVICE_ANSWER_KEY, 'true');
+    else await AsyncStorage.removeItem(DEBUG_DETAILS_DEVICE_ANSWER_KEY);
+  } catch {
+    // Storage full or blocked: the next check answers instead.
+  }
+}
+
+async function loadDeviceAnswer() {
+  try {
+    const stored = (await AsyncStorage.getItem(DEBUG_DETAILS_DEVICE_ANSWER_KEY)) === 'true';
+    if (!deviceAnswerFresh) publish({ ...access, deviceAnswer: stored });
+  } catch {
+    // Unknown: no Details on the sign-in screen.
+  }
 }
 
 export function getDebugAccess(): DebugAccess {
@@ -67,6 +109,11 @@ async function fetchIsListed(email: string): Promise<boolean | null> {
 }
 
 async function check(user: FirebaseAuthTypes.User | null) {
+  // A different account (or none) must not see the last one's reports, nor leave them to be copied.
+  const nextUid = user?.uid ?? null;
+  if (checkedUid !== undefined && checkedUid !== nextUid) clearErrorReports();
+  checkedUid = nextUid;
+
   if (!user) {
     setAccess({ uid: null, isAdmin: false, isListed: false });
     return;
@@ -99,12 +146,16 @@ async function check(user: FirebaseAuthTypes.User | null) {
     }
   }
   setAccess({ uid, isAdmin, isListed: listed ?? remembered });
+  // A resolved answer becomes the phone's; an unknown one (offline) leaves it as it was.
+  if (isAdmin || listed === true) void setDeviceAnswer(true);
+  else if (listed === false) void setDeviceAnswer(false);
 }
 
 /** Follows the signed-in account, and checks again when the app comes back after a while. Safe to call twice. */
 export function startDebugAccess(): void {
   if (started) return;
   started = true;
+  void loadDeviceAnswer();
   onAuthStateChanged(getAuth(), (user) => {
     void check(user);
   });

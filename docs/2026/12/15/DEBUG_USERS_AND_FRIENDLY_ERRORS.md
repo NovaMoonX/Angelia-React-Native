@@ -29,12 +29,12 @@ The owner, 2026-12-15: "fix our error messages so all of them are consumer frien
 | alreadyExists | `*/already-exists` | It's already there. |
 | busy | `*/resource-exhausted`, `storage/quota-exceeded` | Angelia is a little busy right now. Give it a minute and try again. |
 | tooManyTries | `auth/too-many-requests` | Too many tries in a row. Give it a minute and try again. |
-| conflict | `*/aborted`, `*/failed-precondition` | Something else changed at the same moment. Try again. |
+| conflict | `*/aborted` | Something else changed at the same moment. Try again. |
 | cancelled | `*/cancelled`, `storage/canceled` | It stopped before it finished. Try again. |
 | inProgress | "Reaction already in progress" | The last one is still saving. Give it a second. |
 | invalid | `*/invalid-argument`, `*/out-of-range` | Something about it didn't look right. Try again, and let us know if it keeps happening. |
 | auth | sign-in codes (`auth/wrong-password`, `auth/invalid-email`, …) | Their own sentence (the sign-in screen's existing copy, kept) |
-| unknown | anything else | Try again in a moment. |
+| unknown | anything else, including `*/failed-precondition` (also what a missing Firestore index reports, so it gets the neutral line) | Try again in a moment. |
 
 The code is read from `error.code`, or from the `[service/code]` prefix React Native Firebase puts on messages (thunks pass only `err.message` along, so the prefix is often all that is left). Messages written for people pass through unchanged: they are marked where they are defined with `userFacing('…')` (the GIF reaction limit, invite rules such as "This person is already in your Circle.") or thrown as `UserFacingError` (message photo upload failures, invite-code problems). Upload failures keep their own copy (`describeUploadFailure`, "Waiting for a connection"); the report records it as what was shown.
 
@@ -75,13 +75,15 @@ Stack
 ```
 
 - **Firestore operation and path:** `src/services/firebase/firestoreTrace.ts` wraps `getDoc`, `getDocs`, `setDoc`, `updateDoc`, `deleteDoc` and `runTransaction` for `firestore.ts`; each failure records its operation and path (a transaction lists every document it read or wrote) before the error goes on unchanged. The report matches the newest failure in the last minute with the same message, else the same Firestore code.
-- **Stack** comes with an `Error` object; a thunk's rejected string has none. A `UserFacingError` carries its raw failure as `cause`, shown as `Cause:`.
+- **Stack** comes with an `Error` object. A thunk rejects with only `err.message`, so every thunk catch in `src/store/actions` goes through `rejectWithError(err, fallback, rejectWithValue)` (`lib/errors/rejectWithError.ts`), which still rejects with the message and remembers the caught error under it for a minute (`rememberRawError`, at most 30). When a report is made from that string, `buildErrorReport` finds the error again by message and fills in the type, code, stack, native fields and a `UserFacingError`'s `cause`, shown as `Cause:` (the message photo upload keeps its raw failure this way). 52 catches use it; anything else that rejects with a string still gets only the message.
+- **Privacy of the Screen line:** the route is printed as the pathname plus an allowlist of short identifier params (`id`, `postId`, `noteId`, `messageId`, `channelId`, `editPostId`, `existingChannel`, `existingTier`, `tier`, `from`, `fromApp`, `fromOnboarding`, `tab`, `mode`, `scope`, `pickMode`, `autoLookup`, `notificationPrompt`), each value cut at 60 characters, and a param that only repeats a path segment dropped. Any other param prints as `key=…` with no value: `/post/uploading` carries the post `text`, `mediaJson` and `pendingStatusJson`, the composer and camera carry `existingText`, `existingMedia` and `capturedMedia`, sign-in carries `redirect`, join and invite screens carry invite codes. An invite code in the path is replaced too: `/invite/<channelId>/…`.
+- **Account switch:** when the signed-in account changes (including signing out), the reports, the recent Firestore failures and the remembered raw errors are cleared (`clearErrorReports`, called from `debugAccess`). Reports of the last person never reach the next one.
 - **Crash screen:** the root `ErrorBoundary` reports the crash with React's component stack.
 - **Version** is the label the app shows (`getRunningVersion`, e.g. `1.0.10+3`) and its long form.
 
 ## Debug users
 
-**Who sees Details** (`useCanSeeDebugDetails`, `src/lib/debugProfiles/`): development builds (`__DEV__`), the admin, and anyone whose email is listed. The answer for the signed-in account is remembered on the phone (`@angelia/debug_details_<uid>`), so Details still show offline; it is checked again on sign-in and when the app comes back after 5 minutes. It lives outside React (`debugAccess.ts`) so the crash screen, which renders outside the Auth and Toast providers, can ask too. Before anyone signs in (the sign-in screen), only development builds see Details.
+**Who sees Details** (`useCanSeeDebugDetails`, `src/lib/debugProfiles/`): development builds (`__DEV__`), the admin, and anyone whose email is listed. The answer for the signed-in account is remembered on the phone (`@angelia/debug_details_<uid>`), so Details still show offline; it is checked again on sign-in and when the app comes back after 5 minutes. It lives outside React (`debugAccess.ts`) so the crash screen, which renders outside the Auth and Toast providers, can ask too. Signing out clears that account's remembered answer. Separately the phone keeps the last answer of any account (`@angelia/debug_details_device`): set when an admin or listed account's check resolves yes, cleared when a signed-in account's check resolves no, left alone when the check can't be reached. With nobody signed in (the sign-in screen) that device answer decides, so a tester sees Details on a sign-in failure; with no answer, only development builds see Details.
 
 **The admin** (same rule as Moondreams Dev Apps): the email `nova@moondreams.dev`, signed in and verified, or any account with the `admin` custom claim. Defined in three places that must change together: `ADMIN_EMAIL` in `apps/mobile/src/lib/debugProfiles/debugProfiles.ts`, `apps/web/src/lib/admin.ts`, and `isAdmin()` in `apps/mobile/firestore.rules`. The admin sees Details without being listed.
 
@@ -101,7 +103,7 @@ Stack
 | Signed-in person with a verified email | get **only** `debugProfiles/<their own email, lowercased>` | none |
 | Unverified email, signed out, anyone else | none | none |
 
-Proven against the emulator with user tokens: `npm run test:rules:debug-profiles` (24 cases; part of `npm run test:rules`, which CI runs; on the base rules every case is denied, only the intended rows differ).
+Proven against the emulator with user tokens: `npm run test:rules:debug-profiles` (24 cases; part of `npm run test:rules`, which CI runs; on the base rules every case is denied, only the intended rows differ). The script deletes what its create cases make before it starts, so it passes again on an emulator that keeps its data.
 
 ### Website: `/admin`
 
@@ -110,8 +112,10 @@ Sign-in gated (email and password, or Google). The admin sees **Debug users**: a
 ## Client file map
 
 - `apps/mobile/src/lib/errors/friendlyError.ts` — the mapping, `userFacing`, `UserFacingError` (pure, node-tested)
-- `apps/mobile/src/lib/errors/errorReport.ts` — report builder and formatter; `formatRoute` (the Screen line: pathname plus the route's own params, no expo-router internals) (pure, node-tested)
-- `apps/mobile/src/lib/errors/errorReportStore.ts` — last 25 reports, recent Firestore failures
+- `apps/mobile/src/lib/errors/errorReport.ts` — report builder and formatter; `formatRoute` (the Screen line: pathname, invite codes redacted, plus allowlisted identifier params; see Privacy above) (pure, node-tested)
+- `apps/mobile/src/lib/errors/errorReportStore.ts` — last 25 reports, recent Firestore failures, remembered raw errors
+- `apps/mobile/src/lib/errors/rejectWithError.ts` — the thunk catch helper
+- `apps/mobile/src/lib/version/runningVersion.ts` — `getRunningVersion` (moved out of `AppVersionFooter` so `reportError` imports no component)
 - `apps/mobile/src/lib/errors/reportError.ts` — gathers version, platform, user, screen; `setCurrentRoute`
 - `apps/mobile/src/services/firebase/firestoreTrace.ts` — traced Firestore calls
 - `apps/mobile/src/hooks/useShowError.ts`, `useCanSeeDebugDetails.ts`
@@ -120,6 +124,10 @@ Sign-in gated (email and password, or Google). The admin sees **Debug users**: a
 - `apps/mobile/src/app/(protected)/error-reports.tsx` — Account → Error reports
 - `apps/mobile/scripts/testDebugProfilesRules.mjs` — the rules proof
 - `apps/web/src/screens/Admin.tsx`, `src/lib/admin.ts`, `src/lib/firebase.ts`
+
+## Offline is not "not found"
+
+`join-channel` and `circle-invite-link` open the "Circle not found" modal only when the lookup answered and found nothing. A lookup that failed (offline, refused) shows the friendly line instead: inline on the code screen, and on the invite screen as a toast plus the line with **Try again**.
 
 ## Deploy
 

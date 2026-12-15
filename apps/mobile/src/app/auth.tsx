@@ -80,7 +80,14 @@ export default function AuthScreen() {
   };
 
   const handleForgotPassword = async (email: string) => {
-    await sendPasswordReset(email);
+    try {
+      await sendPasswordReset(email);
+    } catch (err) {
+      // The form says "sent" either way, so it never reveals whether the email is registered; a debug
+      // user can still see what really happened in Account → Error reports.
+      reportError({ action: 'send the password reset email', error: err });
+      throw err;
+    }
   };
 
   const handleOpenPrivacyPolicy = async () => {

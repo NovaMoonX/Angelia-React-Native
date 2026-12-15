@@ -59,6 +59,7 @@ describe('friendlyError', () => {
       ['User not authenticated', 'signedOut'],
       ['Message not found', 'notFound'],
       ['Reaction already in progress', 'inProgress'],
+      [rnfbError('firestore/failed-precondition', 'The query requires an index'), 'unknown'],
       [rnfbError('firestore/internal', 'oops'), 'unknown'],
       [new Error('something odd'), 'unknown'],
       [undefined, 'unknown'],

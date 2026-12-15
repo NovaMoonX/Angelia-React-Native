@@ -282,3 +282,10 @@ export const MAX_MESSAGE_IMAGE_MB = 15;
 export const DEBUG_DETAILS_ANSWER_KEY = (userId: string) => {
   return `@angelia/debug_details_${userId}`;
 };
+
+/**
+ * Whether the last account signed in on this phone could see error Details (an admin or a listed debug user),
+ * so the sign-in screen, where nobody is signed in, can still offer them. Cleared when a signed-in account
+ * that cannot see Details checks. Unknown means no Details there.
+ */
+export const DEBUG_DETAILS_DEVICE_ANSWER_KEY = '@angelia/debug_details_device';

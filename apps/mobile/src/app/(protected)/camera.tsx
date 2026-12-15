@@ -316,9 +316,9 @@ export default function CameraScreen() {
 					setCapturedPhotos((prev) => [...prev, file]);
 				}
 			},
-			onRecordingError: () => {
+			onRecordingError: (error) => {
 				setRecording(false);
-				addToast({ type: 'error', title: "Couldn't record that video. Try again." });
+				showError({ action: 'record that video', error });
 			},
 		});
 	};

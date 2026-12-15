@@ -20,6 +20,7 @@ import { isDemoActive } from './globalActions';
 import { generateId } from '@/utils/generateId';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { userFacing } from '@/lib/errors/friendlyError';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 // ── Respond to a channel join request ──────────────────────────────────────
 
@@ -68,7 +69,7 @@ export const respondToJoinRequest = createAsyncThunk(
 
       return updatedRequest;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -138,7 +139,7 @@ export const sendJoinRequest = createAsyncThunk(
 
       return { channelId, message: message.trim() };
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -167,7 +168,7 @@ export const processPendingInvite = createAsyncThunk(
       dispatch(clearPendingInvite());
       return result;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -229,7 +230,7 @@ export const sendCustomCircleInvite = createAsyncThunk(
       );
       return inviteRequest;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -260,7 +261,7 @@ export const respondToCircleInviteRequest = createAsyncThunk(
       dismissNotificationsByData({ type: 'custom_circle_invite', requestId: request.id });
       return updatedRequest;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -271,7 +272,7 @@ export const getCircleInviteRequest = createAsyncThunk(
     try {
       return await firestoreGetCircleInviteRequest(requestId);
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );

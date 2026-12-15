@@ -563,6 +563,7 @@ const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_
 
 - A stored upload job is retried on reconnect and on app foreground, not only on launch.
 - Error copy is chosen from the error code that proves it, never from a family of codes.
+- Errors people see go through `friendlyError` / `reportError` / `useShowError` (`src/lib/errors/`), never `err.message`. A sentence written for people is marked with `userFacing(...)` or thrown as `UserFacingError`. A thunk's catch keeps the raw error reachable with `rejectWithError(err, fallback, rejectWithValue)`, not a bare `rejectWithValue(err.message)`. The debug report's Screen line (`formatRoute`) prints only the identifier allowlist of route params, never post text, media, links or invite codes. Every `scripts/test*Rules.*` script must be re-runnable against an emulator that keeps its data (delete what its create cases make first).
 
 ### `Number()` vs `parseInt`
 
