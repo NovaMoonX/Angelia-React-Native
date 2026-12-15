@@ -128,11 +128,6 @@ export const FEED_LAST_SEEN_TIMESTAMP_KEY = '@angelia/feed_last_seen_timestamp';
  */
 export const FEED_SEEN_POST_IDS_KEY = '@angelia/feed_seen_post_ids';
 export const POST_UPLOAD_QUEUE_KEY = '@angelia/post_upload_queue_v1';
-/**
- * The screen someone was on when an over-the-air update restarted the app, with a timestamp, so the
- * app can put them back there (see lib/updates/applyOnResume.ts). Removed as soon as it is read.
- */
-export const OTA_RESUME_ROUTE_KEY = '@angelia/ota_resume_route';
 
 /** AsyncStorage key storing when the user last opened the app on this device. */
 export const APP_LAST_OPENED_AT_KEY = (userId: string) => `@angelia/app_last_opened_at_${userId}`;

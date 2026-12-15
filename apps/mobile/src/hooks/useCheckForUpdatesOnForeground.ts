@@ -1,0 +1,59 @@
+import { useEffect, useRef } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import * as Updates from 'expo-updates';
+import { shouldCheck } from '@/lib/updates/updateCheck';
+
+// Updates can't run in a development build or Expo Go, or when the build has them switched off.
+const UPDATES_AVAILABLE =
+  !__DEV__ &&
+  Updates.isEnabled &&
+  Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+
+/**
+ * Downloads an over-the-air update while the app is in use, so a full close and reopen gets it at once.
+ * Mounted once near the root. Each time the app comes to the foreground (at most every 30 minutes) it
+ * checks for an update (or a roll back) and downloads it in the background. expo-updates applies it on
+ * the next cold start; nothing here restarts the app or changes what's on screen.
+ *
+ * A failed check or download is never shown: it is logged and tried again on a later return.
+ */
+export function useCheckForUpdatesOnForeground(): void {
+  const lastCheckAtRef = useRef<number | null>(null);
+  const checkingRef = useRef(false);
+
+  useEffect(() => {
+    if (!UPDATES_AVAILABLE) {
+      return;
+    }
+
+    const checkAndFetch = async () => {
+      checkingRef.current = true;
+      try {
+        const check = await Updates.checkForUpdateAsync();
+        lastCheckAtRef.current = Date.now();
+        // A roll back to the build's own code is how a bad update gets pulled, so it downloads like an update.
+        if (check.isAvailable || check.isRollBackToEmbedded) {
+          await Updates.fetchUpdateAsync();
+        }
+      } catch (error) {
+        console.warn('[updates] check or download failed', error);
+      } finally {
+        checkingRef.current = false;
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState !== 'active' || checkingRef.current) {
+        return;
+      }
+      if (shouldCheck(lastCheckAtRef.current, Date.now())) {
+        void checkAndFetch();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+}
