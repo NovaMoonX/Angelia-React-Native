@@ -19,8 +19,11 @@ const UPDATES_AVAILABLE =
  * A failed check or download is never shown: it is logged and tried again on a later return.
  */
 export function useCheckForUpdatesOnForeground(): void {
-  const lastCheckAtRef = useRef<number | null>(null);
+  // expo-updates already checks at launch, so that counts as the first check.
+  const lastCheckAtRef = useRef<number | null>(Date.now());
   const checkingRef = useRef(false);
+  // Once one is downloaded, the next cold start applies it: no need to keep asking this session.
+  const downloadedRef = useRef(false);
 
   useEffect(() => {
     if (!UPDATES_AVAILABLE) {
@@ -34,9 +37,14 @@ export function useCheckForUpdatesOnForeground(): void {
         lastCheckAtRef.current = Date.now();
         // A roll back to the build's own code is how a bad update gets pulled, so it downloads like an update.
         if (check.isAvailable || check.isRollBackToEmbedded) {
-          await Updates.fetchUpdateAsync();
+          const fetched = await Updates.fetchUpdateAsync();
+          if (fetched.isNew || fetched.isRollBackToEmbedded) {
+            downloadedRef.current = true;
+          }
         }
       } catch (error) {
+        // Try again on the next return rather than waiting out the interval.
+        lastCheckAtRef.current = null;
         console.warn('[updates] check or download failed', error);
       } finally {
         checkingRef.current = false;
@@ -44,7 +52,7 @@ export function useCheckForUpdatesOnForeground(): void {
     };
 
     const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
-      if (nextState !== 'active' || checkingRef.current) {
+      if (nextState !== 'active' || checkingRef.current || downloadedRef.current) {
         return;
       }
       if (shouldCheck(lastCheckAtRef.current, Date.now())) {
