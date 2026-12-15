@@ -37,6 +37,12 @@ interface MediaReactionSheetProps {
    * sheet's button, which says which one it does.
    */
   onToggle: () => void;
+  /**
+   * An add or remove of this GIF is still being written. The button then shows that it is working
+   * and can't be pressed (a second press would be refused), instead of looking ready. Its text
+   * stays one line, so the sheet doesn't change height.
+   */
+  pending?: boolean;
 }
 
 /**
@@ -44,7 +50,7 @@ interface MediaReactionSheetProps {
  * and one control: "React with this GIF" (primary) when you haven't, "Remove my reaction" (outline,
  * quieter) when you have, or the 10-GIF limit message instead of adding.
  */
-export function MediaReactionSheet({ visible, group, currentUserId, ownReactions, onClose, onToggle }: MediaReactionSheetProps) {
+export function MediaReactionSheet({ visible, group, currentUserId, ownReactions, onClose, onToggle, pending = false }: MediaReactionSheetProps) {
   const { theme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const usersMap = useAppSelector(selectAllUsersMapById);
@@ -115,13 +121,16 @@ export function MediaReactionSheet({ visible, group, currentUserId, ownReactions
         {action === 'add' || action === 'remove' ? (
           <Button
             variant={action === 'remove' ? 'outline' : 'primary'}
-            accessibilityLabel={action === 'remove' ? 'Remove my reaction with this GIF' : 'React with this GIF'}
+            disabled={pending}
+            accessibilityLabel={pending
+              ? 'Updating your reaction'
+              : action === 'remove' ? 'Remove my reaction with this GIF' : 'React with this GIF'}
             onPress={() => {
               onToggle();
               onClose();
             }}
           >
-            {action === 'remove' ? 'Remove my reaction' : 'React with this GIF'}
+            {pending ? 'Updating…' : action === 'remove' ? 'Remove my reaction' : 'React with this GIF'}
           </Button>
         ) : null}
         {action === 'limit' ? (

@@ -149,26 +149,40 @@ export function PostCard({ post, onNavigate, onLongPress, reactionPill: reaction
   // No footer when viewing own posts with no reactions (avoids dead space at the bottom of the card).
   const hasFooter = topReactions.length > 0 || hasGifReactions || !!isOtherUser;
 
-  const emojiStack = topReactions.length > 0 ? (
-    <View style={styles.reactionStack}>
-      {topReactions.map((emoji, i) => (
-        <View
-          key={emoji}
-          style={[
-            styles.reactionBubble,
-            {
-              marginLeft: i === 0 ? 0 : -8,
-              zIndex: topReactions.length - i,
-              backgroundColor: theme.card,
-              borderColor: theme.background,
-            },
-          ]}
-        >
-          <Text style={styles.reactionBubbleEmoji}>{emoji}</Text>
-        </View>
-      ))}
+  const emojiBubbles = topReactions.length > 0 ? topReactions.map((emoji, i) => (
+    <View
+      key={emoji}
+      style={[
+        styles.reactionBubble,
+        {
+          marginLeft: i === 0 ? 0 : -8,
+          zIndex: topReactions.length - i,
+          backgroundColor: theme.card,
+          borderColor: theme.background,
+        },
+      ]}
+    >
+      <Text style={styles.reactionBubbleEmoji}>{emoji}</Text>
     </View>
-  ) : null;
+  )) : null;
+  // With GIF chips beside them, the footer can't be one accessibility element (VoiceOver would merge
+  // the chips into it and a double-tap would open the post), so the bubbles become their own
+  // "opens the post" button there. Sighted taps are unchanged: a tap on either opens the post.
+  const emojiStack = emojiBubbles == null ? null : hasGifReactions ? (
+    <Pressable
+      onPress={onNavigate}
+      onLongPress={cardLongPressHandler}
+      delayLongPress={220}
+      accessibilityRole="button"
+      accessibilityLabel={`Reactions ${topReactions.join(', ')}`}
+      accessibilityHint="Opens the post."
+      style={styles.reactionStack}
+    >
+      {emojiBubbles}
+    </Pressable>
+  ) : (
+    <View style={styles.reactionStack}>{emojiBubbles}</View>
+  );
 
   return (
     <View style={[styles.cardWrapper, hasTierBadge && styles.cardWrapperBadged]}>
@@ -259,7 +273,14 @@ export function PostCard({ post, onNavigate, onLongPress, reactionPill: reaction
 
       {/* Tappable footer */}
       {hasFooter && (
-        <Pressable onPress={onNavigate} onLongPress={cardLongPressHandler} delayLongPress={220}>
+        <Pressable
+          onPress={onNavigate}
+          onLongPress={cardLongPressHandler}
+          delayLongPress={220}
+          // Its children are the elements when GIF chips are there (see `emojiStack`); the header
+          // above is the screen reader's way into the post.
+          accessible={!hasGifReactions}
+        >
           <View style={styles.footer}>
             {hasGifReactions ? (
               // GIF chips beside the emoji bubbles, 28pt tall like them, on one wrapping row. A chip

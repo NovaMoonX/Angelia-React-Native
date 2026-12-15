@@ -562,16 +562,42 @@ export default function FeedScreen() {
 
 	// "React with this GIF" / "Remove my reaction" in a feed GIF's sheet: the same optimistic toggle
 	// (and rollback) as post detail. Hitting the 10-GIF limit says so instead.
+	// Adding marks the "Quick tip" card used, but hiding it at once would pull the list up by the
+	// card's height under the person while the sheet closes. So it is only noted here and applied
+	// when the feed loses focus (below), when nobody is looking at the list.
+	const feedHintUsedPendingRef = useRef(false);
+	useFocusEffect(
+		useCallback(() => {
+			return () => {
+				if (feedHintUsedPendingRef.current) {
+					feedHintUsedPendingRef.current = false;
+					void markFeedReactionHintUsed();
+				}
+			};
+		}, [markFeedReactionHintUsed]),
+	);
+
+	// `<postId>:<klipy key>` of each GIF reaction being written. The thunk refuses a second toggle of
+	// the same GIF until the first settles, so the sheet's button shows it is working meanwhile.
+	const feedMediaTogglesInFlightRef = useRef(new Set<string>());
+	const [feedMediaTogglesInFlight, setFeedMediaTogglesInFlight] = useState<ReadonlySet<string>>(() => new Set());
 	const toggleFeedMediaReaction = useCallback(async (postId: string, gif: MediaReactionChoice) => {
+		const inFlightKey = `${postId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
+		if (feedMediaTogglesInFlightRef.current.has(inFlightKey)) return;
+		feedMediaTogglesInFlightRef.current.add(inFlightKey);
+		setFeedMediaTogglesInFlight(new Set(feedMediaTogglesInFlightRef.current));
 		try {
 			const result = await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
 			if (result.added && showFeedReactionHint) {
-				await markFeedReactionHintUsed();
+				feedHintUsedPendingRef.current = true;
 			}
 		} catch (err) {
 			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not update your reaction. Try again.' });
+		} finally {
+			feedMediaTogglesInFlightRef.current.delete(inFlightKey);
+			setFeedMediaTogglesInFlight(new Set(feedMediaTogglesInFlightRef.current));
 		}
-	}, [addToast, dispatch, markFeedReactionHintUsed, showFeedReactionHint]);
+	}, [addToast, dispatch, showFeedReactionHint]);
 
 	const isChannelFiltered = channelFilter.mode === 'specific' && channelFilter.specificIds.length > 0;
 	const isFilterTriggerActive = isChannelFiltered || expiringSoonMenuFilter;
@@ -1403,6 +1429,8 @@ export default function FeedScreen() {
 				currentUserId={currentUser?.id ?? null}
 				ownReactions={currentUser?.id ? previewedFeedMediaReaction?.post.mediaReactions?.[currentUser.id] : undefined}
 				onClose={closeFeedMediaReaction}
+				pending={previewedFeedMediaReaction != null
+					&& feedMediaTogglesInFlight.has(`${previewedFeedMediaReaction.post.id}:${previewedFeedMediaReaction.group.key}`)}
 				onToggle={() => {
 					if (previewedFeedMediaReaction) {
 						void toggleFeedMediaReaction(previewedFeedMediaReaction.post.id, previewedFeedMediaReaction.group.reaction);

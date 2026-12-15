@@ -865,10 +865,13 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ### GIF reactions in the feed
 
-- [ ] Feed, Alex on the seed: the card for `fixture-post-alex-snow` shows its emoji bubbles (❤️ 😍) and, on the same line after them, two GIF chips 28pt tall (the bubbles' height) with counts: the party swatch with 2 and Alex's accent outline, the hug swatch with 1. One 6pt gap between the bubbles and the first chip and between chips; the chips' centres line up with the bubbles'
+- [ ] Feed, **Jamie on the seed** (`jamie@angelia.test`; the feed hides your own posts, so Alex can't see his own card there): the card for `fixture-post-alex-snow` shows its emoji bubbles (❤️ 😍) and, on the same line after them, two GIF chips 28pt tall (the bubbles' height) with counts: the party swatch with 2 and Jamie's accent outline, the hug swatch (Sam's) with 1 and no outline. One 6pt gap between the bubbles and the first chip and between chips; the chips' centres line up with the bubbles'
 - [ ] A post whose only reactions are GIFs: its card shows the GIF chips (no "Be the first to react!")
 - [ ] A post with more than 3 GIFs: the card shows the 3 most-used and a "+N" pill; the post shows them all
 - [ ] Tap a feed GIF chip → the same sheet as post detail; add or remove from it, close it → the card's chip updates at once (optimistic) and the feed didn't scroll or open the post. Tap the card's footer beside the chips → opens the post; long-press it → the reaction pill, as before
+- [ ] iPhone VoiceOver, as Jamie on the seed: swiping through the `fixture-post-alex-snow` card lands on each GIF chip on its own ("Open GIF reaction, 2 people, including you") and on the emoji bubbles as "Reactions ❤️, 😍" ("Opens the post."); a double-tap on a chip opens its sheet, not the post. The header (name, time, text) still opens the post. A card with emoji bubbles only still reads as one element that opens the post
+- [ ] "Quick tip ✨" card still showing: add a GIF reaction from a feed sheet → the list under the card doesn't move while the sheet closes; the card is gone after you leave the feed and come back
+- [ ] Throttle the network (or use a slow emulator write), add a GIF from a feed sheet, then tap the same chip again at once → the button reads **Updating…** and is dimmed and not pressable until the write finishes; then it reads **Remove my reaction** (or **React with this GIF** if the add rolled back)
 - [ ] Reduce Motion: the feed's GIF thumbnails hold still. The KLIPY limit: feed thumbnails show the clock placeholder (no "GIFs are taking a break." line under a card)
 - [ ] Scroll a long feed fast with GIFs on several posts: no chip shows on the wrong post, and nothing stutters
 - [ ] A post you only reacted to with a GIF still counts as reacted: you can open its conversation and the feed's "unreacted" filters treat it as reacted
