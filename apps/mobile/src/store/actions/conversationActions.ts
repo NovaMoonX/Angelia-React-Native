@@ -43,6 +43,7 @@ import {
 import { deleteMessageImages } from '@/services/firebase/storage';
 import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
+import { userFacing } from '@/lib/errors/friendlyError';
 
 const pendingMessageReactionKeys = new Set<string>();
 
@@ -262,7 +263,7 @@ export const editMessage = createAsyncThunk(
 
     const trimmedText = text.trim();
     if (!trimmedText) {
-      return rejectWithValue('Message text cannot be empty');
+      return rejectWithValue(userFacing('Add a few words before sending.'));
     }
 
     const existingMessages = state.conversation.messagesByPost[postId] ?? [];
@@ -274,10 +275,10 @@ export const editMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only edit your own messages');
+      return rejectWithValue(userFacing('You can only edit your own messages.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be edited');
+      return rejectWithValue(userFacing("Messages from Angelia can't be edited."));
     }
 
     const previousText = targetMessage.text;
@@ -433,10 +434,10 @@ export const deleteConversationMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only delete your own messages');
+      return rejectWithValue(userFacing('You can only delete your own messages.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be deleted');
+      return rejectWithValue(userFacing("Messages from Angelia can't be deleted."));
     }
 
     dispatch(removeMessageOptimistic({ postId, messageId }));
@@ -480,10 +481,10 @@ export const removeConversationMessageImage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only unsend your own photos');
+      return rejectWithValue(userFacing('You can only unsend your own photos.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be changed');
+      return rejectWithValue(userFacing("Messages from Angelia can't be changed."));
     }
 
     const previousImages = targetMessage.images ?? [];

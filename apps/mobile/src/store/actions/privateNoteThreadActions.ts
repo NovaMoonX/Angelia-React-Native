@@ -30,6 +30,7 @@ import {
 } from '@/lib/message/messageImageUpload';
 import { deleteMessageImages } from '@/services/firebase/storage';
 import { isDemoActive } from './globalActions';
+import { userFacing } from '@/lib/errors/friendlyError';
 
 const pendingPrivateNoteReactionKeys = new Set<string>();
 
@@ -63,7 +64,7 @@ export const sendPrivateNoteReply = createAsyncThunk(
     const isParticipant =
       currentUser.id === note.hostId || currentUser.id === note.authorId;
     if (!isParticipant) {
-      return rejectWithValue('Not allowed to reply in this thread');
+      return rejectWithValue(userFacing("You can't reply in this conversation."));
     }
 
     const message: Message = {
@@ -151,7 +152,7 @@ export const editPrivateNoteThreadMessage = createAsyncThunk(
 
     const trimmedText = text.trim();
     if (!trimmedText) {
-      return rejectWithValue('Message text cannot be empty');
+      return rejectWithValue(userFacing('Add a few words before sending.'));
     }
 
     const existingMessages = selectPrivateNoteThreadMessages(state, postId, noteId);
@@ -160,7 +161,7 @@ export const editPrivateNoteThreadMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== currentUser.id) {
-      return rejectWithValue('You can only edit your own messages');
+      return rejectWithValue(userFacing('You can only edit your own messages.'));
     }
 
     const previousText = targetMessage.text;
@@ -259,7 +260,7 @@ export const deletePrivateNoteThreadMessageAction = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== currentUser.id) {
-      return rejectWithValue('You can only delete your own messages');
+      return rejectWithValue(userFacing('You can only delete your own messages.'));
     }
 
     dispatch(removePrivateNoteThreadMessageOptimistic({ postId, noteId, messageId }));
@@ -302,7 +303,7 @@ export const removePrivateNoteThreadMessageImage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== currentUser.id) {
-      return rejectWithValue('You can only unsend your own photos');
+      return rejectWithValue(userFacing('You can only unsend your own photos.'));
     }
 
     const previousImages = targetMessage.images ?? [];

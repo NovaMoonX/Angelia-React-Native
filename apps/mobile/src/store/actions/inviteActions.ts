@@ -19,6 +19,7 @@ import type {
 import { isDemoActive } from './globalActions';
 import { generateId } from '@/utils/generateId';
 import { dismissNotificationsByData } from '@/services/notifications';
+import { userFacing } from '@/lib/errors/friendlyError';
 
 // ── Respond to a channel join request ──────────────────────────────────────
 
@@ -94,7 +95,7 @@ export const sendJoinRequest = createAsyncThunk(
     const user = state.users.currentUser;
     if (!user) return rejectWithValue('User not authenticated');
     if (channelOwnerId === user.id) {
-      return rejectWithValue('You cannot request to join your own Circle.');
+      return rejectWithValue(userFacing('You cannot request to join your own Circle.'));
     }
 
     if (isDemoActive(getState)) {
@@ -106,7 +107,7 @@ export const sendJoinRequest = createAsyncThunk(
       (r) => r.channelId === channelId && r.status === 'pending',
     );
     if (existingPending) {
-      return rejectWithValue('You already have a pending join request for this circle.');
+      return rejectWithValue(userFacing('You already asked to join this Circle. Hang tight for the Host.'));
     }
 
     try {
@@ -197,22 +198,22 @@ export const sendCustomCircleInvite = createAsyncThunk(
       return c.id === channelId;
     });
     if (!channel) return rejectWithValue('Circle not found');
-    if (channel.ownerId !== user.id) return rejectWithValue('Only the Circle host can send invites.');
-    if (channel.isDaily) return rejectWithValue('Daily Circle invites are not supported here.');
-    if (!inviteCode.trim() || !channel.inviteCode) return rejectWithValue('This Circle does not have a valid invite code yet.');
-    if (targetUserId === user.id) return rejectWithValue('You cannot invite yourself.');
+    if (channel.ownerId !== user.id) return rejectWithValue(userFacing('Only the Circle Host can send invites.'));
+    if (channel.isDaily) return rejectWithValue(userFacing('Daily Circle invites are not supported here.'));
+    if (!inviteCode.trim() || !channel.inviteCode) return rejectWithValue(userFacing('This Circle does not have a valid invite code yet.'));
+    if (targetUserId === user.id) return rejectWithValue(userFacing('You cannot invite yourself.'));
     const isConnected = state.connections.connections.some((c) => {
       return c.userId === targetUserId;
     });
-    if (!isConnected) return rejectWithValue('You can only invite someone you are connected to.');
+    if (!isConnected) return rejectWithValue(userFacing('You can only invite someone you are connected to.'));
     if (channel.subscribers.includes(targetUserId)) {
-      return rejectWithValue('This person is already in your Circle.');
+      return rejectWithValue(userFacing('This person is already in your Circle.'));
     }
     const existingPendingInvite = state.invites.outgoingCircleInvites.find((request) => {
       return request.channelId === channelId && request.inviteeId === targetUserId && request.status === 'pending';
     });
     if (existingPendingInvite) {
-      return rejectWithValue('You already sent this person an invite for this Circle.');
+      return rejectWithValue(userFacing('You already sent this person an invite for this Circle.'));
     }
 
     if (isDemoActive(getState)) {

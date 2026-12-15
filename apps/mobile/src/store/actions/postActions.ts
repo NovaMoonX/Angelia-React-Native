@@ -70,6 +70,7 @@ import {
   removeJob,
 } from '@/lib/media/uploadQueue';
 import { isDemoActive } from './globalActions';
+import { userFacing } from '@/lib/errors/friendlyError';
 
 // ── Post notification helper ───────────────────────────────────────────────
 
@@ -881,7 +882,7 @@ export const editPostContent = createAsyncThunk(
     }
 
     if (existingPost.authorId !== user.id) {
-      return rejectWithValue('Only the author can edit this post');
+      return rejectWithValue(userFacing('Only the person who posted this can edit it.'));
     }
 
     const channelChanged = existingPost.channelId !== channelId;
