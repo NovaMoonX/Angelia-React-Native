@@ -15,6 +15,7 @@ import { MAX_FILE_SIZE_MB } from '@/models/constants';
 import { pushRouteWhenNavigatorReady } from '@/lib/pushRouteWhenReady';
 import { prepareSharedSession } from '@/lib/share/prepareSharedSession';
 import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
+import { skippedVideosNotice } from '@/lib/share/sharedFiles';
 
 /** Screens where the app is signing in, starting up or uploading: a shared post waits until they are done. */
 const SETTLING_PATHS = new Set([
@@ -88,9 +89,14 @@ export function ShareIntentHandler() {
           }
           return;
         }
+        const videoNotice = skippedVideosNotice(session.skippedVideos);
         if (session.tooLargeCount > 0) {
-          addToast({ type: 'warning', title: `${session.tooLargeCount} file(s) skipped — over ${MAX_FILE_SIZE_MB}MB` });
-        } else {
+          addToast({ type: 'warning', title: `${session.tooLargeCount} photo(s) skipped — over ${MAX_FILE_SIZE_MB}MB` });
+        }
+        if (videoNotice) {
+          addToast({ type: 'warning', ...videoNotice });
+        }
+        if (session.tooLargeCount === 0 && !videoNotice) {
           addToast({ type: 'warning', title: 'Angelia can only take photos and videos from the share sheet' });
         }
       })

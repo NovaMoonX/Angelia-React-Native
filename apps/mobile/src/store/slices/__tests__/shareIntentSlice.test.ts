@@ -16,6 +16,7 @@ const session = (id: string, ownerUid: string | null): SharedPostSession => ({
   media: [],
   overLimitCount: 0,
   tooLargeCount: 0,
+  skippedVideos: [],
   unsupportedCount: 0,
 });
 

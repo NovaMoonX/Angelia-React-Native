@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  checkSharedVideo,
   shareContainerUris,
   sharedFilesToMediaFiles,
+  skippedVideosNotice,
   splitShareContainerFiles,
-  withJpegContent,
+  withCompressedContent,
   type SharedFile,
 } from '../sharedFiles';
 
@@ -122,15 +124,145 @@ describe('sharedFilesToMediaFiles', () => {
 
   it('returns nothing for nothing', () => {
     const result = sharedFilesToMediaFiles([], { now: NOW });
-    assert.deepEqual(result, { media: [], overLimitCount: 0, tooLargeCount: 0, unsupportedCount: 0 });
+    assert.deepEqual(result, { media: [], overLimitCount: 0, tooLargeCount: 0, skippedVideos: [], unsupportedCount: 0 });
   });
 });
 
-describe('withJpegContent', () => {
+describe('sharedFilesToMediaFiles: videos', () => {
+  const MB = 1024 * 1024;
+  const video = (over: Partial<SharedFile> = {}): SharedFile =>
+    file({ mimeType: 'video/mp4', fileName: 'clip.mp4', path: 'file:///cache/clip.mp4', size: 20 * MB, duration: 30_000, ...over });
+
+  it('keeps a video well over the photo size limit, as the gallery does', () => {
+    const result = sharedFilesToMediaFiles([video({ size: 100 * MB })], { now: NOW });
+    assert.equal(result.media.length, 1);
+    assert.equal(result.tooLargeCount, 0);
+    assert.deepEqual(result.skippedVideos, []);
+  });
+
+  it('leaves out a video longer than the limit (60 s, plus the grace) and says why', () => {
+    const result = sharedFilesToMediaFiles([video({ duration: 134_000 })], { now: NOW });
+    assert.equal(result.media.length, 0);
+    assert.equal(result.tooLargeCount, 0);
+    assert.equal(result.skippedVideos.length, 1);
+    assert.equal(result.skippedVideos[0].problem.kind, 'too_long');
+    assert.equal(result.skippedVideos[0].name, 'clip.mp4');
+    assert.match(result.skippedVideos[0].problem.message, /2:14/);
+    assert.match(result.skippedVideos[0].problem.message, /Trim it in Photos/);
+  });
+
+  it('keeps a video of exactly 60 seconds', () => {
+    assert.equal(sharedFilesToMediaFiles([video({ duration: 60_000 })], { now: NOW }).media.length, 1);
+  });
+
+  it('leaves out a video over 150 MB', () => {
+    const result = sharedFilesToMediaFiles([video({ size: 151 * MB })], { now: NOW });
+    assert.equal(result.media.length, 0);
+    assert.equal(result.skippedVideos[0].problem.kind, 'too_large');
+  });
+
+  it('points Android people to their gallery app when a video is too long', () => {
+    const result = sharedFilesToMediaFiles([video({ duration: 90_000 })], { now: NOW, platform: 'android' });
+    assert.match(result.skippedVideos[0].problem.message, /gallery app/);
+  });
+
+  it('keeps a video whose length the source did not report, to be checked once it is opened', () => {
+    const result = sharedFilesToMediaFiles([video({ duration: null })], { now: NOW });
+    assert.equal(result.media.length, 1);
+    assert.deepEqual(result.skippedVideos, []);
+  });
+
+  it('does not name a video by a bare media id', () => {
+    const result = sharedFilesToMediaFiles([video({ duration: 90_000, fileName: '1000012345.mp4' })], { now: NOW });
+    assert.equal(result.skippedVideos[0].name, null);
+  });
+
+  it('does not count a skipped video against the file limit', () => {
+    const files = [video({ duration: 90_000 }), file({ fileName: 'b.jpg', path: 'file:///b.jpg' })];
+    const result = sharedFilesToMediaFiles(files, { limit: 1, now: NOW });
+    assert.deepEqual(result.media.map((m) => m.name), ['b.jpg']);
+    assert.equal(result.overLimitCount, 0);
+  });
+});
+
+describe('checkSharedVideo', () => {
+  const MB = 1024 * 1024;
+
+  it('passes a short, small video', () => {
+    assert.equal(checkSharedVideo({ durationMs: 12_000, sizeBytes: 5 * MB }), null);
+  });
+
+  it('refuses an opened video with no length as unreadable', () => {
+    const problem = checkSharedVideo({
+      durationMs: null,
+      sizeBytes: 5 * MB,
+      opened: { readDurationSeconds: null, thumbnailOk: true },
+    });
+    assert.equal(problem?.kind, 'unreadable');
+  });
+
+  it('uses the length read from the opened file when the source gave none', () => {
+    const problem = checkSharedVideo({
+      durationMs: null,
+      sizeBytes: 5 * MB,
+      opened: { readDurationSeconds: 95, thumbnailOk: true },
+    });
+    assert.equal(problem?.kind, 'too_long');
+  });
+
+  it('refuses an opened video with no thumbnail as unreadable', () => {
+    const problem = checkSharedVideo({
+      durationMs: 10_000,
+      sizeBytes: 5 * MB,
+      opened: { readDurationSeconds: 10, thumbnailOk: false },
+    });
+    assert.equal(problem?.kind, 'unreadable');
+  });
+
+  it('prefers the length the source reported', () => {
+    const problem = checkSharedVideo({
+      durationMs: 10_000,
+      sizeBytes: 5 * MB,
+      opened: { readDurationSeconds: 95, thumbnailOk: true },
+    });
+    assert.equal(problem, null);
+  });
+});
+
+describe('skippedVideosNotice', () => {
+  const tooLong = { kind: 'too_long' as const, message: 'This video is 2:14. Videos can be up to 1 minute.' };
+
+  it('says nothing when no video was skipped', () => {
+    assert.equal(skippedVideosNotice([]), null);
+  });
+
+  it('names the one video and what is wrong with it', () => {
+    assert.deepEqual(skippedVideosNotice([{ name: 'clip.mp4', problem: tooLong }]), {
+      title: 'Video skipped — clip.mp4',
+      description: tooLong.message,
+    });
+  });
+
+  it('leaves the name out when it is not a recognisable one', () => {
+    assert.equal(skippedVideosNotice([{ name: null, problem: tooLong }])?.title, 'Video skipped');
+  });
+
+  it('counts several and states the limits', () => {
+    const notice = skippedVideosNotice([
+      { name: 'a.mp4', problem: tooLong },
+      { name: null, problem: tooLong },
+    ]);
+    assert.equal(notice?.title, '2 videos skipped');
+    assert.match(notice?.description ?? '', /1.minute/);
+    assert.match(notice?.description ?? '', /150.MB/);
+  });
+});
+
+describe('withCompressedContent', () => {
   const heic = { uri: 'file:///cache/IMG_1.HEIC', name: 'IMG_1.HEIC', type: 'image/heic', caption: null };
 
-  it('follows a re-encoded photo: new uri, image/jpeg, .jpg name', () => {
-    assert.deepEqual(withJpegContent(heic, 'file:///cache/out.jpg'), {
+  it('follows a photo re-encoded as a JPEG: new uri, image/jpeg, .jpg name', () => {
+    assert.deepEqual(withCompressedContent(heic, { uri: 'file:///cache/out.jpg', mimeType: 'image/jpeg' }), {
       uri: 'file:///cache/out.jpg',
       name: 'IMG_1.jpg',
       type: 'image/jpeg',
@@ -138,8 +270,30 @@ describe('withJpegContent', () => {
     });
   });
 
+  it('keeps a transparent photo a PNG', () => {
+    const png = { uri: 'file:///cache/a.png', name: 'a.png', type: 'image/png', caption: null };
+    assert.deepEqual(withCompressedContent(png, { uri: 'file:///cache/out.png', mimeType: 'image/png' }), {
+      uri: 'file:///cache/out.png',
+      name: 'a.png',
+      type: 'image/png',
+      caption: null,
+    });
+  });
+
+  it('leaves a GIF exactly as it was (compressImage passes it through)', () => {
+    const gif = { uri: 'file:///cache/party.gif', name: 'party.gif', type: 'image/gif', caption: null };
+    assert.equal(withCompressedContent(gif, { uri: gif.uri, mimeType: 'image/gif' }), gif);
+  });
+
   it('leaves the file alone when compression changed nothing', () => {
-    assert.equal(withJpegContent(heic, heic.uri), heic);
+    assert.equal(withCompressedContent(heic, { uri: heic.uri, mimeType: heic.type }), heic);
+  });
+
+  it('renames when the file is kept but its real type differs from the declared one', () => {
+    const mislabeled = { uri: 'file:///cache/a.jpg', name: 'a.jpg', type: 'image/jpeg', caption: null };
+    const result = withCompressedContent(mislabeled, { uri: mislabeled.uri, mimeType: 'image/png' });
+    assert.equal(result.type, 'image/png');
+    assert.equal(result.name, 'a.png');
   });
 });
 

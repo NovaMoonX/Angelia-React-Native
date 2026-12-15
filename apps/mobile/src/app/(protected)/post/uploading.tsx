@@ -290,11 +290,8 @@ export default function PostUploadingScreen() {
         clearTimeout(revealTimer);
         clearTimeout(bgTimer);
 
-        // The shared composer is gone and the post never reached the upload queue, so nothing will
-        // use the files the share left in the app's share container (anything else is ignored).
-        if (isFromShare) {
-          void deleteSharedFiles(media.map((file) => { return file.uri; }));
-        }
+        // A shared post keeps its files in the app's share container while the error screen is up:
+        // "Try again" uploads them again. They go when the post is discarded (or posted: the upload queue).
         // Plain words, never the raw error text ("[storage/unauthorized] ...").
         const described = describeUploadFailure(err, { isEdit: isEditMode, hasMedia: media.length > 0 });
 
@@ -327,6 +324,16 @@ export default function PostUploadingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
 
+  // The share container copies a post from the share sheet still holds (anything else is ignored).
+  // Deleted only once the post is given up on; "Try again" needs them.
+  const deleteSharedPostFiles = () => {
+    if (!isFromShare) return;
+    const media: MediaFile[] = (() => {
+      try { return JSON.parse(params.mediaJson || '[]') as MediaFile[]; } catch { return []; }
+    })();
+    void deleteSharedFiles(media.map((file) => { return file.uri; }));
+  };
+
   // Try again: run the same upload from the top, right here.
   const handleTryAgain = () => {
     // End the previous attempt's timers first, so it can't send the person to the feed mid-retry.
@@ -339,17 +346,21 @@ export default function PostUploadingScreen() {
     cleanupRef.current = startUpload();
   };
 
-  // Discard: drop the draft (after asking) and go to the feed.
+  // Discard: drop the draft (after asking) and go to the feed. A post from the share sheet never
+  // touched the saved draft, so its discard leaves the draft alone and only drops the shared files.
   const handleDiscard = async () => {
     const ok = await confirm({
       title: isEditMode ? 'Discard your edits?' : 'Discard this post?',
-      message: isEditMode ? 'Your changes won\'t be saved.' : 'Your draft will be removed.',
+      message: isEditMode
+        ? 'Your changes won\'t be saved.'
+        : isFromShare ? 'The photos and videos you shared won\'t be saved.' : 'Your draft will be removed.',
       destructive: true,
     });
     if (!ok) return;
-    if (!isEditMode && currentUserId) {
+    if (!isEditMode && !isFromShare && currentUserId) {
       await AsyncStorage.removeItem(POST_CREATE_DRAFT_KEY(currentUserId)).catch(() => {});
     }
+    deleteSharedPostFiles();
     navigateToFeed();
   };
 
@@ -443,7 +454,11 @@ export default function PostUploadingScreen() {
             // A refusal can't be fixed by trying again; the person can go back and change the post.
             <Pressable
               style={[styles.button, { backgroundColor: theme.muted }]}
-              onPress={() => router.back()}
+              onPress={() => {
+                // The shared composer was replaced by this screen, so there is no post to go back to.
+                deleteSharedPostFiles();
+                router.back();
+              }}
               accessibilityRole="button"
             >
               <Text style={[styles.buttonText, { color: theme.foreground }]}>Back to my post</Text>

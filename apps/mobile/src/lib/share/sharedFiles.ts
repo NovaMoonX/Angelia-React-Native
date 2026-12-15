@@ -1,6 +1,14 @@
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
 import { isGifMimeType, resolveImageMimeType } from '@/lib/media/gif';
+import { withExtensionForMimeType } from '@/lib/media/imageFormat';
+import {
+  checkVideo,
+  meaningfulFileName,
+  pickerDurationToSeconds,
+  videoLimitsHint,
+  type VideoProblem,
+} from '@/lib/media/videoLimits';
 
 /**
  * One file handed to Angelia from the system share sheet. This is the shape expo-share-intent
@@ -15,6 +23,13 @@ export interface SharedFile {
   width: number | null;
   height: number | null;
   duration: number | null;
+}
+
+/** A shared video left out because it is too long or big, or can't be opened (see `checkVideo`). */
+export interface SkippedVideo {
+  /** The file's own name, or null when the source gave none a person would recognise. */
+  name: string | null;
+  problem: VideoProblem;
 }
 
 /** A shared post being set up: the files that arrived, plus what was left out and why. */
@@ -34,8 +49,10 @@ export interface SharedPostSession {
   media: MediaFile[];
   /** Photos and videos beyond the composer's file limit (the first ones are kept). */
   overLimitCount: number;
-  /** Files over the composer's per-file size limit. */
+  /** Photos and GIFs over the composer's per-file size limit. */
   tooLargeCount: number;
+  /** Videos over the video limits (length, size) or that can't be opened; the gallery refuses the same ones. */
+  skippedVideos: SkippedVideo[];
   /** Anything that is not a photo, GIF or video. */
   unsupportedCount: number;
 }
@@ -47,14 +64,17 @@ export interface SharedFilesResult {
   media: MediaFile[];
   overLimitCount: number;
   tooLargeCount: number;
+  skippedVideos: SkippedVideo[];
   unsupportedCount: number;
 }
 
 interface ConvertOptions {
   /** Most files the composer takes. Defaults to the composer's limit. */
   limit?: number;
-  /** Largest single file, in MB. Defaults to the composer's limit. */
+  /** Largest single photo or GIF, in MB. Defaults to the composer's limit. Videos have their own limits. */
   maxFileMb?: number;
+  /** `Platform.OS`; only decides where a "too long" video's advice says to trim. */
+  platform?: string;
   /** Stamp used for names when the sharing app gives none. */
   now?: number;
 }
@@ -112,13 +132,46 @@ export function splitShareContainerFiles(
 }
 
 /**
+ * What's wrong with a shared video (same limits and wording as the gallery), or null when it's fine.
+ * The share sheet reports the length in milliseconds. Before the video is opened (`opened` false)
+ * an unknown length is let through; once it has been opened, `readDurationSeconds` stands in for a
+ * missing one and a clip with no length or no thumbnail is refused as unreadable.
+ */
+export function checkSharedVideo(facts: {
+  durationMs: number | null;
+  sizeBytes: number | null;
+  platform?: string;
+  opened?: { readDurationSeconds: number | null; thumbnailOk: boolean };
+}): VideoProblem | null {
+  const { durationMs, sizeBytes, platform, opened } = facts;
+  return checkVideo({
+    durationSeconds: pickerDurationToSeconds(durationMs) ?? opened?.readDurationSeconds ?? null,
+    sizeBytes,
+    thumbnailOk: opened ? opened.thumbnailOk : undefined,
+    requireDuration: opened != null,
+    platform,
+  });
+}
+
+/** A toast for videos that were left out: what is wrong when there is one, the limits when there are several. */
+export function skippedVideosNotice(skipped: SkippedVideo[]): { title: string; description: string } | null {
+  if (skipped.length === 0) return null;
+  if (skipped.length === 1) {
+    const [only] = skipped;
+    return { title: only.name ? `Video skipped — ${only.name}` : 'Video skipped', description: only.problem.message };
+  }
+  return { title: `${skipped.length} videos skipped`, description: videoLimitsHint() };
+}
+
+/**
  * Converts what the share sheet delivered into the composer's `MediaFile`s, the way the gallery
  * picker builds them: the original file (name, size, mime type; GIFs keep `image/gif`), no caption.
  * Videos still need a thumbnail and photos a compression pass; those need native modules, so
  * `prepareSharedSession` does them after this.
  *
- * Files that are not photos or videos, or are over the size limit, are counted and left out. The
- * rest keep their order, and the first `limit` are kept.
+ * Files that are not photos or videos, photos and GIFs over the size limit, and videos over the video
+ * limits (length, size) are counted and left out. A video whose length the source didn't report is
+ * kept here and checked once it is opened. The rest keep their order, and the first `limit` are kept.
  */
 export function sharedFilesToMediaFiles(
   files: SharedFile[],
@@ -130,6 +183,7 @@ export function sharedFilesToMediaFiles(
 
   let unsupportedCount = 0;
   let tooLargeCount = 0;
+  const skippedVideos: SkippedVideo[] = [];
   const accepted: MediaFile[] = [];
 
   files.forEach((file, index) => {
@@ -138,7 +192,13 @@ export function sharedFilesToMediaFiles(
       unsupportedCount += 1;
       return;
     }
-    if (file.size != null && file.size > maxBytes) {
+    if (kind === 'video') {
+      const problem = checkSharedVideo({ durationMs: file.duration, sizeBytes: file.size, platform: options.platform });
+      if (problem) {
+        skippedVideos.push({ name: meaningfulFileName(file.fileName), problem });
+        return;
+      }
+    } else if (file.size != null && file.size > maxBytes) {
       tooLargeCount += 1;
       return;
     }
@@ -167,22 +227,24 @@ export function sharedFilesToMediaFiles(
     media: accepted.slice(0, limit),
     overLimitCount: Math.max(0, accepted.length - limit),
     tooLargeCount,
+    skippedVideos,
     unsupportedCount,
   };
 }
 
 /**
- * The same file after it was re-encoded as a JPEG (a still photo that was resized and compressed):
- * the type and the name's extension follow the new content. GIFs and videos are never passed in.
+ * The same file after `compressImage`: the uri, type and the name's extension follow what it
+ * returned (an opaque still becomes a JPEG, a transparent one stays PNG/WebP, a GIF is passed
+ * through untouched and stays a GIF). Videos are never passed in.
  */
-export function withJpegContent(file: MediaFile, uri: string): MediaFile {
-  if (uri === file.uri) {
+export function withCompressedContent(file: MediaFile, compressed: { uri: string; mimeType: string }): MediaFile {
+  if (compressed.uri === file.uri && compressed.mimeType === file.type) {
     return file;
   }
   return {
     ...file,
-    uri,
-    type: 'image/jpeg',
-    name: file.name.replace(/\.[A-Za-z0-9]+$/, '') + '.jpg',
+    uri: compressed.uri,
+    type: compressed.mimeType,
+    name: withExtensionForMimeType(file.name, compressed.mimeType),
   };
 }

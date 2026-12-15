@@ -912,7 +912,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ### Setup
 
-- Put on the device: 1 photo, 6+ photos, a short video, a GIF, and a file over 10 MB (a long video works).
+- Put on the device: 1 photo, 6+ photos, a short video, a GIF, a photo over 10 MB, and a video over 1 minute.
 - To start from a known draft: open a new post, type "my draft", leave it with the system back (it auto-saves).
 
 ### Share one photo, many photos, a video, a GIF
@@ -924,7 +924,11 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Share a video → attached with its thumbnail; Post → plays on the post
 - [ ] Share a GIF → attached; the post's GIF stays animated (not a still)
 - [ ] Share a photo and a video together → both attached, in order
-- [ ] Share a file over 10 MB → skipped with the "over 10MB" notice; if it was the only file, no post opens
+- [ ] Share a photo over 10 MB → skipped with the "over 10MB" notice; if it was the only file, no post opens
+- [ ] Share a video of 20-100 MB that is under a minute → attached (the 10 MB limit is for photos and GIFs only)
+- [ ] Share a video over 1 minute (or over 150 MB) → skipped with a notice that says how long it is / how to trim; if it was the only file, no post opens
+- [ ] Select 6 photos and share → all 6 reach the app on iPhone (the first 5 attached)
+- [ ] Posting fails (airplane mode) from a shared post → "Try again" posts the same photos once back online; Discard leaves the saved draft alone
 - [ ] Share from another app (Safari image, Files) → same
 - [ ] iPhone: the share sheet shows "Angelia Share" with the app icon; Android: "Angelia" is in the share list
 

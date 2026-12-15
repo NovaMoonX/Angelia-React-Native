@@ -8,7 +8,7 @@ Branch: `feature/share-intent`. Testing: [apps/mobile/TESTING.md → Feature 22]
 |---|---|
 | Share sheet | Angelia is an option when sharing photos, GIFs and videos from Photos / Gallery / Files and other apps. Not text or links |
 | Opening | Choosing it opens a new post with those files attached; the person picks a Circle, adds words and posts as usual |
-| Limits | The composer's own: 5 files, 10 MB each. The first 5 are attached and the usual "Maximum 5 files" notice shows; files over 10 MB are skipped with the usual "skipped" notice |
+| Limits | The composer's own: 5 files; photos and GIFs up to 10 MB each, videos up to 60 seconds and 150 MB (`checkVideo`, as the gallery). The first 5 are attached and the usual "Maximum 5 files" notice shows; a photo over 10 MB, or a video over its limits or that can't be opened, is skipped with a notice saying why |
 | Posts already in progress | Never touched. See "Draft rules" |
 | Signed out | The shared files are held until sign-in completes, then the new post opens |
 | App state | Works from a cold start and from the background |
@@ -35,7 +35,7 @@ How it is kept apart: `post/new?shareId=<id>` switches the composer to share mod
 
 1. **iOS:** the share extension (target `AngeliaShare`) copies the files into the App Group container and opens `angelia://dataUrl=angeliaShareKey`. `src/app/+native-intent.tsx` sends that link to `src/app/share-intent.tsx`, a blank placeholder route that dismisses itself (back to what was open, or `/` on a cold start) so the link never lands on "not found".
    **Android:** the main activity has `SEND` and `SEND_MULTIPLE` intent filters for `image/*` and `video/*`; the library reads the intent when the app comes to the foreground.
-2. `ShareIntentProvider` (outermost in `src/app/_layout.tsx`) receives the files. `ShareIntentHandler` (`src/components/ShareIntentHandler.tsx`) captures them: `prepareSharedSession` converts them (`sharedFilesToMediaFiles`), makes a thumbnail for each video and compresses each still photo (GIFs are left alone so they stay animated), and stores a session in `shareIntentSlice`. The library's own copy is cleared at once, so a backgrounded app (Google sign-in does that) can't lose them.
+2. `ShareIntentProvider` (outermost in `src/app/_layout.tsx`) receives the files. `ShareIntentHandler` (`src/components/ShareIntentHandler.tsx`) captures them: `prepareSharedSession` converts them (`sharedFilesToMediaFiles`), opens each video for its thumbnail and checks it against the video limits, and compresses each still photo with `compressImage` (it leaves GIFs alone so they stay animated; the file's name and type follow what it returns), and stores a session in `shareIntentSlice`. The library's own copy is cleared at once, so a backgrounded app (Google sign-in does that) can't lose them.
 3. The handler **waits** until someone is signed in with a finished profile and the app is out of the start screen, sign-in screens and the upload screen (so nothing replaces the new post afterwards), then pushes `post/new?shareId=<id>`.
    The push is marked done (`shareOpened`) only after it succeeds, so a push that throws is retried instead of abandoning the share.
 4. The shared session ends when the post is posted or discarded (`shareSessionEnded`).
@@ -111,3 +111,11 @@ Older app versions have no share extension or intent filter, so they simply don'
 ## Manual tests
 
 See `apps/mobile/TESTING.md` → Feature 22.
+
+## Patched library (`apps/mobile/patches/expo-share-intent+6.1.1.patch`)
+
+Applied by the existing `postinstall` (patch-package), so `expo prebuild` writes the patched share extension.
+
+- **iOS, several files dropped.** The library's `ShareExtensionViewController.swift` ran `handleImages` and `handleVideos` in `Task.detached`, so the loop's `await` returned at once and the item with the last index saved the list and opened the app before slower items had finished copying (6 photos arrived as 3). Both now wait for their copy to finish before the loop moves on. A video whose thumbnail can't be made no longer ends the loop without opening the app.
+- **iOS, thumbnail left behind.** Each video's thumbnail (made for the duration lookup; the app makes its own) is deleted from the App Group once the file is made.
+- **Android, crash on an unreadable source.** `ExpoShareIntentModule.getFileInfo` used `!!` on the file query and mime type, and read the video's size and length without a guard. An unreadable source now comes back with empty fields (and is left out by `sharedFilesToMediaFiles`) instead of crashing the app.
