@@ -27,6 +27,9 @@ import { selectChannelsRevision } from '@/store/slices/channelsSlice';
 import { ensurePostLeaveSuggestionsLoaded, selectPostLeaveSuggestionsEntry } from '@/store/slices/postLeaveSuggestionsSlice';
 import { usePostComments } from '@/hooks/usePostComments';
 import { useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { useDraftScopes } from '@/hooks/useDraftScopes';
+import { DraftTag, withDraftLabel } from '@/components/DraftTag';
+import { hasAnyPrivateNoteThreadDraft, hasConversationDraft, hasNewPrivateNoteDraft } from '@/lib/drafts';
 import { usePrivateNotes } from '@/hooks/usePrivateNotes';
 import { usePrivateNoteThreadsForPost } from '@/hooks/usePrivateNoteThreadsForPost';
 import { usePrivateNoteUnreadForPost } from '@/hooks/usePrivateNoteUnreadForPost';
@@ -93,6 +96,7 @@ export default function PostDetailScreen() {
 	const outgoingJoinRequests = useAppSelector((state) => state.invites.outgoing);
 	const { comments: postComments } = usePostComments({ postId: id });
 	const currentUserId = currentUser?.id ?? '';
+	const draftScopes = useDraftScopes();
 
 	// Determine host role before hook calls (hooks must be unconditional)
 	const isHost = currentUser?.id === post?.authorId;
@@ -522,6 +526,15 @@ export default function PostDetailScreen() {
 		? unreadHighlightBorderColor
 		: theme.mutedForeground;
 
+	// Entries that lead to a composer holding an unsent message get a "Draft" tag.
+	const hasConversationDraftTag = canAccessConversation && hasConversationDraft(draftScopes, post.id);
+	const hasNewNoteDraftTag = hasNewPrivateNoteDraft(draftScopes, post.id);
+	const hasNoteThreadDraftTag = hasAnyPrivateNoteThreadDraft(draftScopes, post.id);
+	const conversationPillLabel =
+		canAccessConversation && messageCount > 0
+			? `${messageCount} message${messageCount !== 1 ? 's' : ''}`
+			: 'Conversation';
+
 	const visitorSentNotesLabel = (() => {
 		const base = `Your ${sentNotes.length} note${sentNotes.length !== 1 ? 's' : ''}`;
 		if (hasUnreadPrivateNoteReplies) {
@@ -763,6 +776,7 @@ export default function PostDetailScreen() {
 									: theme.border,
 							},
 						]}
+						accessibilityLabel={withDraftLabel(visitorSentNotesLabel, hasNoteThreadDraftTag)}
 						onPress={() =>
 							router.push({
 								pathname: '/(protected)/private-notes-sender/[postId]',
@@ -780,18 +794,21 @@ export default function PostDetailScreen() {
 								<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
 							)}
 						</View>
-						<Text
-							style={[
-								styles.sentNotesBadgeText,
-								{
-									color: privateNoteHighlightActive
-										? unreadHighlightBorderColor
-										: theme.mutedForeground,
-								},
-							]}
-						>
-							{visitorSentNotesLabel}
-						</Text>
+						<View style={styles.sentNotesLabelRow}>
+							<Text
+								style={[
+									styles.sentNotesBadgeText,
+									{
+										color: privateNoteHighlightActive
+											? unreadHighlightBorderColor
+											: theme.mutedForeground,
+									},
+								]}
+							>
+								{visitorSentNotesLabel}
+							</Text>
+							{hasNoteThreadDraftTag ? <DraftTag /> : null}
+						</View>
 						<Feather
 							name='chevron-right'
 							size={14}
@@ -825,13 +842,23 @@ export default function PostDetailScreen() {
 						<Pressable
 							style={[
 								styles.secondaryAction,
+								hasNewNoteDraftTag && styles.secondaryActionWithDraft,
 								{ backgroundColor: theme.card, borderColor: theme.border },
 							]}
+							accessibilityLabel={withDraftLabel('Private Note', hasNewNoteDraftTag)}
 							onPress={() => setNoteModalVisible(true)}
 						>
 							<View style={styles.secondaryActionContent}>
 								<Feather name='mail' size={15} color={theme.mutedForeground} />
-								<Text style={[styles.secondaryActionText, { color: theme.mutedForeground }]}>Private Note</Text>
+								<View style={styles.secondaryActionLabelRow}>
+									<Text
+										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: theme.mutedForeground }]}
+										numberOfLines={1}
+									>
+										Private Note
+									</Text>
+									{hasNewNoteDraftTag ? <DraftTag /> : null}
+								</View>
 							</View>
 						</Pressable>
 					)}
@@ -840,8 +867,10 @@ export default function PostDetailScreen() {
 						<Pressable
 							style={[
 								styles.secondaryAction,
+								hasNoteThreadDraftTag && styles.secondaryActionWithDraft,
 								{ backgroundColor: theme.card, borderColor: hostPrivateNotesBorderColor },
 							]}
+							accessibilityLabel={withDraftLabel(`Private Notes (${privateNotes.length})`, hasNoteThreadDraftTag)}
 							onPress={() =>
 								router.push({
 									pathname: '/(protected)/private-notes-host/[postId]',
@@ -856,12 +885,16 @@ export default function PostDetailScreen() {
 										<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
 									)}
 								</View>
-								<Text
-									style={[styles.secondaryActionText, { color: hostPrivateNotesTextColor }]}
-									numberOfLines={1}
-								>
-									{`Private Notes (${privateNotes.length})`}
-								</Text>
+								<View style={styles.secondaryActionLabelRow}>
+									<Text
+										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: hostPrivateNotesTextColor }]}
+										numberOfLines={1}
+									>
+										{/* The count is dropped beside the tag: with it the label doesn't fit the pill. */}
+										{hasNoteThreadDraftTag ? 'Private Notes' : `Private Notes (${privateNotes.length})`}
+									</Text>
+									{hasNoteThreadDraftTag ? <DraftTag /> : null}
+								</View>
 							</View>
 						</Pressable>
 					)}
@@ -869,12 +902,14 @@ export default function PostDetailScreen() {
 					<Pressable
 						style={[
 							styles.secondaryAction,
+							hasConversationDraftTag && styles.secondaryActionWithDraft,
 							{
 								backgroundColor: theme.card,
 								borderColor: theme.border,
 								opacity: canAccessConversation ? 1 : 0.55,
 							},
 						]}
+						accessibilityLabel={withDraftLabel(conversationPillLabel, hasConversationDraftTag)}
 						onPress={
 							canAccessConversation
 								? () =>
@@ -897,11 +932,15 @@ export default function PostDetailScreen() {
 									<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
 								)}
 							</View>
-							<Text style={[styles.secondaryActionText, { color: theme.mutedForeground }]}>
-								{canAccessConversation && messageCount > 0
-									? `${messageCount} message${messageCount !== 1 ? 's' : ''}`
-									: 'Conversation'}
-							</Text>
+							<View style={styles.secondaryActionLabelRow}>
+								<Text
+									style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: theme.mutedForeground }]}
+									numberOfLines={1}
+								>
+									{conversationPillLabel}
+								</Text>
+								{hasConversationDraftTag ? <DraftTag /> : null}
+							</View>
 						</View>
 					</Pressable>
 
@@ -1214,8 +1253,14 @@ const styles = StyleSheet.create({
 		paddingVertical: 12,
 		paddingHorizontal: 14,
 	},
-	sentNotesBadgeText: {
+	sentNotesLabelRow: {
 		flex: 1,
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 6,
+	},
+	sentNotesBadgeText: {
+		flexShrink: 1,
 		fontSize: 14,
 		fontWeight: '500',
 	},
@@ -1234,7 +1279,12 @@ const styles = StyleSheet.create({
 		paddingVertical: 11,
 		paddingHorizontal: 12,
 	},
+	// A pill showing the "Draft" tag gives up 4pt of side padding per side so its label still fits.
+	secondaryActionWithDraft: {
+		paddingHorizontal: 8,
+	},
 	secondaryActionContent: {
+		flexShrink: 1,
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
@@ -1282,6 +1332,16 @@ const styles = StyleSheet.create({
 	secondaryActionText: {
 		fontSize: 14,
 		fontWeight: '500',
+	},
+	// A label (and the "Draft" tag after it) shrinks with an ellipsis before it can push the pill wider.
+	secondaryActionLabelRow: {
+		flexShrink: 1,
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 6,
+	},
+	secondaryActionLabel: {
+		flexShrink: 1,
 	},
 });
 

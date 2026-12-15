@@ -9,6 +9,8 @@ import { useAppSelector } from '@/store/hooks';
 import { selectPostById } from '@/store/slices/postsSlice';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { useTheme } from '@/hooks/useTheme';
+import { useDraftScopes } from '@/hooks/useDraftScopes';
+import { hasPrivateNoteThreadDraft } from '@/lib/drafts';
 import { usePrivateNotes } from '@/hooks/usePrivateNotes';
 import { usePrivateNoteThreadsForPost } from '@/hooks/usePrivateNoteThreadsForPost';
 import { usePrivateNoteConversationsNotice } from '@/hooks/usePrivateNoteConversationsNotice';
@@ -94,6 +96,8 @@ export default function PrivateNotesScreen() {
 		}
 	}, [currentUser, goToPostDetails, isHost, post]);
 
+	const draftScopes = useDraftScopes();
+
 	const inboxItems = useAppSelector((state) => state.userInbox.items);
 	const inboxItemsRef = useRef(inboxItems);
 	useEffect(() => {
@@ -169,6 +173,7 @@ export default function PrivateNotesScreen() {
 						author={author}
 						authorLabel={authorName}
 						hasUnreadReply={unreadReplyNoteIds.has(note.id)}
+						hasDraft={hasPrivateNoteThreadDraft(draftScopes, note.postId, note.id)}
 						onPress={() => openNoteThread(note.id)}
 					/>
 					);

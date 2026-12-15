@@ -3,6 +3,10 @@ import { beforeEach, describe, it } from 'node:test';
 import {
   conversationDraftScope,
   createDraftStore,
+  hasAnyPrivateNoteThreadDraft,
+  hasConversationDraft,
+  hasNewPrivateNoteDraft,
+  hasPrivateNoteThreadDraft,
   isConfirmedGone,
   isDraftEmpty,
   shouldClearDraftsAfterRead,
@@ -315,5 +319,117 @@ describe('a post confirmed gone', () => {
     await store.save('u1', privateNoteThreadDraftScope('p1', 'n1'), { text: 'also blocked' });
     await store.save('u1', conversationDraftScope('p2'), { text: 'other post is fine' });
     assert.deepEqual([...storage.data.keys()], ['@angelia/message_draft_u1/conversation/p2']);
+  });
+});
+
+describe('scopesWithDrafts', () => {
+  it('lists the scopes of this user only, and the helpers read them', async () => {
+    const storage = memoryStorage();
+    const store = createDraftStore({ storage, fileExists: async () => true });
+    await store.save('u1', conversationDraftScope('p1'), { text: 'a' });
+    await store.save('u1', privateNoteThreadDraftScope('p2', 'n1'), { text: 'b' });
+    await store.save('u1', newPrivateNoteDraftScope('p3'), { text: 'c' });
+    await store.save('u2', conversationDraftScope('p9'), { text: 'someone else' });
+    storage.data.set('@angelia/unrelated', 'x');
+
+    const scopes = await store.scopesWithDrafts('u1');
+    assert.deepEqual([...scopes].sort(), ['conversation/p1', 'new_note/p3', 'note/p2/n1']);
+    assert.equal(hasConversationDraft(scopes, 'p1'), true);
+    assert.equal(hasConversationDraft(scopes, 'p2'), false);
+    assert.equal(hasNewPrivateNoteDraft(scopes, 'p3'), true);
+    assert.equal(hasNewPrivateNoteDraft(scopes, 'p1'), false);
+    assert.equal(hasAnyPrivateNoteThreadDraft(scopes, 'p2'), true);
+    assert.equal(hasAnyPrivateNoteThreadDraft(scopes, 'p1'), false);
+    assert.equal(hasPrivateNoteThreadDraft(scopes, 'p2', 'n1'), true);
+    assert.equal(hasPrivateNoteThreadDraft(scopes, 'p2', 'n2'), false);
+  });
+
+  it('a post id that starts another post id does not match its note threads', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => true });
+    await store.save('u1', privateNoteThreadDraftScope('p10', 'n1'), { text: 'b' });
+    assert.equal(hasAnyPrivateNoteThreadDraft(await store.scopesWithDrafts('u1'), 'p1'), false);
+  });
+
+  it('is empty for a signed-out user and never throws', async () => {
+    const storage = memoryStorage();
+    const store = createDraftStore({ storage, fileExists: async () => true });
+    await store.save('u1', conversationDraftScope('p1'), { text: 'a' });
+    await store.clearAllForUser('u1');
+    assert.equal((await store.scopesWithDrafts('u1')).size, 0);
+
+    const broken = createDraftStore({
+      storage: {
+        ...storage,
+        getAllKeys: async () => {
+          throw new Error('storage down');
+        },
+      },
+      fileExists: async () => true,
+    });
+    assert.equal((await broken.scopesWithDrafts('u2')).size, 0);
+  });
+});
+
+describe('subscribe', () => {
+  it('fires after a save and after a clear, and stops once unsubscribed', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => true });
+    let calls = 0;
+    const unsubscribe = store.subscribe(() => {
+      calls += 1;
+    });
+
+    await store.save('u1', conversationDraftScope('p1'), { text: 'a' });
+    assert.equal(calls, 1);
+    await store.clear('u1', conversationDraftScope('p1'));
+    assert.equal(calls, 2);
+
+    unsubscribe();
+    await store.save('u1', conversationDraftScope('p1'), { text: 'b' });
+    await store.clear('u1', conversationDraftScope('p1'));
+    assert.equal(calls, 2);
+  });
+
+  it('fires when saving an emptied draft removes one, clearForPost and clearAllForUser remove some', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => true });
+    let calls = 0;
+    store.subscribe(() => {
+      calls += 1;
+    });
+    await store.save('u1', conversationDraftScope('p1'), { text: 'a' });
+    await store.save('u1', conversationDraftScope('p1'), { text: '   ' });
+    assert.equal(calls, 2);
+    await store.save('u1', newPrivateNoteDraftScope('p1'), { text: 'a' });
+    await store.clearForPost('u1', 'p1');
+    assert.equal(calls, 4);
+    await store.save('u1', conversationDraftScope('p2'), { text: 'a' });
+    await store.clearAllForUser('u1');
+    assert.equal(calls, 6);
+  });
+
+  it('stays quiet when nothing stored changed', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => true });
+    let calls = 0;
+    store.subscribe(() => {
+      calls += 1;
+    });
+    await store.save('u1', conversationDraftScope('p1'), { text: '' });
+    await store.clear('u1', conversationDraftScope('p1'));
+    await store.clearForPost('u1', 'p1');
+    await store.clearAllForUser('u1');
+    assert.equal(calls, 0);
+  });
+
+  it('a listener that throws does not stop the others or the write', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => true });
+    let calls = 0;
+    store.subscribe(() => {
+      throw new Error('bad listener');
+    });
+    store.subscribe(() => {
+      calls += 1;
+    });
+    await store.save('u1', conversationDraftScope('p1'), { text: 'a' });
+    assert.equal(calls, 1);
+    assert.equal((await store.load('u1', conversationDraftScope('p1')))?.text, 'a');
   });
 });

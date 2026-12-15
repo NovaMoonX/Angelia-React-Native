@@ -11,7 +11,10 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { PrivateNoteScreenState } from '@/components/PrivateNoteScreenState';
 import { useAppSelector } from '@/store/hooks';
 import { selectPostById, selectPostAuthor } from '@/store/slices/postsSlice';
+import { DraftTag, withDraftLabel } from '@/components/DraftTag';
 import { useTheme } from '@/hooks/useTheme';
+import { useDraftScopes } from '@/hooks/useDraftScopes';
+import { hasNewPrivateNoteDraft, hasPrivateNoteThreadDraft } from '@/lib/drafts';
 import { useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
 import { usePrivateNoteConversationsNotice } from '@/hooks/usePrivateNoteConversationsNotice';
 import { usePrivateNoteThreadsForPost } from '@/hooks/usePrivateNoteThreadsForPost';
@@ -80,6 +83,8 @@ export default function PrivateNotesSenderScreen() {
 	);
 
 	const [modalVisible, setModalVisible] = useState(false);
+	const draftScopes = useDraftScopes();
+	const hasNewNoteDraft = postId ? hasNewPrivateNoteDraft(draftScopes, postId) : false;
 	const { showNotice, dismissNotice } = usePrivateNoteConversationsNotice();
 
 	const openNoteThread = React.useCallback((noteId: string) => {
@@ -133,6 +138,7 @@ export default function PrivateNotesSenderScreen() {
 							author={currentUser}
 							authorLabel='You'
 							hasUnreadReply={unreadReplyNoteIds.has(note.id)}
+							hasDraft={hasPrivateNoteThreadDraft(draftScopes, post.id, note.id)}
 							onPress={() => openNoteThread(note.id)}
 						/>
 						);
@@ -146,12 +152,14 @@ export default function PrivateNotesSenderScreen() {
 						styles.sendButton,
 						{ backgroundColor: theme.primary },
 					]}
+					accessibilityLabel={withDraftLabel('Send another note', hasNewNoteDraft)}
 					onPress={() => { setModalVisible(true); }}
 				>
 					<Feather name='mail' size={16} color={theme.primaryForeground} />
 					<Text style={[styles.sendButtonText, { color: theme.primaryForeground }]}>
 						Send another note
 					</Text>
+					{hasNewNoteDraft ? <DraftTag onFill /> : null}
 				</Pressable>
 			</View>
 

@@ -914,7 +914,16 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ### Edge cases
 
-- [ ] Drafts show no "Draft" label anywhere
+- [ ] A small "Draft" tag marks every entry that leads to a composer holding a draft, and goes when the draft does. Check each: leave a draft, go back to the post, and the tag is there; send the message (or delete all its text) and return, and the tag is gone
+  - [ ] Post detail, **Conversation** pill (the "N messages" pill): tag after a conversation draft, with the pill label still fully shown at 375pt width (smaller phone or large text: it may end in "…", never overlap the tag)
+  - [ ] Post detail as a visitor (Jamie on Alex's post), **Private Note** pill: tag after leaving text in the new-note sheet
+  - [ ] Post detail as a visitor, **"Your N notes"** row: tag after a draft reply in any of your note threads
+  - [ ] Post detail as the Host (Alex), **Private Notes** pill: tag after a draft reply in any note thread; the pill reads "Private Notes" (no count) beside the tag and "Private Notes (N)" without it
+  - [ ] Host's Private Notes screen and the visitor's "Your Notes" screen: the tag sits after the name on the note whose thread holds a draft, and only on that note
+  - [ ] "Your Notes" screen, **Send another note** button: tag (light on the filled button) after a new-note draft
+  - [ ] The feed post card has no tag; demo mode shows none
+  - [ ] With a screen reader, each tagged entry reads "…, has a draft" and the tag is not a stop of its own
+  - [ ] Light and dark: the tag reads clearly on the pills, the note cards and the filled button
 - [ ] Demo mode keeps no drafts
 - [ ] A draft for a post you can no longer see (you were removed from the Circle) is removed once you open that post's screen and the server says you can't read it
 - [ ] Offline (airplane mode), open a conversation whose post isn't in your feed yet → the draft stays; cold-start from a notification tap into a connection's conversation with a draft → the draft is still there once the feed loads

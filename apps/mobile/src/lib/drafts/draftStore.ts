@@ -53,6 +53,35 @@ export function newPrivateNoteDraftScope(postId: string): string {
   return `new_note/${postId}`;
 }
 
+/** What every note-thread scope of one post starts with (for "any thread of this post has a draft"). */
+function privateNoteThreadDraftScopePrefix(postId: string): string {
+  return privateNoteThreadDraftScope(postId, '');
+}
+
+/** Whether the post's conversation composer holds a saved draft. `scopes` comes from `scopesWithDrafts`. */
+export function hasConversationDraft(scopes: ReadonlySet<string>, postId: string): boolean {
+  return scopes.has(conversationDraftScope(postId));
+}
+
+/** Whether the post's "new private note" sheet holds a saved draft. */
+export function hasNewPrivateNoteDraft(scopes: ReadonlySet<string>, postId: string): boolean {
+  return scopes.has(newPrivateNoteDraftScope(postId));
+}
+
+/** Whether any of the post's private note threads holds a saved draft. */
+export function hasAnyPrivateNoteThreadDraft(scopes: ReadonlySet<string>, postId: string): boolean {
+  const prefix = privateNoteThreadDraftScopePrefix(postId);
+  for (const scope of scopes) {
+    if (scope.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
+/** Whether one private note thread holds a saved draft. */
+export function hasPrivateNoteThreadDraft(scopes: ReadonlySet<string>, postId: string, noteId: string): boolean {
+  return scopes.has(privateNoteThreadDraftScope(postId, noteId));
+}
+
 /** The post a draft scope belongs to. */
 function postIdOfScope(scope: string): string | null {
   const [kind, postId] = scope.split('/');
@@ -133,6 +162,26 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
   const signedOutUserIds = new Set<string>();
   // Posts confirmed gone this session ("userId|postId"): a screen closing on one mustn't write back.
   const gonePosts = new Set<string>();
+  // Screens showing a "Draft" tag listen here, so the tag appears and goes as drafts change.
+  const listeners = new Set<() => void>();
+
+  /** Calls `listener` after every save, clear or removal that changed what is stored. Returns how to stop. */
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  function notify(): void {
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch {
+        // One listener's failure must not stop the others or the write that triggered it.
+      }
+    }
+  }
 
   async function userKeys(userId: string): Promise<string[]> {
     const prefix = MESSAGE_DRAFT_KEY_PREFIX(userId);
@@ -148,7 +197,9 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
     const key = MESSAGE_DRAFT_KEY(userId, scope);
     try {
       if (isDraftEmpty(draft)) {
+        const existed = (await storage.getItem(key)) !== null;
         await storage.removeItem(key);
+        if (existed) notify();
         return;
       }
       const stored: MessageDraft = {
@@ -158,6 +209,7 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
         updatedAt: now(),
       };
       await storage.setItem(key, JSON.stringify(stored));
+      notify();
     } catch {
       // A draft that can't be saved is not worth interrupting the person for.
     }
@@ -180,6 +232,7 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
       const restored: MessageDraft = { ...draft, images };
       if (isDraftEmpty(restored)) {
         await storage.removeItem(key);
+        notify();
         return null;
       }
       return restored;
@@ -190,7 +243,10 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
 
   async function clear(userId: string, scope: string): Promise<void> {
     try {
-      await storage.removeItem(MESSAGE_DRAFT_KEY(userId, scope));
+      const key = MESSAGE_DRAFT_KEY(userId, scope);
+      const existed = (await storage.getItem(key)) !== null;
+      await storage.removeItem(key);
+      if (existed) notify();
     } catch {
       // Nothing more to do: the next save or clear replaces or removes it.
     }
@@ -208,7 +264,10 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
       const keys = (await userKeys(userId)).filter((key) => {
         return wanted.includes(key) || key.startsWith(threadPrefix);
       });
-      if (keys.length > 0) await storage.multiRemove(keys);
+      if (keys.length > 0) {
+        await storage.multiRemove(keys);
+        notify();
+      }
     } catch {
       // Same as `clear`.
     }
@@ -219,9 +278,26 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
     signedOutUserIds.add(userId);
     try {
       const keys = await userKeys(userId);
-      if (keys.length > 0) await storage.multiRemove(keys);
+      if (keys.length > 0) {
+        await storage.multiRemove(keys);
+        notify();
+      }
     } catch {
       // Same as `clear`.
+    }
+  }
+
+  /**
+   * The scopes (see the `...DraftScope` builders) this user has a stored draft for: what the
+   * "Draft" tags read. Empty for a signed-out user, and when storage can't be read. Never throws.
+   */
+  async function scopesWithDrafts(userId: string): Promise<Set<string>> {
+    if (signedOutUserIds.has(userId)) return new Set();
+    try {
+      const prefix = MESSAGE_DRAFT_KEY_PREFIX(userId);
+      return new Set((await userKeys(userId)).map((key) => key.slice(prefix.length)));
+    } catch {
+      return new Set();
     }
   }
 
@@ -233,7 +309,7 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
     }
   }
 
-  return { save, load, clear, clearForPost, clearAllForUser, allowUser };
+  return { save, load, clear, clearForPost, clearAllForUser, allowUser, scopesWithDrafts, subscribe };
 }
 
 export type DraftStore = ReturnType<typeof createDraftStore>;
