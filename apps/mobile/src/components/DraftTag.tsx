@@ -32,9 +32,12 @@ export function DraftTag({ style, onFill = false }: DraftTagProps) {
   );
 }
 
-/** The entry's accessibility label with the draft added; undefined (the default label) when there is none. */
-export function withDraftLabel(label: string, hasDraft: boolean): string | undefined {
-  return hasDraft ? `${label}, has a draft` : undefined;
+/**
+ * The entry's accessibility label, with ", has a draft" when it has one. Always a string: Android keeps
+ * the old label when it changes to undefined, so TalkBack went on saying "has a draft" after sending.
+ */
+export function withDraftLabel(label: string, hasDraft: boolean): string {
+  return hasDraft ? `${label}, has a draft` : label;
 }
 
 const styles = StyleSheet.create({

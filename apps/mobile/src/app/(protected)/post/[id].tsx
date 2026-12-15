@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
@@ -97,6 +97,7 @@ export default function PostDetailScreen() {
 	const { comments: postComments } = usePostComments({ postId: id });
 	const currentUserId = currentUser?.id ?? '';
 	const draftScopes = useDraftScopes();
+	const { width: windowWidth } = useWindowDimensions();
 
 	// Determine host role before hook calls (hooks must be unconditional)
 	const isHost = currentUser?.id === post?.authorId;
@@ -530,6 +531,9 @@ export default function PostDetailScreen() {
 	const hasConversationDraftTag = canAccessConversation && hasConversationDraft(draftScopes, post.id);
 	const hasNewNoteDraftTag = hasNewPrivateNoteDraft(draftScopes, post.id);
 	const hasNoteThreadDraftTag = hasAnyPrivateNoteThreadDraft(draftScopes, post.id);
+	// On a narrow phone (iPhone SE, 375pt) a tagged pill's label doesn't fit beside its icon and the tag,
+	// so the icon steps aside (an unread dot moves next to the label instead).
+	const tightPills = windowWidth < 390;
 	const conversationPillLabel =
 		canAccessConversation && messageCount > 0
 			? `${messageCount} message${messageCount !== 1 ? 's' : ''}`
@@ -849,7 +853,7 @@ export default function PostDetailScreen() {
 							onPress={() => setNoteModalVisible(true)}
 						>
 							<View style={styles.secondaryActionContent}>
-								<Feather name='mail' size={15} color={theme.mutedForeground} />
+								{tightPills && hasNewNoteDraftTag ? null : <Feather name='mail' size={15} color={theme.mutedForeground} />}
 								<View style={styles.secondaryActionLabelRow}>
 									<Text
 										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: theme.mutedForeground }]}
@@ -879,12 +883,16 @@ export default function PostDetailScreen() {
 							}
 						>
 							<View style={styles.secondaryActionContent}>
-								<View style={styles.secondaryActionIconWrap}>
-									<Feather name='mail' size={15} color={hostPrivateNotesTextColor} />
-									{hasUnreadPrivateNoteActivity && (
-										<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
-									)}
-								</View>
+								{tightPills && hasNoteThreadDraftTag ? (
+									hasUnreadPrivateNoteActivity && <View style={[styles.inlineUnreadDot, { backgroundColor: '#EF4444' }]} />
+								) : (
+									<View style={styles.secondaryActionIconWrap}>
+										<Feather name='mail' size={15} color={hostPrivateNotesTextColor} />
+										{hasUnreadPrivateNoteActivity && (
+											<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
+										)}
+									</View>
+								)}
 								<View style={styles.secondaryActionLabelRow}>
 									<Text
 										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: hostPrivateNotesTextColor }]}
@@ -922,16 +930,20 @@ export default function PostDetailScreen() {
 						disabled={!canAccessConversation}
 					>
 						<View style={styles.secondaryActionContent}>
-							<View style={styles.secondaryActionIconWrap}>
-								<Feather
-									name={canAccessConversation ? 'message-circle' : 'lock'}
-									size={15}
-									color={theme.mutedForeground}
-								/>
-								{canAccessConversation && hasUnreadConversation && (
-									<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
-								)}
-							</View>
+							{tightPills && hasConversationDraftTag ? (
+								hasUnreadConversation && <View style={[styles.inlineUnreadDot, { backgroundColor: '#EF4444' }]} />
+							) : (
+								<View style={styles.secondaryActionIconWrap}>
+									<Feather
+										name={canAccessConversation ? 'message-circle' : 'lock'}
+										size={15}
+										color={theme.mutedForeground}
+									/>
+									{canAccessConversation && hasUnreadConversation && (
+										<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
+									)}
+								</View>
+							)}
 							<View style={styles.secondaryActionLabelRow}>
 								<Text
 									style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: theme.mutedForeground }]}
@@ -1228,6 +1240,12 @@ const styles = StyleSheet.create({
 	},
 	privateNotesBadgeLeft: {
 		position: 'relative',
+	},
+	// The unread dot beside a tagged pill's label when its icon steps aside (narrow phones).
+	inlineUnreadDot: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
 	},
 	unreadDot: {
 		position: 'absolute',
