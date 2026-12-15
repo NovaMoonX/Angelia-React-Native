@@ -1,6 +1,6 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions  
+**Branches:** feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions  
 **Last updated:** December 15, 2026
 
 ---
@@ -31,6 +31,12 @@ Use the iPhone when:
 ---
 
 ## This branch — 1.0.10 scope
+
+**New in `feature/debug-users-friendly-errors`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Every error in plain words (no `[firestore/…]` codes); debug users get Details with a copyable report, Account → Error reports, and the website's `/admin` list | [Feature 23](#feature-23-friendly-errors-and-debug-users) |
 
 **New in `feature/gif-reactions`** (test these before merge):
 
@@ -899,6 +905,53 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ---
 
+## Feature 23: Friendly Errors and Debug Users
+
+**Branch:** feature/debug-users-friendly-errors (JS only, ships over the air; no native build needed; the `debugProfiles` rules and the website deploy on merge). **Devices:** Android first, then iPhone for the sheet and the crash screen. Against the seeded emulators (`apps/mobile/SEEDING.md`), signed in as Alex. A dev client is a debug build, so it always shows Details: to see what a normal person sees, use a release build or temporarily treat the build as non-dev (see Setup).
+
+### Setup
+- Start the emulators and seed (`npm run emulators`, `npm run seed:reset`), then `npm run start:emulators`.
+- To make a failure on purpose: in `firestore.rules` (emulator only; the emulator reloads it), change the conversation message `isOwnMediaReactionsChange` update rule to `false`, or turn on airplane mode for offline cases. Put it back afterwards.
+- To see the non-debug view in a dev client: temporarily change `isDevBuild: __DEV__` to `isDevBuild: false` in `src/hooks/useCanSeeDebugDetails.ts` (never commit it).
+- Debug list: run the website with `VITE_USE_FIREBASE_EMULATORS=true npm run dev` in `apps/web`, open `/admin`, and sign in as the admin (create `nova@moondreams.dev` in the Auth emulator UI with a verified email, or give any fixture account the `admin` claim there).
+
+### Friendly words, never codes
+- [ ] With the GIF reaction rule refused: react to a message with a GIF → the toast reads "Couldn't update your GIF reaction" / "It looks like you don't have access to that right now. If it keeps happening, let us know." No `[firestore/permission-denied]` anywhere
+- [ ] Airplane mode, then delete a Circle you host / update notification settings → "Couldn't … " / "Check your connection and try again."
+- [ ] A purpose-written message still shows as is: react with an 11th different GIF → "You can react with up to 10 different GIFs on one post or message."
+- [ ] Invite someone already in your Circle → "This person is already in your Circle."
+- [ ] Sign in with a wrong password → "Incorrect email or password. Please try again." (same as before)
+- [ ] Join by code while offline → the code screen shows "Couldn't look up that Circle. Check your connection and try again."
+- [ ] Start a voice recording when the microphone fails (or deny it mid-way) → "Couldn't start recording" with no "Step: …" text
+
+### Details for debug users
+- [ ] As a debug user, the error toast has a **Details** link under its words; tapping it closes the toast and opens **Error details** with the report and one **Copy report** button
+- [ ] The report shows What, When, Shown, Code, Message, Firestore (operation and document path, e.g. `transaction get posts/…/messages/…; update posts/…/messages/…`), the post and message ids, Version (like `1.0.10+3`), Platform with OS version, User (uid) and Screen (route with params)
+- [ ] **Copy report** shows "Copied!"; pasting into Notes gives the same text
+- [ ] The post upload failure screen ("Hmm, that didn't post") shows **Details** under its message; the background upload failure toast has **Details** too
+- [ ] Account shows an **Error reports** row (debug users only) above What's new; it lists the errors since the app opened, newest first, each opening its report
+- [ ] Crash screen: force a render error (dev only, e.g. throw in a screen) → "Something went wrong" shows **Details** (opens the crash report with the component stack) instead of the raw message
+
+### Not a debug user
+- [ ] With the non-debug setup, the same failures show only the friendly words: no Details link, no Error reports row, no raw message on the crash screen
+- [ ] Add your email on `/admin` → after reopening the app (or coming back after 5 minutes), Details appear. Remove it → they disappear on the next check
+- [ ] Airplane mode after a check that said yes → Details still show (the answer is remembered on the phone)
+- [ ] An unverified email on the list sees no Details
+
+### Website `/admin`
+- [ ] Signed out: the sign-in card (email and password, Continue with Google)
+- [ ] Signed in as a non-admin (Alex): "This page is only for the Angelia admin." and Sign out
+- [ ] As the admin: add `sam@angelia.test` → it appears in the list with today's date; adding it again says it's already there; `not-an-email` says "Enter a valid email address."
+- [ ] Remove asks "Remove this email?" (red Remove); confirming takes it off the list
+- [ ] Phone width (375px) and dark mode: nothing overflows; the input and Add stack
+
+### Edge cases
+- [ ] Two failures in a row: each toast's Details opens its own report
+- [ ] Error reports keeps the last 25; closing the app fully empties it
+- [ ] Demo mode: errors still read in plain words; no Error reports row (unless dev build)
+
+---
+
 ## Known Limitations / Notes
 
 - **Circle invite previews:** `syncPublicChannelInvitePreview` writes them on any circle write, whichever version the Host uses. A circle that predates it and is never written again keeps whatever preview it already has (the 2026-12-11 backfill covered existing circles). See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
@@ -907,6 +960,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
 - **GIF reactions** (phase 1): posts and conversation messages only (not private-note messages); the feed's post cards don't show them yet (only post detail and conversation messages do). Needs `EXPO_PUBLIC_KLIPY_API_KEY` in the production EAS environment (`npm run release:set-klipy-key`); without it the GIF tab says GIFs aren't set up.
+- **Debug reports** are kept in memory only (the last 25) and never sent anywhere; a full close empties Error reports. System alerts (video checks) can't hold a Details link: their raw error is in Error reports.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
 - **Account deletion** is a request: nothing is deleted until the owner runs `scripts/accountDeletion.ts` (docs/2026/12/13/ACCOUNT_DELETION.md). Older app versions don't show the option.

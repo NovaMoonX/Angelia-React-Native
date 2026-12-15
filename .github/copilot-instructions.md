@@ -6,6 +6,8 @@ Angelia is a warm, playful, and encouraging app. All user-facing copy — placeh
 
 
 **Errors and limits are written like the rest of the app.** Every failure a person can hit says what happened and what they can do next, in the app's warm tone ("That video is a bit long. Videos can be up to 3 minutes. Trim it or pick another."), never a raw error, a code, or silence. Tell a limit before the work where possible, at pick time rather than after an upload. Show the message where the failed thing is, with the fix or retry as its action, and never lose what the person made: drafts survive, and retries don't duplicate. Each PR lists these states in its "When it fails" section (`pr-wrap-up` step 4).
+
+**Errors go through one mapping; raw errors only in the debug report.** Every error a person sees (toast, inline text, failure screen) is worded by `friendlyError` (`apps/mobile/src/lib/errors/friendlyError.ts`), never `err.message`, `String(err)` or a thunk's rejected string: show a toast with `useShowError()` (`showError({ action: 'add your reaction', error: err, context: { postId, messageId } })`, the action a verb phrase after "Couldn't") and use `reportError()` for inline text and failure screens, with `<ErrorDetailsLink reportId={...} />` beside it. A sentence written for people (a limit, a rule they can act on) is marked where it is defined with `userFacing()` or thrown as `UserFacingError`, so it passes through unchanged. The raw error (code, message, stack, Firestore operation and path) appears only in the debug report behind "Details", which only debug users see: development builds, the admin, and emails listed on the website's `/admin` page (`docs/2026/12/15/DEBUG_USERS_AND_FRIENDLY_ERRORS.md`).
 ## Terminology
 
 - Use **"Circle"** instead of "Channel" in all user-facing text.
@@ -786,7 +788,7 @@ This repo is organized as a mono repo under `apps/`:
 
 ### apps/web/
 - A minimal **marketing/landing site** — only the Home page (`/`) and About page (`/about`).
-- **No authentication, no Redux, no Firebase SDK** — it is purely static content.
+- **No authentication, no Redux, no Firebase SDK** on the public pages — they are purely static content. The one exception is the sign-in-gated `/admin` page (the debug-user list), which lazy-loads the Firebase web SDK (`src/lib/firebase.ts`, `src/lib/admin.ts`) with its route so the public pages never download it.
 - Uses **Vite + React + TypeScript + TailwindCSS v4**.
 - UI components come exclusively from `@moondreamsdev/dreamer-ui` — see `.github/instructions/dreamer-ui-one-pager.instructions.md`.
 - Styling rules:
