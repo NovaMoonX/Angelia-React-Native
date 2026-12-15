@@ -46,6 +46,7 @@ It checks each piece first and skips what's already done, so you can stop and re
 | --- | --- | --- |
 | `apps/mobile` linked to `@novamoon/angelia` (`extra.eas.projectId`) | checked | Every EAS command |
 | EAS **production** env vars `GOOGLE_SERVICES_JSON`, `GOOGLE_SERVICE_INFO_PLIST`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | CLI (`eas env:create` from the files in `apps/mobile`) | Production builds |
+| EAS **production** env var `EXPO_PUBLIC_KLIPY_API_KEY` (optional) | `npm run release:set-klipy-key` (asks for the key, hidden; `eas env:create`, sensitive). `release:setup` and `release:check` only mention it when it's missing | The GIF reactions read it (`src/lib/gif/klipyClient.ts`). Without it the app works and the GIF tab says "GIFs aren't set up yet". Get the key in the KLIPY Partner Panel (a Testing key allows 100 requests an hour; request Production access first) |
 | Google Cloud APIs the backend deploy uses (Cloud Billing, Functions, Build, Run, Eventarc, Scheduler, …) | CLI (`gcloud services enable`, as a project owner) | `firebase deploy` from CI: the deploy account can't turn an API on, and the deploy stops when one is off |
 | `GOOGLE_SERVICE_INFO_PLIST_B64`, `GOOGLE_SERVICES_JSON_B64` repository secrets | CLI (base64 of `GoogleService-Info.plist` and `google-services.json` in `apps/mobile`) | `eas build` on GitHub reads the app config before uploading, and the config points at these files, which aren't in git |
 | `EXPO_TOKEN` repository secret | **browser** (expo.dev → Access tokens) → checked and saved by the script | Every EAS build and submit from GitHub |
@@ -248,12 +249,26 @@ else (no label on any of them)                  → pooled: no build, no update
 The update number **N** counts the updates of one version: 1, 2, 3, and so on, starting again at 1 for each new version. It is one more than the highest `mobile-v<version>-ota.<N>` git tag (`npm run release:ota -- --next` prints it). The update is published as
 
 ```
-eas update --channel production --environment production --message "<version> update <N>: <PR title> (#<PR>, <sha7>)"
+eas update --channel production --environment production --message "<version>+<N>: <PR title> (#<PR>, <sha7>)"
 ```
 
 with `EXPO_PUBLIC_OTA_LABEL=<N>` and `EXPO_PUBLIC_OTA_SHA=<sha7>` in the environment, so the JavaScript bundle knows its own number. The tag `mobile-v<version>-ota.<N>` is created and pushed **before** the publish, because the tags are the record of which numbers are taken: if the publish ran first and the tag push then failed, the next update would reuse N. If the publish fails, the workflow deletes the tag again (locally and on origin), so N is free for the next run; if that delete fails it says so and the number is skipped, which is harmless. A tag that already exists is a collision and the run fails without publishing. `releaseOta.sh` uses the same order. (Those two names must not exist as EAS environment variables.)
 
 **In the app:** the bottom of **Account** shows `Version 1.0.10` on a store build and `Version 1.0.10 · Update 2` once update 2 is running. Long-press it to copy the details for a bug report (`1.0.10 update 2 · <update id> · <date> · <sha7>`). To trace a report: the footer → the tag `mobile-v1.0.10-ota.2` → the commit it points to (and the update group in the `eas update:list --branch production` row with the same message). A user who has downloaded updates 1 and 2 but not 3 shows `Update 2`, which is how you tell who is on what.
+
+### Is it reaching people?
+
+EAS counts, per update group, how many devices **launched** it, how many unique users that is, and how many **crashed** on it. A device downloads an update on one launch and runs it on the next, so the first numbers appear once people have opened the app twice.
+
+```bash
+eas update:insights <group id>                 # installs (devices that ran it), failed installs, unique users, crash rate, payload size; daily breakdown
+eas update:insights <group id> --platform ios --days 2
+.claude/skills/pr-wrap-up/tools/watch-update.sh <group id>   # checks every 30 min for 6 h; stops at the first crash or failed install
+```
+
+The group id is in the release run's summary (its "Update group" link) and in `eas update:list --branch production`. After every update, a session watches it with `watch-update.sh` in the background and reports the first installs, or rolls back on crashes once the owner agrees (rollback below). Store builds are watched separately (TestFlight, Play Console), and the update prompt by `mobile-version-gate.yml`.
+
+**An update for an older store version** (like the 1.0.9 patch) is published by hand from that version's code, with that version's own `node_modules` (`npm ci` at its commit), so its bundle matches the native code those phones run. See `docs/HOTFIX_1.0.9.md` on the `release/1.0.9` branch.
 
 ### Publishing one by hand (hotfix, or the workflow is off)
 
@@ -272,7 +287,7 @@ A fingerprint computed on your machine can differ from CI's if your `node_module
 
 ### Rolling back an update
 
-By number: find the update with `eas update:list --branch production` (its message starts `<version> update <N>`), then `eas update:republish --group <previous good group>` to serve update N-1 again, or `eas update:roll-back-to-embedded` to send devices back to the store build's JavaScript. Full steps: [rollback.md](./rollback.md#6-ota-updates-eas-update). A republished update keeps its original number, so Account then shows the older number, which is correct.
+By number: find the update with `eas update:list --branch production` (its message starts `<version>+<N>`; 1.0.10+1 and earlier start `<version> update <N>`), then `eas update:republish --group <previous good group>` to serve update N-1 again, or `eas update:roll-back-to-embedded` to send devices back to the store build's JavaScript. Full steps: [rollback.md](./rollback.md#6-ota-updates-eas-update). A republished update keeps its original number, so Account then shows the older number, which is correct.
 
 ### Things to know
 
@@ -293,7 +308,7 @@ It can wait for the next release (the default):
 It should reach users now, JavaScript only (same version):
 [ ] Add the `ota` label to the PR before merging
 [ ] Its user-facing bullets go in BETA_UPDATE_NOTES.txt under "Shipped over the air" (not "Current branch highlights")
-[ ] After the merge: the Mobile release run says "update <N>" and links the update group; Account shows "Update <N>" once a device has it
+[ ] After the merge: the Mobile release run says "<version>+<N>" and links the update group; Account shows "Version <version>+<N>" once a device has it
 
 A release (a store build, with the prompt and What's new entry). In the PR (you):
 [ ] BETA_UPDATE_NOTES.txt updated (What's new comes from "Current branch highlights" only)

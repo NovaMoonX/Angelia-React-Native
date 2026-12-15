@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConversationMessage } from '@/components/conversation/ConversationMessage';
 import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
+import { QuickReactionPopover } from '@/components/conversation/QuickReactionPopover';
 import { EmojiPicker } from '@/components/EmojiPicker';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { PrivateNoteScreenState } from '@/components/PrivateNoteScreenState';
@@ -331,9 +332,7 @@ export default function PrivateNoteThreadScreen() {
             renderItem={({ item, index }) => (
               <ConversationMessage
                 message={item.message}
-                isThreaded={false}
                 isContinuation={isMessageContinuation(index > 0 ? rows[index - 1]?.message : null, item.message)}
-                isFollowedByContinuation={index + 1 < rows.length && isMessageContinuation(item.message, rows[index + 1].message)}
                 currentUserId={currentUser.id}
                 onSinglePress={() => {
                   Keyboard.dismiss();
@@ -343,7 +342,7 @@ export default function PrivateNoteThreadScreen() {
                 onToggleReaction={(emoji) => {
                   void messageActions.toggleReaction(item.message, emoji);
                 }}
-                onOpenReactionPicker={() => messageActions.openReactionPicker(item.message)}
+                onAddReaction={(anchor) => messageActions.openQuickReactions(item.message, anchor)}
                 onRemoveImage={(image) => {
                   void messageActions.removeImage(item.message, image, { confirmed: true });
                 }}
@@ -465,6 +464,16 @@ export default function PrivateNoteThreadScreen() {
             messageActions.openReactionPicker(messageActions.actionMessage);
           }
         }}
+      />
+
+      <QuickReactionPopover
+        visible={messageActions.quickReactionMessage != null}
+        message={messageActions.quickReactionMessage}
+        anchor={messageActions.quickReactionAnchor}
+        currentUserId={currentUser?.id ?? null}
+        onClose={messageActions.closeQuickReactions}
+        onSelectReaction={messageActions.handleSelectQuickReaction}
+        onOpenReactionPicker={messageActions.openFullPickerFromQuickReactions}
       />
 
       <EmojiPicker

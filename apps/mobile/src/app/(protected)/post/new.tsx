@@ -60,7 +60,6 @@ type PostCreateDraft = {
 type PostCreateHintsDismissed = {
   captionHint?: boolean;
   reorderHint?: boolean;
-  videoUploadNotice?: boolean;
 };
 
 function normalizeIncomingMedia(files: MediaFile[]): MediaFile[] {
@@ -293,7 +292,6 @@ export default function PostCreateScreen() {
 
   const [showCaptionHint, setShowCaptionHint] = useState(true);
   const [showReorderHint, setShowReorderHint] = useState(true);
-  const [showVideoUploadNotice, setShowVideoUploadNotice] = useState(true);
 
   const persistHintDismissal = useCallback(async (key: keyof PostCreateHintsDismissed) => {
     if (!hintsStorageKey) return;
@@ -317,11 +315,6 @@ export default function PostCreateScreen() {
   const dismissReorderHint = useCallback(() => {
     setShowReorderHint(false);
     void persistHintDismissal('reorderHint');
-  }, [persistHintDismissal]);
-
-  const dismissVideoUploadNotice = useCallback(() => {
-    setShowVideoUploadNotice(false);
-    void persistHintDismissal('videoUploadNotice');
   }, [persistHintDismissal]);
 
   const updateMediaStripBounds = useCallback(() => {
@@ -407,7 +400,6 @@ export default function PostCreateScreen() {
         const parsed = JSON.parse(raw) as PostCreateHintsDismissed;
         if (parsed.captionHint) setShowCaptionHint(false);
         if (parsed.reorderHint) setShowReorderHint(false);
-        if (parsed.videoUploadNotice) setShowVideoUploadNotice(false);
       })
       .catch(() => {})
       .finally(() => {
@@ -1187,18 +1179,6 @@ export default function PostCreateScreen() {
         </View>
           </>
         )}
-
-        {showVideoUploadNotice && (
-          <View style={[styles.videoNoticeBanner, { backgroundColor: theme.card, borderColor: theme.border }]}> 
-            <Feather name="alert-circle" size={14} color={theme.mutedForeground} />
-            <Text style={[styles.videoNoticeText, { color: theme.mutedForeground }]}> 
-              Heads up: uploading videos from gallery is flaky right now. For now, videos should be recorded in-app using the camera.
-            </Text>
-            <Pressable onPress={dismissVideoUploadNotice} hitSlop={8}>
-              <Feather name="x" size={14} color={theme.mutedForeground} />
-            </Pressable>
-          </View>
-        )}
       </ScrollView>
 
       {/* Action toolbar */}
@@ -1546,23 +1526,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  videoNoticeBanner: {
-    marginHorizontal: 0,
-    marginTop: 8,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  videoNoticeText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
   },
   toolbarActions: {
     flexDirection: 'row',

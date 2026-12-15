@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
+import { useStore } from 'react-redux';
+import type { RootState } from '@/store';
 import { useAppSelector } from '@/store/hooks';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,6 +15,7 @@ import {
   getFollowUpForPrompt,
 } from '@/services/notifications';
 import type { AppNotificationType, Post } from '@/models/types';
+import { describeUploadFailure } from '@/lib/media/uploadErrors';
 import { withNotificationsEntry } from '@/lib/navigation/entryNavigation.utils';
 import { handleNotificationResponse } from '@/lib/notification/handleNotificationResponse';
 import { extractNotificationData } from '@/lib/notification/notificationRouting';
@@ -48,6 +51,14 @@ export function useDataListenerNotifications() {
   const allUsers = useAppSelector((state) => state.users.users);
   const channels = useAppSelector(selectAllChannels);
   const posts = useAppSelector((state) => state.posts.items);
+  // Not a selector on uploads.byPostId: progress ticks would re-render this root hook. The error
+  // text is only needed at the moment a post flips to 'error', so it is read from the store then.
+  const store = useStore<RootState>();
+  // Read when a post finishes uploading: while the "Upload started!" screen is still up, it already
+  // says what is happening, and a "live" toast over it would contradict it.
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   const incomingConnectionRequests = useAppSelector((state) => state.connections.incomingRequests);
   const incomingJoinRequests = useAppSelector((state) => state.invites.incoming);
   const incomingCircleInvites = useAppSelector((state) => state.invites.incomingCircleInvites);
@@ -511,16 +522,25 @@ export function useDataListenerNotifications() {
     if (appIsActive) {
       Object.entries(nextStatuses).forEach(([postId, nextStatus]) => {
         const prevStatus = ownPostStatusRef.current[postId];
-        if (prevStatus === 'uploading' && nextStatus === 'ready') {
+        if (prevStatus === 'uploading' && nextStatus === 'ready' && pathnameRef.current !== '/post/uploading') {
           addToast({
             type: 'success',
             title: 'Your post is live! 🎉',
             autoDismissMs: 2200,
           });
         }
+        if (prevStatus === 'uploading' && nextStatus === 'error') {
+          // The upload gave up: say so in plain words (never the raw error), including the
+          // "too large or unsupported" refusal that can't be fixed by trying again.
+          const rawError = store.getState().uploads.byPostId[postId]?.errorMessage ?? null;
+          addToast({
+            type: 'error',
+            title: describeUploadFailure(rawError, { queued: true }).message,
+          });
+        }
       });
     }
 
     ownPostStatusRef.current = nextStatuses;
-  }, [addToast, currentUser, isDemo, posts]);
+  }, [addToast, currentUser, isDemo, posts, store]);
 }

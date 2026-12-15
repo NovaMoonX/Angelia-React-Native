@@ -5,6 +5,7 @@ import { useToast } from '@/hooks/useToast';
 import {
   deleteConversationMessage,
   removeConversationMessageImage,
+  toggleConversationMessageMediaReaction,
   toggleConversationMessageReaction,
 } from '@/store/actions/conversationActions';
 import {
@@ -15,10 +16,13 @@ import {
 import type { MessageActionId, MessageActionOption } from '@/components/conversation/MessageActionSheet';
 import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { LAST_CONTENT } from '@/lib/message/messageImageUpload';
+import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
+import { buildMediaReactionKey, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
+import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { Message, MessageImage } from '@/models/types';
 
 export type MessageActionContext =
-  | { kind: 'conversation'; postId: string; canReply?: boolean }
+  | { kind: 'conversation'; postId: string }
   | { kind: 'privateNote'; postId: string; noteId: string };
 
 interface UseMessageActionsOptions {
@@ -26,7 +30,6 @@ interface UseMessageActionsOptions {
   currentUserId: string | undefined;
   onReply?: (message: Message) => void;
   onEdit?: (message: Message) => void;
-  canReplyToMessage?: (message: Message) => boolean;
 }
 
 export function useMessageActions({
@@ -34,7 +37,6 @@ export function useMessageActions({
   currentUserId,
   onReply,
   onEdit,
-  canReplyToMessage,
 }: UseMessageActionsOptions) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -42,6 +44,17 @@ export function useMessageActions({
 
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [emojiPickerMessage, setEmojiPickerMessage] = useState<Message | null>(null);
+  // Which tab the full picker opens on: "Add a GIF" on the quick-reaction popover opens the GIF tab.
+  const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
+  // The GIF reaction whose full-size preview is open (long-press on it): the message id and `mediaReactions` key.
+  const [mediaPreview, setMediaPreview] = useState<{ messageId: string; key: string } | null>(null);
+  // GIF reactions are for conversation messages only (not private-note threads, for now).
+  const supportsGifReactions = context.kind === 'conversation';
+  // The quick-reaction popover opened by the add-reaction button beside a message's reaction chips:
+  // the message, and where that button is in the window (null when it couldn't be measured).
+  const [quickReaction, setQuickReaction] = useState<{ message: Message; anchor: AnchorRect | null } | null>(null);
+  const quickReactionMessage = quickReaction?.message ?? null;
+  const quickReactionAnchor = quickReaction?.anchor ?? null;
 
   const openActions = useCallback((message: Message) => {
     if (message.isSystem || !isPersistedMessage(message)) {
@@ -63,6 +76,26 @@ export function useMessageActions({
 
   const closeReactionPicker = useCallback(() => {
     setEmojiPickerMessage(null);
+    setReactionPickerTab('emoji');
+  }, []);
+
+  const openGifPicker = useCallback((message: Message) => {
+    if (!supportsGifReactions || message.isSystem || !isPersistedMessage(message)) {
+      return;
+    }
+    setReactionPickerTab('gif');
+    setEmojiPickerMessage(message);
+  }, [supportsGifReactions]);
+
+  const openQuickReactions = useCallback((message: Message, anchor: AnchorRect | null) => {
+    if (message.isSystem || !isPersistedMessage(message)) {
+      return;
+    }
+    setQuickReaction({ message, anchor });
+  }, []);
+
+  const closeQuickReactions = useCallback(() => {
+    setQuickReaction(null);
   }, []);
 
   const toggleReaction = useCallback(async (message: Message, emoji: string) => {
@@ -98,6 +131,46 @@ export function useMessageActions({
     }
   }, [addToast, context, currentUserId, dispatch]);
 
+  /** Tap on a GIF reaction (or "React with this GIF" in its preview): adds yours or takes it back. */
+  const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice) => {
+    if (!currentUserId || context.kind !== 'conversation' || message.isSystem || !isPersistedMessage(message)) {
+      return;
+    }
+    try {
+      await dispatch(
+        toggleConversationMessageMediaReaction({ postId: context.postId, messageId: message.id, gif }),
+      ).unwrap();
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to update reaction',
+      });
+    }
+  }, [addToast, context, currentUserId, dispatch]);
+
+  /** A GIF picked in the picker's GIF tab: reacts with it (picking one you already used keeps it). */
+  const handleSelectGif = useCallback((gif: GifResult) => {
+    const target = emojiPickerMessage;
+    setEmojiPickerMessage(null);
+    setReactionPickerTab('emoji');
+    if (!target || !currentUserId) {
+      return;
+    }
+    const key = buildMediaReactionKey(gif.source, gif.providerId);
+    if (target.mediaReactions?.[currentUserId]?.[key]) {
+      return;
+    }
+    void toggleMediaReaction(target, toMediaReactionChoice(gif));
+  }, [currentUserId, emojiPickerMessage, toggleMediaReaction]);
+
+  const openMediaReactionPreview = useCallback((message: Message, key: string) => {
+    setMediaPreview({ messageId: message.id, key });
+  }, []);
+
+  const closeMediaReactionPreview = useCallback(() => {
+    setMediaPreview(null);
+  }, []);
+
   const handleSelectReaction = useCallback((emoji: string) => {
     if (!actionMessage && !emojiPickerMessage) {
       return;
@@ -109,6 +182,26 @@ export function useMessageActions({
     void toggleReaction(target, emoji);
     setEmojiPickerMessage(null);
   }, [actionMessage, emojiPickerMessage, toggleReaction]);
+
+  const handleSelectQuickReaction = useCallback((emoji: string) => {
+    if (quickReactionMessage) {
+      void toggleReaction(quickReactionMessage, emoji);
+    }
+  }, [quickReactionMessage, toggleReaction]);
+
+  /** "More" on the quick-reaction popover: the full picker for the same message. */
+  const openFullPickerFromQuickReactions = useCallback(() => {
+    if (quickReactionMessage) {
+      openReactionPicker(quickReactionMessage);
+    }
+  }, [openReactionPicker, quickReactionMessage]);
+
+  /** "Add a GIF" on the quick-reaction popover: the full picker on its GIF tab. */
+  const openGifPickerFromQuickReactions = useCallback(() => {
+    if (quickReactionMessage) {
+      openGifPicker(quickReactionMessage);
+    }
+  }, [openGifPicker, quickReactionMessage]);
 
   const handleDelete = useCallback(async (
     message: Message,
@@ -216,11 +309,8 @@ export function useMessageActions({
     const canPersist = isPersistedMessage(actionMessage);
     const options: MessageActionOption[] = [];
 
-    if (context.kind === 'conversation' && context.canReply !== false) {
-      const canReply = canReplyToMessage ? canReplyToMessage(actionMessage) : true;
-      if (canReply) {
-        options.push({ id: 'reply', label: 'Reply', icon: 'corner-up-left' });
-      }
+    if (context.kind === 'conversation') {
+      options.push({ id: 'reply', label: 'Reply', icon: 'corner-up-left' });
     }
 
     if (canPersist) {
@@ -233,7 +323,7 @@ export function useMessageActions({
     }
 
     return options;
-  }, [actionMessage, canReplyToMessage, context, currentUserId]);
+  }, [actionMessage, context, currentUserId]);
 
   const handleSelectAction = useCallback((actionId: MessageActionId) => {
     if (!actionMessage) {
@@ -263,11 +353,26 @@ export function useMessageActions({
   return {
     actionMessage,
     emojiPickerMessage,
+    reactionPickerTab,
+    mediaPreview,
+    supportsGifReactions,
+    quickReactionMessage,
+    quickReactionAnchor,
     actionOptions,
     openActions,
     closeActions,
     openReactionPicker,
     closeReactionPicker,
+    openQuickReactions,
+    closeQuickReactions,
+    handleSelectQuickReaction,
+    openFullPickerFromQuickReactions,
+    openGifPicker,
+    openGifPickerFromQuickReactions,
+    handleSelectGif,
+    toggleMediaReaction,
+    openMediaReactionPreview,
+    closeMediaReactionPreview,
     toggleReaction,
     handleSelectAction,
     handleSelectReaction,

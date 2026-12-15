@@ -7,15 +7,16 @@ import { useToast } from '@/hooks/useToast';
 import { APP_VERSION } from '@/models/constants';
 
 // The release workflow (and `npm run release:ota`) builds each over-the-air update with these set, so the
-// bundle knows its own number: update 2 of 1.0.10 has EXPO_PUBLIC_OTA_LABEL="2". A store build has neither.
+// bundle knows its own number: update 2 of 1.0.10 has EXPO_PUBLIC_OTA_LABEL="2" and shows as 1.0.10+2 (the
+// Semantic Versioning build suffix: the same store version, plus update 2). A store build has neither.
 // Keep the literal `process.env.EXPO_PUBLIC_*` form: Metro inlines it at export time.
 const OTA_LABEL = process.env.EXPO_PUBLIC_OTA_LABEL?.trim() || null;
 const OTA_SHA = process.env.EXPO_PUBLIC_OTA_SHA?.trim() || null;
 
 type RunningVersion = {
-  /** Shown under Account: "Version 1.0.10 · Update 2". */
+  /** Shown under Account: "Version 1.0.10+2" on update 2, "Version 1.0.10" on the store build. */
   label: string;
-  /** Copied on long-press, for a bug report: "1.0.10 update 2 · 1a2b3c4d · 2026-12-03 · abc1234". */
+  /** Copied on long-press, for a bug report: "1.0.10+2 · 1a2b3c4d · 2026-12-03 · abc1234". */
   detail: string;
 };
 
@@ -29,11 +30,12 @@ export function getRunningVersion(): RunningVersion {
   const shortId = Updates.updateId ? Updates.updateId.slice(0, 8) : null;
 
   // An update published by hand with the EAS CLI has no number: fall back to its id so it's still traceable.
-  const updateName = onUpdate ? (OTA_LABEL ? `Update ${OTA_LABEL}` : shortId ? `Update ${shortId}` : 'Update') : null;
+  const build = onUpdate ? (OTA_LABEL ?? shortId ?? 'update') : null;
+  const version = build ? `${APP_VERSION}+${build}` : APP_VERSION;
 
-  const label = updateName ? `Version ${APP_VERSION} · ${updateName}` : `Version ${APP_VERSION}`;
+  const label = `Version ${version}`;
 
-  const parts = [updateName ? `${APP_VERSION} ${updateName.toLowerCase()}` : APP_VERSION];
+  const parts = [version];
   if (onUpdate && shortId) parts.push(shortId);
   if (onUpdate && Updates.createdAt) parts.push(Updates.createdAt.toISOString().slice(0, 10));
   if (onUpdate && OTA_SHA) parts.push(OTA_SHA);

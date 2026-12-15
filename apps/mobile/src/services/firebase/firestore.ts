@@ -15,9 +15,10 @@ import {
   orderBy,
   arrayUnion,
   arrayRemove,
+  deleteField,
 } from '@react-native-firebase/firestore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
-import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone } from '@/models/types';
+import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone, AccountDeletionRequest } from '@/models/types';
 import {
   APP_VERSION,
   DAILY_CHANNEL_SUFFIX,
@@ -26,8 +27,10 @@ import {
   createDefaultCirclePostNotificationSettings,
 } from '@/models/constants';
 import { generateId } from '@/utils/generateId';
+import { decideMissingPostSnapshot } from '@/lib/media/uploadQueue';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
+import { buildMediaReactionKey, toggleOwnMediaReactions, type MediaReactionChoice, type ToggleMediaReactionResult } from '@/lib/reaction/mediaReaction';
 
 // const db = getFirestore();
 const getDb = () => getFirestore();
@@ -943,6 +946,22 @@ export async function createPost(post: Post): Promise<void> {
   await setDoc(doc(getDb(), 'posts', post.id), post);
 }
 
+/**
+ * One post document, or `null` when the server confirms it doesn't exist. A failed read, or a
+ * "missing" answer that only came from this device's cache (offline), throws an offline-style
+ * error (unknown, not "gone"). A post created offline is in the cache, so it is found.
+ */
+export async function getPost(postId: string): Promise<Post | null> {
+  const snap = await getDoc(doc(getDb(), 'posts', postId));
+  if (snap.exists) {
+    return snap.data() as Post;
+  }
+  if (decideMissingPostSnapshot({ fromCache: snap.metadata?.fromCache }) === 'unknown') {
+    throw new Error('[firestore/unavailable] Could not confirm the post while offline.');
+  }
+  return null;
+}
+
 export async function updatePost(postId: string, data: Partial<Post>): Promise<void> {
   await updateDoc(doc(getDb(), 'posts', postId), data);
 }
@@ -984,23 +1003,6 @@ export async function addReactionToPost(postId: string, reaction: Reaction): Pro
   });
 }
 
-export async function removeReactionsFromPostByUser(postId: string, userId: string): Promise<void> {
-  await runTransaction(getDb(), async (transaction) => {
-    const postRef = doc(getDb(), 'posts', postId);
-    const postSnap = await transaction.get(postRef);
-    if (!postSnap.exists) return;
-
-    const post = postSnap.data() as Post;
-    const nextReactions = (post.reactions ?? []).filter((item) => {
-      return item.userId !== userId;
-    });
-
-    transaction.update(postRef, {
-      reactions: nextReactions,
-    });
-  });
-}
-
 export async function removeReactionFromPostByUserAndEmoji(postId: string, userId: string, emoji: string): Promise<void> {
   await runTransaction(getDb(), async (transaction) => {
     const postRef = doc(getDb(), 'posts', postId);
@@ -1015,6 +1017,32 @@ export async function removeReactionFromPostByUserAndEmoji(postId: string, userI
     transaction.update(postRef, {
       reactions: nextReactions,
     });
+  });
+}
+
+/**
+ * Adds or removes `userId`'s GIF reaction on a post. Writes only that person's own key of
+ * `mediaReactions` (`mediaReactions.<uid>`, a field-path update: never the whole map or post), so
+ * nobody else's reactions are read into the write, and versions that don't know the field are
+ * untouched by it and it by them. A person left with none has their key deleted.
+ */
+export async function togglePostMediaReaction(
+  postId: string,
+  userId: string,
+  gif: MediaReactionChoice,
+): Promise<ToggleMediaReactionResult> {
+  return runTransaction(getDb(), async (transaction): Promise<ToggleMediaReactionResult> => {
+    const postRef = doc(getDb(), 'posts', postId);
+    const postSnap = await transaction.get(postRef);
+    if (!postSnap.exists) {
+      return { ok: true, next: {}, added: false, key: buildMediaReactionKey(gif.source, gif.providerId), entry: null };
+    }
+    const post = postSnap.data() as Post;
+    const result = toggleOwnMediaReactions(post.mediaReactions?.[userId], gif, Date.now());
+    if (result.ok) {
+      transaction.update(postRef, `mediaReactions.${userId}`, Object.keys(result.next).length > 0 ? result.next : deleteField());
+    }
+    return result;
   });
 }
 
@@ -1381,6 +1409,28 @@ export async function toggleMessageReaction(
   });
 }
 
+/** Adds or removes `userId`'s GIF reaction on a conversation message; writes only their own key (`mediaReactions.<uid>`). */
+export async function toggleMessageMediaReaction(
+  postId: string,
+  messageId: string,
+  userId: string,
+  gif: MediaReactionChoice,
+): Promise<ToggleMediaReactionResult> {
+  return runTransaction(getDb(), async (transaction): Promise<ToggleMediaReactionResult> => {
+    const messageRef = doc(getDb(), 'posts', postId, 'messages', messageId);
+    const messageSnap = await transaction.get(messageRef);
+    if (!messageSnap.exists) {
+      return { ok: true, next: {}, added: false, key: buildMediaReactionKey(gif.source, gif.providerId), entry: null };
+    }
+    const message = messageSnap.data() as Message;
+    const result = toggleOwnMediaReactions(message.mediaReactions?.[userId], gif, Date.now());
+    if (result.ok) {
+      transaction.update(messageRef, `mediaReactions.${userId}`, Object.keys(result.next).length > 0 ? result.next : deleteField());
+    }
+    return result;
+  });
+}
+
 /**
  * Removes one photo/GIF (matched by `storagePath`) from a message, keeping the rest in order.
  * Throws if it would leave a message with no text and no images (delete the message instead).
@@ -1634,6 +1684,67 @@ export async function createDisconnectRequest(
  */
 export async function submitFeedback(submission: FeedbackSubmission): Promise<void> {
   await setDoc(doc(getDb(), 'feedback', submission.id), submission);
+}
+
+// ── Account Deletion Requests ───────────────────────────────────────────────
+
+/**
+ * Asks for the signed-in user's account to be deleted: writes `accountDeletionRequests/{uid}` with
+ * status `requested`. The account keeps working; we delete it later (`scripts/accountDeletion.ts`,
+ * `docs/2026/12/13/ACCOUNT_DELETION.md`). A request already `requested` or `processing` is left
+ * alone; one `cancelled` earlier is re-opened.
+ */
+export async function requestAccountDeletion(
+  uid: string,
+  details: Pick<AccountDeletionRequest, 'platform' | 'appVersion'>,
+): Promise<void> {
+  const ref = doc(getDb(), 'accountDeletionRequests', uid);
+  const existing = await getDoc(ref);
+  const current = existing.exists ? (existing.data() as AccountDeletionRequest) : null;
+  if (current && current.status !== 'cancelled') return;
+
+  const request: AccountDeletionRequest = {
+    status: 'requested',
+    requestedAt: Date.now(),
+    platform: details.platform,
+    appVersion: details.appVersion,
+    cancelledAt: null,
+    processedAt: null,
+  };
+  if (current) {
+    await updateDoc(ref, { ...request });
+  } else {
+    await setDoc(ref, request);
+  }
+}
+
+/** Takes back a deletion request while it is still `requested` (the rules refuse it once we start). */
+export async function cancelAccountDeletion(uid: string): Promise<void> {
+  await updateDoc(doc(getDb(), 'accountDeletionRequests', uid), {
+    status: 'cancelled',
+    cancelledAt: Date.now(),
+  });
+}
+
+/**
+ * Live view of the signed-in user's deletion request; `null` when they never made one.
+ * `hasPendingWrites` is true while the request is only saved on this phone (offline), so the
+ * screen doesn't say "sent" for something that hasn't been sent.
+ */
+export function subscribeToAccountDeletionRequest(
+  uid: string,
+  callback: (request: AccountDeletionRequest | null, hasPendingWrites: boolean) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    doc(getDb(), 'accountDeletionRequests', uid),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap) return;
+      callback(snap.exists ? (snap.data() as AccountDeletionRequest) : null, snap.metadata.hasPendingWrites);
+    },
+    (error) => { onError?.(error); },
+  );
 }
 
 // ── Private Note Operations ─────────────────────────────────────────────────
@@ -1893,9 +2004,18 @@ const isUserInboxItemUnread = (item: UserInboxItem): boolean => {
   return item.readAt == null;
 };
 
+/**
+ * Listens to the newest 100 inbox items. `callback` gets the unread ones, and every item
+ * (read ones included) as its second argument.
+ *
+ * An error does NOT call `callback`: an empty list here would read as "loaded, nothing
+ * unread" and zero the app icon badge and clear the tray. The caller keeps what it had
+ * (`null` if nothing yet) and can react through `onError`.
+ */
 export function subscribeToUserInbox(
   userId: string,
-  callback: (items: UserInboxItem[]) => void,
+  callback: (items: UserInboxItem[], allItems: UserInboxItem[]) => void,
+  onError?: (error: unknown) => void,
 ): () => void {
   return onSnapshot(
     query(
@@ -1908,10 +2028,10 @@ export function subscribeToUserInbox(
         return d.data() as UserInboxItem;
       });
       const unreadItems = allItems.filter(isUserInboxItemUnread);
-      callback(unreadItems);
+      callback(unreadItems, allItems);
     },
-    (_error) => {
-      callback([]);
+    (error) => {
+      onError?.(error);
     },
   );
 }

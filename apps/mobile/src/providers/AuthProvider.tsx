@@ -16,6 +16,7 @@ import { useAppDispatch } from '@/store/hooks';
 import { fetchUserProfile, updateAccountProgress } from '@/store/actions/userActions';
 import { ensureDailyChannelExists } from '@/store/actions/channelActions';
 import { resetAllState } from '@/store/actions/globalActions';
+import { clearAllPresentedNotifications } from '@/services/notifications';
 import type { User } from '@/models/types';
 import { FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
@@ -99,6 +100,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         dispatch(resetAllState());
+        // Signed out: the previous account's pushes and badge don't belong on screen.
+        void clearAllPresentedNotifications();
       }
       setFirebaseUser(user);
       setLoading(false);

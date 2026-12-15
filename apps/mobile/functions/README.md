@@ -18,6 +18,17 @@ When a new document is created in the `notifications` collection, this function:
 
 Only `target.type === 'user'` is handled today. `channel_tier` and `thread` targets are reserved for future functions.
 
+### `syncPublicChannelInvitePreview`
+
+**Trigger:** Firestore `onDocumentWritten` on `channels/{channelId}`
+
+Keeps `publicChannelInvites/{INVITECODE}` (the public circle invite-link preview) in sync from the server, so it is right whichever app version the Host uses:
+1. Active custom circle (not `isDaily`, has `inviteCode`, not marked for deletion): writes the preview, only if it is missing or differs.
+2. Invite code changed: deletes the old code's preview if it still points at this circle.
+3. Circle deleted, marked for deletion, or no longer eligible: deletes its preview(s), only if they point at this circle.
+
+It builds the preview from the channel as it is now (read in a transaction), so retries and out-of-order events are harmless. The preview shape mirrors `PublicChannelInvitePreview` in `src/models/types.ts` and `buildPublicChannelInvitePreview` in `src/services/firebase/firestore.ts`. Details: [docs/2026/06/11/CIRCLE_JOIN_LINKS.md](../../../docs/2026/06/11/CIRCLE_JOIN_LINKS.md).
+
 ### One-time functions (backfills)
 
 None deployed. How to write, test, hand over and remove one: [docs/one-time-scripts.md](../docs/one-time-scripts.md). `backfillPublicChannelInvitePreviews` ran on 2026-12-11 and was removed.

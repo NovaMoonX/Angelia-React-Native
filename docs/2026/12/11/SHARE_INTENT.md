@@ -1,6 +1,6 @@
 # Share to Angelia
 
-Branch: `feature/share-intent`. Testing: [apps/mobile/TESTING.md → Feature 15](../../../../apps/mobile/TESTING.md#feature-15-share-photos-and-videos-to-angelia).
+Branch: `feature/share-intent`. Testing: [apps/mobile/TESTING.md → Feature 22](../../../../apps/mobile/TESTING.md#feature-22-share-photos-and-videos-to-angelia).
 
 ## Overview
 
@@ -110,4 +110,4 @@ Older app versions have no share extension or intent filter, so they simply don'
 
 ## Manual tests
 
-See `apps/mobile/TESTING.md` → Feature 15.
+See `apps/mobile/TESTING.md` → Feature 22.

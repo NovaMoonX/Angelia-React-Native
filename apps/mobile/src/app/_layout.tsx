@@ -15,7 +15,9 @@ import { ActionModalProvider } from '@/providers/ActionModalProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ShareIntentHandler } from '@/components/ShareIntentHandler';
+import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
+import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
 import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
@@ -83,6 +85,8 @@ Notifications.setNotificationHandler({
 function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
 
+	useCheckForUpdatesOnForeground();
+
 	useEffect(() => {
 		void setAudioModeAsync({
 			playsInSilentMode: true,
@@ -130,7 +134,7 @@ export default function RootLayout() {
 				<ReduxProvider store={store}>
 					<SafeAreaProvider>
 						<ThemeProvider>
-							<ErrorBoundary fallback={null}>
+							<ErrorBoundary fallback={({ error, reset }) => <RootCrashScreen error={error} onRetry={reset} />}>
 								<ToastProvider>
 									<ActionModalProvider>
 										<AuthProvider>

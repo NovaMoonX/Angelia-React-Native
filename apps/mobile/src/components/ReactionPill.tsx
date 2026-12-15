@@ -6,8 +6,18 @@ import { useTheme } from '@/hooks/useTheme';
 
 interface ReactionPillProps {
   emojis: string[];
+  /** Emoji (as they appear in `emojis`) shown selected: you've already reacted with them. */
+  selectedEmojis?: string[];
   onSelect: (emoji: string) => void;
   onOpenPicker?: () => void;
+  /** Adds a "GIF" button inside the pill, just before the full-picker button (GIF reactions). */
+  onOpenGifPicker?: () => void;
+  /** Spoken label for the GIF button. */
+  openGifPickerLabel?: string;
+  /** Spoken label for each emoji button (screen readers). */
+  getEmojiLabel?: (emoji: string) => string;
+  /** Spoken label for the button that opens the full picker. */
+  openPickerLabel?: string;
   highlighted?: boolean;
   size?: 'default' | 'compact';
   style?: ViewStyle;
@@ -15,8 +25,13 @@ interface ReactionPillProps {
 
 export function ReactionPill({
   emojis,
+  selectedEmojis,
   onSelect,
   onOpenPicker,
+  onOpenGifPicker,
+  openGifPickerLabel,
+  getEmojiLabel,
+  openPickerLabel,
   highlighted = false,
   size = 'default',
   style,
@@ -26,6 +41,9 @@ export function ReactionPill({
   const gap = isCompact ? 4 : 6;
   const baseButton = isCompact ? 36 : 44;
   const fontSize = isCompact ? 20 : 24;
+  // The buttons are fixed-size, so the emoji don't scale with Dynamic Type (they'd outgrow the
+  // button and clip), and an explicit lineHeight keeps iOS from clipping the glyph's lower half.
+  const emojiLineHeight = Math.round(fontSize * 1.25);
   const containerPadding = isCompact ? 6 : 8;
   // An emoji glyph sits inside a wider tap target, but the add button's circle fills its target,
   // so centring the buttons leaves more space on the left of the first emoji than on the right of
@@ -36,7 +54,7 @@ export function ReactionPill({
   const [innerWidth, setInnerWidth] = useState(0);
   // Show only the suggestions that fit at the smallest size (the picker has the rest), so the row
   // never ends on a half-hidden emoji.
-  const addSlots = onOpenPicker ? 1 : 0;
+  const addSlots = (onOpenPicker ? 1 : 0) + (onOpenGifPicker ? 1 : 0);
   const maxItems = innerWidth > 0
     ? Math.floor((innerWidth - endPadding + gap) / (MIN_BUTTON + gap))
     : Number.POSITIVE_INFINITY;
@@ -75,9 +93,13 @@ export function ReactionPill({
         contentContainerStyle={[styles.content, { gap, paddingRight: endPadding }]}
       >
         {visibleEmojis.map((emoji) => {
+          const selected = selectedEmojis?.includes(emoji) ?? false;
           return (
             <Pressable
               key={emoji}
+              accessibilityRole="button"
+              accessibilityLabel={getEmojiLabel?.(emoji)}
+              accessibilityState={{ selected }}
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onSelect(emoji); }}
               style={[
                 styles.emojiButton,
@@ -85,16 +107,44 @@ export function ReactionPill({
                   width: buttonSize,
                   height: buttonSize,
                 },
+                // Same selected look as the reaction chips: primary border and a light primary fill.
+                selected && {
+                  borderWidth: 1,
+                  borderRadius: buttonSize / 2,
+                  borderColor: theme.primary,
+                  backgroundColor: `${theme.primary}20`,
+                },
               ]}
             >
-              <Text style={[styles.emojiText, { fontSize }]}>{emoji}</Text>
+              <Text allowFontScaling={false} style={[styles.emojiText, { fontSize, lineHeight: emojiLineHeight }]}>
+                {emoji}
+              </Text>
             </Pressable>
           );
         })}
 
+        {onOpenGifPicker ? (
+          <Pressable
+            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onOpenGifPicker(); }}
+            accessibilityRole="button"
+            accessibilityLabel={openGifPickerLabel}
+            style={[styles.emojiButton, { width: buttonSize, height: buttonSize }]}
+          >
+            {/* A small "GIF" tag in the same muted colour and weight as the add icon beside it,
+                and the same shape as the GIF badge on GIF photos, so it reads as one of the row's buttons. */}
+            <View style={[styles.gifTag, { borderColor: theme.mutedForeground }, isCompact && styles.gifTagCompact]}>
+              <Text allowFontScaling={false} style={[styles.gifTagText, { color: theme.mutedForeground }, isCompact && styles.gifTagTextCompact]}>
+                GIF
+              </Text>
+            </View>
+          </Pressable>
+        ) : null}
+
         {onOpenPicker ? (
           <Pressable
             onPress={onOpenPicker}
+            accessibilityRole="button"
+            accessibilityLabel={openPickerLabel}
             style={[styles.emojiButton, styles.addButton, { borderColor: theme.border, width: buttonSize, height: buttonSize, borderRadius: buttonSize / 2 }]}
           >
             <AddReactionIcon size={isCompact ? 22 : 26} color={theme.mutedForeground} />
@@ -132,7 +182,29 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 22,
   },
+  gifTag: {
+    borderWidth: 1.5,
+    borderRadius: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  gifTagCompact: {
+    borderRadius: 5,
+    paddingHorizontal: 3,
+    paddingVertical: 1,
+  },
+  gifTagText: {
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  gifTagTextCompact: {
+    fontSize: 10,
+    lineHeight: 12,
+  },
   emojiText: {
     fontSize: 24,
+    lineHeight: 30,
   },
 });

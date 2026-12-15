@@ -38,9 +38,11 @@ import { EmojiPicker } from '@/components/EmojiPicker';
 import { NewPostsPill } from '@/components/NewPostsPill';
 import { hasUserReactedToPost, isPostExpiringSoon } from '@/lib/post/post.utils';
 import { getSuggestedReactionEmojis } from '@/lib/reaction/reaction.utils';
+import { buildMediaReactionKey } from '@/lib/reaction/mediaReaction';
+import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { formatTimeRemaining } from '@/lib/timeUtils';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import { updatePostReactions } from '@/store/actions/postActions';
+import { updatePostReactions, togglePostMediaReaction } from '@/store/actions/postActions';
 import { saveStatus, clearStatus } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
 import {
@@ -48,6 +50,8 @@ import {
 	selectCurrentUserUploadAggregateProgress,
 	selectHasAnyPendingActivity,
 } from '@/store/crossSelectors/activitySelectors';
+import { WAITING_FOR_CONNECTION_BANNER } from '@/lib/media/uploadErrors';
+import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
@@ -94,6 +98,7 @@ export default function FeedScreen() {
 	const hasPendingActivity = useAppSelector(selectHasAnyPendingActivity);
 	const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
 	const uploadAggregateProgress = useAppSelector(selectCurrentUserUploadAggregateProgress);
+	const waitingUploadCount = useWaitingUploadIds().length;
 	const pendingTasks = useAppSelector((state) => state.tasks.items);
 	const { hasUnread: hasUnreadPostActivity, unreadPostIds } = useAuthorPostActivity();
 
@@ -162,6 +167,8 @@ export default function FeedScreen() {
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [reactionPickerVisible, setReactionPickerVisible] = useState(false);
 	const [reactionTargetPostId, setReactionTargetPostId] = useState<string | null>(null);
+	// The tab the full picker opens on: the pill's GIF button opens it on GIFs.
+	const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
 	const [activeReactionPillPostId, setActiveReactionPeelPostId] = useState<string | null>(null);
 	const [hasNotificationSettingsNotice, setHasNotificationSettingsNotice] = useState(false);
 	const didRunColdLaunchInitRef = useRef(false);
@@ -411,9 +418,10 @@ export default function FeedScreen() {
 		});
 	}, []);
 
-	const openFeedReactionPicker = useCallback((postId: string) => {
+	const openFeedReactionPicker = useCallback((postId: string, tab: 'emoji' | 'gif' = 'emoji') => {
 		reactionPickerOpenRef.current = true;
 		setReactionTargetPostId(postId);
+		setReactionPickerTab(tab);
 		setReactionPickerVisible(true);
 
 		const targetIndex = filteredPosts.findIndex((post) => {
@@ -493,12 +501,48 @@ export default function FeedScreen() {
 		submitFeedReaction,
 	]);
 
+	// A GIF picked in the picker's GIF tab: reacts to the post with it (one you already used stays).
+	const handleFeedGifSelect = useCallback(async (gif: GifResult) => {
+		const targetPostId = reactionTargetPostId;
+		const userId = currentUser?.id ?? null;
+		closeFeedReactionPicker();
+		if (!targetPostId || !userId) return;
+
+		const targetPost = posts.find((post) => post.id === targetPostId);
+		if (!targetPost) {
+			addToast({ type: 'error', title: 'That post is no longer available.' });
+			return;
+		}
+		const key = buildMediaReactionKey(gif.source, gif.providerId);
+		if (targetPost.mediaReactions?.[userId]?.[key]) return;
+
+		try {
+			await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: toMediaReactionChoice(gif) })).unwrap();
+			if (showFeedReactionHint) {
+				await markFeedReactionHintUsed();
+			}
+		} catch (err) {
+			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not add your reaction. Try again.' });
+		}
+	}, [
+		addToast,
+		closeFeedReactionPicker,
+		currentUser?.id,
+		dispatch,
+		markFeedReactionHintUsed,
+		posts,
+		reactionTargetPostId,
+		showFeedReactionHint,
+	]);
+
 	const isChannelFiltered = channelFilter.mode === 'specific' && channelFilter.specificIds.length > 0;
 	const isFilterTriggerActive = isChannelFiltered || expiringSoonMenuFilter;
 
 	const hasActiveFilters = isChannelFiltered || priorityFilter.length > 0 || expiringSoonMenuFilter || expiringUnreactedQuickFilter;
 	const uploadingCount = uploadingPosts.length;
 	const uploadPercentLabel = Math.round(uploadAggregateProgress * 100);
+	// Every upload is waiting for a connection: say so instead of showing a stuck percentage.
+	const allUploadsWaiting = uploadingCount > 0 && waitingUploadCount === uploadingCount;
 
 	const clearFilters = useCallback(() => {
 		setChannelFilter({ mode: 'all', specificIds: [] });
@@ -752,6 +796,8 @@ export default function FeedScreen() {
 								onSelect={(emoji) => {
 									void handleFeedReactionSelectFromPill(item.id, emoji);
 								}}
+								onOpenGifPicker={() => openFeedReactionPicker(item.id, 'gif')}
+								openGifPickerLabel='Add a GIF reaction'
 								onOpenPicker={() => openFeedReactionPicker(item.id)}
 								size='compact'
 								highlighted
@@ -944,23 +990,27 @@ export default function FeedScreen() {
 						style={[styles.uploadingBanner, { backgroundColor: theme.secondary, borderColor: theme.border }]}
 					>
 						<Feather name='upload-cloud' size={14} color={theme.secondaryForeground} />
-						<Text style={[styles.uploadingBannerText, { color: theme.secondaryForeground }]}> 
-							{uploadingCount === 1
-								? `Uploading 1 post... ${uploadPercentLabel}%`
-								: `Uploading ${uploadingCount} posts... ${uploadPercentLabel}%`}
+						<Text style={[styles.uploadingBannerText, { color: theme.secondaryForeground }]} numberOfLines={1}>
+							{allUploadsWaiting
+								? WAITING_FOR_CONNECTION_BANNER
+								: uploadingCount === 1
+									? `Uploading 1 post... ${uploadPercentLabel}%`
+									: `Uploading ${uploadingCount} posts... ${uploadPercentLabel}%`}
 						</Text>
 						<Feather name='chevron-right' size={14} color={theme.secondaryForeground} />
-						<View style={[styles.uploadingProgressTrack, { backgroundColor: `${theme.secondaryForeground}33` }]}>
-							<View
-								style={[
-									styles.uploadingProgressFill,
-									{
-										backgroundColor: theme.secondaryForeground,
-										width: `${uploadPercentLabel}%`,
-									},
-								]}
-							/>
-						</View>
+						{!allUploadsWaiting && (
+							<View style={[styles.uploadingProgressTrack, { backgroundColor: `${theme.secondaryForeground}33` }]}>
+								<View
+									style={[
+										styles.uploadingProgressFill,
+										{
+											backgroundColor: theme.secondaryForeground,
+											width: `${uploadPercentLabel}%`,
+										},
+									]}
+								/>
+							</View>
+						)}
 					</Pressable>
 				)}
 
@@ -1302,6 +1352,8 @@ export default function FeedScreen() {
 			<EmojiPicker
 				visible={reactionPickerVisible}
 				onSelect={handleFeedReactionSelect}
+				onSelectGif={handleFeedGifSelect}
+				initialTab={reactionPickerTab}
 				onClose={closeFeedReactionPicker}
 				variant='compact'
 			/>

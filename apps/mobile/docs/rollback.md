@@ -97,7 +97,7 @@ A merge to `main` of a PR labeled `ota` (same version, native code unchanged) pu
 
 Devices download an update on a launch and run it from the next cold start, so a rollback reaches them the same way: not instantly, and not for an app that stays open.
 
-**0. Which update is it?** Ask the user for the line at the bottom of Account (long-press copies the details), or find the update that matches the report: `git show mobile-v<version>-ota.<N>` is the commit. The rollback below goes back to update N-1 (or to the store build, if N is 1). Pooled changes that are only on `main` (no update yet) never reached anyone, so revert them with a normal PR.
+**0. Which update is it?** Ask the user for the line at the bottom of Account, "Version 1.0.10+3" for update 3 of 1.0.10 (long-press copies the details), or find the update that matches the report: `git show mobile-v<version>-ota.<N>` is the commit. The rollback below goes back to update N-1 (or to the store build, if N is 1). Pooled changes that are only on `main` (no update yet) never reached anyone, so revert them with a normal PR.
 
 **1. Find the bad update and the last good one:**
 
@@ -106,7 +106,7 @@ cd apps/mobile
 eas update:list --branch production --limit 10
 ```
 
-Each row is an update group with its message, runtime version, platform and date. A group holds one update per platform (iOS and Android have different runtime versions). Note the group id of update N-1 (its message starts `<version> update <N-1>`). A republished update keeps its own number in the app, so Account then shows the older number.
+Each row is an update group with its message, runtime version, platform and date. A group holds one update per platform (iOS and Android have different runtime versions). Note the group id of update N-1 (its message starts `<version>+<N-1>`; 1.0.10+1 and earlier start `<version> update <N-1>`). A republished update keeps its own number in the app, so Account then shows the older number.
 
 **2a. Republish the last good update (the usual fix).** It is served again as the newest update on the branch:
 

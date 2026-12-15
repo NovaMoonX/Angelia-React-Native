@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { Post, Reaction } from '@/models/types';
+import type { MediaReaction, Post, Reaction } from '@/models/types';
+import { setUserMediaReaction } from '@/lib/reaction/mediaReaction';
 import type { RootState } from '../index';
 import { resetAllState } from '../actions/globalActions';
 
@@ -50,16 +51,6 @@ const postsSlice = createSlice({
         post.reactions = [...post.reactions, action.payload.newReaction];
       }
     },
-    removeReactionsByUserOptimistic(
-      state,
-      action: PayloadAction<{ postId: string; userId: string }>
-    ) {
-      const post = state.items.find((p) => p.id === action.payload.postId);
-      if (post) {
-        state.previousReactions[action.payload.postId] = [...post.reactions];
-        post.reactions = post.reactions.filter((r) => r.userId !== action.payload.userId);
-      }
-    },
     removeReactionByUserAndEmojiOptimistic(
       state,
       action: PayloadAction<{ postId: string; userId: string; emoji: string }>
@@ -78,6 +69,20 @@ const postsSlice = createSlice({
       if (post && state.previousReactions[postId]) {
         post.reactions = state.previousReactions[postId];
         delete state.previousReactions[postId];
+      }
+    },
+    /**
+     * Sets (an entry) or removes (`null`) one person's GIF reaction on a post right away. The thunk
+     * puts back only that key if the write fails, so quick toggles on different GIFs don't undo each other.
+     */
+    setPostMediaReactionOptimistic(
+      state,
+      action: PayloadAction<{ postId: string; userId: string; key: string; entry: MediaReaction | null }>,
+    ) {
+      const { postId, userId, key, entry } = action.payload;
+      const post = state.items.find((p) => p.id === postId);
+      if (post) {
+        post.mediaReactions = setUserMediaReaction(post.mediaReactions, userId, key, entry);
       }
     },
     addConversationEnrollee(
@@ -124,9 +129,9 @@ export const {
   clearPosts,
   loadDemoPosts,
   updateReactionsOptimistic,
-  removeReactionsByUserOptimistic,
   removeReactionByUserAndEmojiOptimistic,
   revertReactionsOptimistic,
+  setPostMediaReactionOptimistic,
   addConversationEnrollee,
   removeConversationEnrollee,
   removePost,

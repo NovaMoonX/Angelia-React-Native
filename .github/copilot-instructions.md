@@ -4,6 +4,8 @@
 
 Angelia is a warm, playful, and encouraging app. All user-facing copy — placeholders, labels, empty states, toasts, and prompts — should reflect that energy. Avoid formal, corporate, or overly serious language. Write like a friendly, enthusiastic teammate.
 
+
+**Errors and limits are written like the rest of the app.** Every failure a person can hit says what happened and what they can do next, in the app's warm tone ("That video is a bit long. Videos can be up to 3 minutes. Trim it or pick another."), never a raw error, a code, or silence. Tell a limit before the work where possible, at pick time rather than after an upload. Show the message where the failed thing is, with the fix or retry as its action, and never lose what the person made: drafts survive, and retries don't duplicate. Each PR lists these states in its "When it fails" section (`pr-wrap-up` step 4).
 ## Terminology
 
 - Use **"Circle"** instead of "Channel" in all user-facing text.
@@ -52,7 +54,7 @@ npm run deploy:indexes
 
 ## Older app versions
 
-People update at their own pace (the update prompt can be dismissed), so a change must keep working for everyone still on an older version. Over-the-air updates can't reach them either: an update only goes to builds with the same native code.
+People update at their own pace (the update prompt can be dismissed), so a change must keep working for everyone still on an older version. Over-the-air updates can't reach them either: an update only goes to builds with the same native code. An over-the-air update applies only on a full close and reopen (owner, 2026-12-15: the cleanest way): never call `Updates.reloadAsync()` or restart the app into an update; checking and downloading go through `src/hooks/useCheckForUpdatesOnForeground.ts`.
 
 - **Data a newer version writes, an older one must still show sensibly.** A new message kind, reaction or field must degrade to something readable on the previous version. That means checking its code: `git show mobile-v<version>:<path>`. If it would show nothing, an empty row or a crash, the newer client also writes a fallback the old one can show. One example is a text placeholder alongside photos. Another is keeping a reaction's shape readable by the old parser.
 - **Rules stay compatible with older clients' writes:** narrowing a rule an older version relies on breaks it silently. Writes from an older version must not wipe fields it doesn't know (whole-object writes).
@@ -65,6 +67,11 @@ People update at their own pace (the update prompt can be dismissed), so a chang
   - ✅ `note: string | null`
   - ❌ `note?: string`
 - Always provide an explicit value (including `null`) when writing documents, so the field is always present in Firestore.
+- A map that several users write is **keyed by user id** (`mediaReactions[uid][gifKey]`), not by item with the user ids listed inside it: Firestore rules can't loop over a map, so only a per-user key lets a rule restrict each person to their own key (`request.resource.data.<field>.diff(resource.data.get('<field>', {})).affectedKeys().hasOnly([request.auth.uid])`, plus a cap per user and a bound on the number of users). Write it with a field-path update (`<field>.<uid>`), never the whole map.
+- What rules can't validate (the inside of a map entry written by another client) is checked again on display, and any trust-bypass branch meant for fixtures or sample data (built-in swatch GIFs, demo content) is gated to dev, the emulators and the demo (`areFixtureGifsAllowed`), never reachable from a production build.
+- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted).
+- **Admin scripts that delete Storage objects delete exact paths derived from document ids** (a post's folder from its id, an uploader's folder from their uid), never a prefix taken from a user-written field such as `images[].storagePath`: the rules only constrain how such a field starts, so a crafted value would wipe other people's files.
+- **A destructive admin script takes its lock before it reads what it will delete.** The lock is the status change (in a transaction), so a person's cancel either lands first and the script refuses, or comes too late; reading first and locking after lets a cancel slip in between. `apps/mobile/scripts/accountDeletion.ts` is the pattern.
 
 ### Firestore subscription snapshots
 
@@ -72,6 +79,7 @@ People update at their own pace (the update prompt can be dismissed), so a chang
 - For collection/query listeners, never access `snap.docs` directly. Always read documents via a null-safe fallback such as `snap?.docs ?? []` or a shared helper in `src/services/firebase/firestore.ts`.
 - For document listeners, guard `snap` before reading `exists` or `data`. If a null snapshot arrives transiently, preserve the previous local state or return early rather than throwing.
 - When adding a new Firestore subscription, include an error callback whenever the caller has a sensible fallback state (`[]`, `null`, or previously cached data). Subscription callbacks must fail closed, not crash the app.
+- An error callback must not emit an empty result that downstream treats as loaded (`callback([])` reads as "loaded, nothing there"): leave the store as it was (or `null` for "unknown"). Side effects visible outside the app (the app icon badge, clearing notifications from the tray) wait for "loaded and complete" (the subscription has succeeded and the data it depends on is loaded), never the first snapshot.
 
 ---
 
@@ -255,7 +263,13 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 
 **⚠️ CRITICAL:** Before marking a user-facing branch task complete, verify the `/docs` feature doc exists (or is updated) alongside `BETA_UPDATE_NOTES.txt`, `BRANCH_NARRATIVE.md`, and `TESTING.md`.
 
-**Steps left after merging** (a one-time production job such as a backfill, a console setting, a check on a phone once the release lands) go into `apps/mobile/RELEASE_TASKS.md` in the same PR, not only in the PR body. The release run and `npm run release:check` list the open ones.
+**Steps left after merging go into `apps/mobile/RELEASE_TASKS.md` in the same PR**, not only in the PR body; the release run and `npm run release:check` list the open ones. A step left after merging is a one-time production job (such as a backfill), a console setting, or a credential.
+
+**Never ask the owner to reproduce or re-check something an agent can verify.** Agents check behaviour on the simulators and emulators before a PR is ready. The owner is asked only for:
+- what needs them: credentials, store and console steps, decisions
+- what only production or a real device can show: real push delivery, real-device signing, store review, live data a script changed
+
+Each of those is given as a script to run, where one can be written.
 
 ### App-specific docs (`apps/mobile/docs/`)
 
@@ -347,6 +361,7 @@ The top callout area in the Notifications screen is a **release-scoped, one-time
 - An **existing feature is removed or significantly changed** — remove or reword the relevant bullet.
 - The **value proposition or positioning changes** (e.g. new target audience, new differentiator).
 - A **policy URL changes** (privacy policy, data deletion page).
+- A **third-party service, SDK that contacts a server of its own, or new kind of personal data** is added or changed: update the **Privacy** section here, the privacy policy page (`apps/web/src/screens/PrivacyPolicy.tsx`, with its `EFFECTIVE_DATE`) and `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md` (services table, Apple "App Privacy" and Google Play "Data safety" answers, last-reviewed date, changelog) in the same PR, and add an owner item to `apps/mobile/RELEASE_TASKS.md` to re-submit the store privacy answers when any of them changed.
 
 When updating, preserve the casual, warm, and welcoming tone. Write like a friendly teammate explaining the app — avoid corporate or formal language. Lead with the user's problem, not the feature list.
 
@@ -545,6 +560,11 @@ export const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_note
 const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_${postId}`;
 ```
 
+### Stored upload jobs and error copy
+
+- A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Error copy is chosen from the error code that proves it, never from a family of codes.
+
 ### `Number()` vs `parseInt`
 
 Always use `Number()` to convert strings to numbers. Never use `parseInt` or `parseFloat`:
@@ -657,6 +677,16 @@ See `src/components/PrivateNoteModal.tsx` and `src/components/FeedbackSupportMod
 **Fix:** Bypass `KeyboardAvoidingView` on Android entirely. Use `Keyboard.addListener('keyboardDidShow')` and `'keyboardDidHide'` to track keyboard height in state, and apply that height directly as `paddingBottom` on the sheet `View`. On iOS, `KeyboardAvoidingView behavior='padding'` still works correctly and is kept.
 
 **Canonical implementation:** `src/components/ModalKeyboardView.tsx` — exposes `ModalKeyboardView` (wrapper component) and `useModalSheetPadding` (hook). Used by `PrivateNoteModal.tsx` and `FeedbackSupportModal.tsx`.
+
+---
+
+### Animation or state stuck on the wrong row in a `FlashList`
+
+**Symptom:** A highlight, fade or other animation set on one list row shows up later on a different row after scrolling (e.g. a tinted message that was never tapped).
+
+**Root cause:** `FlashList` recycles row component instances: scrolling a row off screen reuses the same instance, with its `useRef`/`useState`/`Animated.Value` intact, for another item.
+
+**Fix:** An `Animated.Value` (or any ref/state) held inside a `FlashList` row must reset whenever the row's identity or driving props change. Call `value.setValue(0)` in the effect branch where the animation is not active, and in its cleanup. Example: `ConversationMessage.tsx` resets its highlight value when `isHighlighted` goes false.
 
 ---
 

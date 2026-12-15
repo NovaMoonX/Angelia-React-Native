@@ -55,6 +55,14 @@ service firebase.storage {
         || firestore.get(notePath).data.authorId == request.auth.uid
       );
     }
+    // Post media: photos, GIFs, videos and audio, under 200 MB. Loose on purpose: the app checks
+    // tighter limits (60 s; 60 MB on iOS, 150 MB on Android) before uploading, and this only has
+    // to stop a runaway file or a non-media type while 1.0.10's uploads still pass.
+    // Tighten to ~150 MB once 1.0.11 (on-device Android compression) is widespread.
+    function isPostMediaUpload() {
+      return request.resource.size < 200 * 1024 * 1024
+        && request.resource.contentType.matches('(image|video|audio)/.*');
+    }
     function isMessageImageUpload() {
       return request.resource.size < 15 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
@@ -79,7 +87,8 @@ service firebase.storage {
       );
       // Allow the author to upload/replace post media both while uploading and
       // after publish (edit flow). This keeps media edits working for ready posts.
-      allow write: if isSignedIn() && getPost(postId) != null && isAuthor(postId);
+      allow create, update: if isSignedIn() && getPost(postId) != null && isAuthor(postId)
+        && isPostMediaUpload();
       // Only allow deleting if user is author (regardless of status)
       allow delete: if isSignedIn() && isAuthor(postId);
     }

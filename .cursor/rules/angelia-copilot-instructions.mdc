@@ -11,6 +11,8 @@ alwaysApply: true
 
 Angelia is a warm, playful, and encouraging app. All user-facing copy — placeholders, labels, empty states, toasts, and prompts — should reflect that energy. Avoid formal, corporate, or overly serious language. Write like a friendly, enthusiastic teammate.
 
+
+**Errors and limits are written like the rest of the app.** Every failure a person can hit says what happened and what they can do next, in the app's warm tone ("That video is a bit long. Videos can be up to 3 minutes. Trim it or pick another."), never a raw error, a code, or silence. Tell a limit before the work where possible, at pick time rather than after an upload. Show the message where the failed thing is, with the fix or retry as its action, and never lose what the person made: drafts survive, and retries don't duplicate. Each PR lists these states in its "When it fails" section (`pr-wrap-up` step 4).
 ## Terminology
 
 - Use **"Circle"** instead of "Channel" in all user-facing text.
@@ -63,6 +65,9 @@ npm run deploy:indexes
   - ✅ `note: string | null`
   - ❌ `note?: string`
 - Always provide an explicit value (including `null`) when writing documents, so the field is always present in Firestore.
+- A map that several users write is **keyed by user id** (`mediaReactions[uid][gifKey]`), not by item with the user ids listed inside it: Firestore rules can't loop over a map, so only a per-user key lets a rule restrict each person to their own key (`request.resource.data.<field>.diff(resource.data.get('<field>', {})).affectedKeys().hasOnly([request.auth.uid])`, plus a cap per user and a bound on the number of users). Write it with a field-path update (`<field>.<uid>`), never the whole map.
+- What rules can't validate (the inside of a map entry written by another client) is checked again on display, and any trust-bypass branch meant for fixtures or sample data (built-in swatch GIFs, demo content) is gated to dev, the emulators and the demo (`areFixtureGifsAllowed`), never reachable from a production build.
+- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted).
 
 ### Firestore subscription snapshots
 
@@ -257,6 +262,9 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 
 `apps/mobile/docs/` holds mobile-app references that are not tied to a single feature date:
 - `release-process.md` — production release checklist
+
+Over-the-air updates apply only on a full close and reopen (owner, 2026-12-15): never call `Updates.reloadAsync()` or restart the app into an update; checking and downloading go through `src/hooks/useCheckForUpdatesOnForeground.ts`.
+
 - `ota-modals.md` — Firestore-driven feed modals
 - `design-ux.md` — design rules (alignment first) that the design reviewer measures every visible PR against
 
@@ -343,6 +351,7 @@ The top callout area in the Notifications screen is a **release-scoped, one-time
 - An **existing feature is removed or significantly changed** — remove or reword the relevant bullet.
 - The **value proposition or positioning changes** (e.g. new target audience, new differentiator).
 - A **policy URL changes** (privacy policy, data deletion page).
+- A **third-party service, SDK that contacts a server of its own, or new kind of personal data** is added or changed: update the **Privacy** section here, the privacy policy page (`apps/web/src/screens/PrivacyPolicy.tsx`, with its `EFFECTIVE_DATE`) and `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md` (services table, Apple "App Privacy" and Google Play "Data safety" answers, last-reviewed date, changelog) in the same PR, and add an owner item to `apps/mobile/RELEASE_TASKS.md` to re-submit the store privacy answers when any of them changed.
 
 When updating, preserve the casual, warm, and welcoming tone. Write like a friendly teammate explaining the app — avoid corporate or formal language. Lead with the user's problem, not the feature list.
 
@@ -541,6 +550,11 @@ export const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_note
 const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_${postId}`;
 ```
 
+### Stored upload jobs and error copy
+
+- A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Error copy is chosen from the error code that proves it, never from a family of codes.
+
 ### `Number()` vs `parseInt`
 
 Always use `Number()` to convert strings to numbers. Never use `parseInt` or `parseFloat`:
@@ -651,6 +665,16 @@ See `src/components/PrivateNoteModal.tsx` and `src/components/FeedbackSupportMod
 **Fix:** Bypass `KeyboardAvoidingView` on Android entirely. Use `Keyboard.addListener('keyboardDidShow')` and `'keyboardDidHide'` to track keyboard height in state, and apply that height directly as `paddingBottom` on the sheet `View`. On iOS, `KeyboardAvoidingView behavior='padding'` still works correctly and is kept.
 
 **Canonical implementation:** `src/components/ModalKeyboardView.tsx` — exposes `ModalKeyboardView` (wrapper component) and `useModalSheetPadding` (hook). Used by `PrivateNoteModal.tsx` and `FeedbackSupportModal.tsx`.
+
+---
+
+### Animation or state stuck on the wrong row in a `FlashList`
+
+**Symptom:** A highlight, fade or other animation set on one list row shows up later on a different row after scrolling (e.g. a tinted message that was never tapped).
+
+**Root cause:** `FlashList` recycles row component instances: scrolling a row off screen reuses the same instance, with its `useRef`/`useState`/`Animated.Value` intact, for another item.
+
+**Fix:** An `Animated.Value` (or any ref/state) held inside a `FlashList` row must reset whenever the row's identity or driving props change. Call `value.setValue(0)` in the effect branch where the animation is not active, and in its cleanup. Example: `ConversationMessage.tsx` resets its highlight value when `isHighlighted` goes false.
 
 ---
 

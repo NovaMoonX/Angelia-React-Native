@@ -81,6 +81,19 @@ export const selectCurrentUserUploadProgressMap = createSelector(
 );
 
 /**
+ * Ids of the current user's uploading posts that are waiting for a connection
+ * (the background upload is kept and resumes by itself).
+ */
+export const selectCurrentUserWaitingUploadIds = createSelector(
+  [selectCurrentUserUploadingPosts, (state: RootState) => state.uploads.byPostId],
+  (uploadingPosts, progressByPostId): string[] => {
+    return uploadingPosts
+      .filter((post) => progressByPostId[post.id]?.status === 'waiting')
+      .map((post) => post.id);
+  },
+);
+
+/**
  * Aggregate progress (0..1) for current user's active uploads.
  */
 export const selectCurrentUserUploadAggregateProgress = createSelector(
