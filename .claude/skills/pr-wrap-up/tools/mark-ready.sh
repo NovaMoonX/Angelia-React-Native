@@ -11,6 +11,9 @@
 #     BODY (not a comment) with a Before | After table and at least two images, and every image URL loads.
 #   - The only way out is a line in that section starting `Not visual:` with the reason (e.g. a pure refactor or a
 #     server-only change). The owner reads that reason, so it must be true.
+#   - The images cover both platforms: at least one named or labelled ios/iphone and one android, unless the section
+#     has a line starting `One platform:` with the reason (e.g. an iOS-only API). #103 sat for days with Android never
+#     built, and the owner asked whether Android was "guaranteed" (2026-12-15).
 # It also refuses when the PR has no `## Older versions` or `## When it fails` section (pr-wrap-up body shape).
 set -uo pipefail
 
@@ -40,6 +43,13 @@ if grep -qE '^(apps/mobile/src/|apps/web/src/)' <<<"$files"; then
       [[ "$code" == 200 ]] || problems+=("image doesn't load ($code): $url")
     done <<<"$imgs"
     (( count >= 2 )) && echo "• Screenshots: $count images in the body, all checked"
+    tags="$(grep -oE '<img[^>]+>' <<<"$section")"
+    if grep -qE '^\s*One platform:' <<<"$section"; then
+      echo "• Platforms: one only ($(grep -m1 -E '^\s*One platform:' <<<"$section" | sed 's/^ *//'))"
+    else
+      grep -qiE 'ios|iphone' <<<"$tags" || problems+=("no iOS screenshot (name or alt with ios/iphone); add one or a 'One platform: <why>' line")
+      grep -qi 'android' <<<"$tags" || problems+=("no Android screenshot (name or alt with android); add one or a 'One platform: <why>' line")
+    fi
   fi
 else
   echo "• Screenshots: not needed (no app or website code changed)"
