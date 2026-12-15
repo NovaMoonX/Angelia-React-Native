@@ -920,7 +920,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
   - [ ] Post detail, **Conversation** pill (the "N messages" pill): tag after a conversation draft, with the pill label still fully shown at 375pt width (smaller phone or large text: it may end in "…", never overlap the tag)
   - [ ] Post detail as a visitor (Jamie on Alex's post), **Private Note** pill: tag after leaving text in the new-note sheet
   - [ ] Post detail as a visitor, **"Your N notes"** row: tag after a draft reply in any of your note threads
-  - [ ] Post detail as the Host (Alex), **Private Notes** pill: tag after a draft reply in any note thread; on a wide phone at normal text size the pill reads "Private Notes (N)" beside the tag; on a narrow phone (under 400pt) or at larger text it drops to "Private Notes" beside the tag, and shows "Private Notes (N)" without a tag
+  - [ ] Post detail as the Host (Alex), **Private Notes** pill: tag after a draft reply in any note thread; on the widest phones (428pt+, e.g. Pro Max/Plus) at normal text size the pill reads "Private Notes (N)" beside the tag; on other phones or at larger text it drops to "Private Notes" beside the tag, and shows "Private Notes (N)" without a tag
   - [ ] Host's Private Notes screen and the visitor's "Your Notes" screen: the tag sits after the name on the note whose thread holds a draft, and only on that note
   - [ ] "Your Notes" screen, **Send another note** button: tag (light on the filled button) after a new-note draft
   - [ ] The feed post card has no tag; demo mode shows none
