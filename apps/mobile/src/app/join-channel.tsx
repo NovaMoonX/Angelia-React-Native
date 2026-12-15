@@ -99,7 +99,7 @@ export default function JoinChannelScreen() {
       setHostUser(host);
       setStep('confirm-channel');
     } catch (err) {
-      const shown = reportError({ action: 'look up that Circle', error: err, context: { code: trimmed } });
+      const shown = reportError({ action: 'look up that Circle', error: err, context: { codeLength: trimmed.length } });
       // A lookup that failed (offline, refused) is not "Circle not found": show the friendly line inline.
       setLookupError(shown.text);
       setLookupReportId(shown.reportId);
@@ -130,7 +130,7 @@ export default function JoinChannelScreen() {
         });
       })
       .catch((err) => {
-        const shown = reportError({ action: 'look up that Circle', error: err, context: { code: initialCode } });
+        const shown = reportError({ action: 'look up that Circle', error: err, context: { codeLength: initialCode.length } });
         setLookupError(shown.text);
         setLookupReportId(shown.reportId);
       })

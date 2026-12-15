@@ -119,7 +119,7 @@ export default function CircleInviteLinkScreen() {
       }
     } catch (err) {
       // A failed lookup is not "Circle not found" (offline says nothing about the Circle): say what happened.
-      const shown = showError({ action: 'open that invite', error: err, context: { channelId, code: normalizedCode } });
+      const shown = showError({ action: 'open that invite', error: err, context: { channelId, codeLength: normalizedCode.length } });
       setPreview(null);
       setLookupFailure(shown.text);
     } finally {
