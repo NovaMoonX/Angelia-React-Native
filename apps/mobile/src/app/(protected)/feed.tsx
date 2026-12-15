@@ -38,7 +38,9 @@ import { EmojiPicker } from '@/components/EmojiPicker';
 import { NewPostsPill } from '@/components/NewPostsPill';
 import { hasUserReactedToPost, isPostExpiringSoon } from '@/lib/post/post.utils';
 import { getSuggestedReactionEmojis } from '@/lib/reaction/reaction.utils';
-import { buildMediaReactionKey } from '@/lib/reaction/mediaReaction';
+import { buildMediaReactionKey, findMediaReactionGroup, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
+import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { formatTimeRemaining } from '@/lib/timeUtils';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
@@ -170,6 +172,9 @@ export default function FeedScreen() {
 	// The tab the full picker opens on: the pill's GIF button opens it on GIFs.
 	const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
 	const [activeReactionPillPostId, setActiveReactionPeelPostId] = useState<string | null>(null);
+	// The GIF reaction whose sheet is open (a tap or long-press on a card's GIF chip): the post and its `mediaReactions` key.
+	const [feedMediaPreview, setFeedMediaPreview] = useState<{ postId: string; key: string } | null>(null);
+	const fixtureGifsAllowed = useAreFixtureGifsAllowed();
 	const [hasNotificationSettingsNotice, setHasNotificationSettingsNotice] = useState(false);
 	const didRunColdLaunchInitRef = useRef(false);
 	const didRunFilterEffectRef = useRef(false);
@@ -535,6 +540,39 @@ export default function FeedScreen() {
 		showFeedReactionHint,
 	]);
 
+	const openFeedMediaReaction = useCallback((postId: string, key: string) => {
+		setActiveReactionPeelPostId(null);
+		setFeedMediaPreview({ postId, key });
+	}, []);
+
+	const closeFeedMediaReaction = useCallback(() => {
+		setFeedMediaPreview(null);
+	}, []);
+
+	// The open GIF reaction, read from the live post so the sheet stays current (it closes if the
+	// post or the GIF's last reaction goes away).
+	const previewedFeedMediaReaction = useMemo(() => {
+		if (!feedMediaPreview) return null;
+		const post = posts.find((item) => item.id === feedMediaPreview.postId);
+		const group = post
+			? findMediaReactionGroup(post.mediaReactions, currentUser?.id ?? null, feedMediaPreview.key, fixtureGifsAllowed)
+			: null;
+		return post && group ? { post, group } : null;
+	}, [currentUser?.id, feedMediaPreview, fixtureGifsAllowed, posts]);
+
+	// "React with this GIF" / "Remove my reaction" in a feed GIF's sheet: the same optimistic toggle
+	// (and rollback) as post detail. Hitting the 10-GIF limit says so instead.
+	const toggleFeedMediaReaction = useCallback(async (postId: string, gif: MediaReactionChoice) => {
+		try {
+			const result = await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
+			if (result.added && showFeedReactionHint) {
+				await markFeedReactionHintUsed();
+			}
+		} catch (err) {
+			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not update your reaction. Try again.' });
+		}
+	}, [addToast, dispatch, markFeedReactionHintUsed, showFeedReactionHint]);
+
 	const isChannelFiltered = channelFilter.mode === 'specific' && channelFilter.specificIds.length > 0;
 	const isFilterTriggerActive = isChannelFiltered || expiringSoonMenuFilter;
 
@@ -789,6 +827,7 @@ export default function FeedScreen() {
 						router.push(`/(protected)/post/${item.id}`);
 					}}
 					onLongPress={() => openFeedReactionPill(item.id)}
+					onOpenMediaReaction={openFeedMediaReaction}
 					reactionPill={
 						activeReactionPillPostId === item.id ? (
 							<ReactionPill
@@ -812,6 +851,7 @@ export default function FeedScreen() {
 			activeReactionPillPostId,
 			currentUser?.id,
 			handleFeedReactionSelectFromPill,
+			openFeedMediaReaction,
 			openFeedReactionPill,
 			openFeedReactionPicker,
 			router,
@@ -1356,6 +1396,18 @@ export default function FeedScreen() {
 				initialTab={reactionPickerTab}
 				onClose={closeFeedReactionPicker}
 				variant='compact'
+			/>
+			<MediaReactionSheet
+				visible={previewedFeedMediaReaction != null}
+				group={previewedFeedMediaReaction?.group ?? null}
+				currentUserId={currentUser?.id ?? null}
+				ownReactions={currentUser?.id ? previewedFeedMediaReaction?.post.mediaReactions?.[currentUser.id] : undefined}
+				onClose={closeFeedMediaReaction}
+				onToggle={() => {
+					if (previewedFeedMediaReaction) {
+						void toggleFeedMediaReaction(previewedFeedMediaReaction.post.id, previewedFeedMediaReaction.group.reaction);
+					}
+				}}
 			/>
 		</View>
 	);
