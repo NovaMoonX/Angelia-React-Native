@@ -18,8 +18,11 @@ import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { LAST_CONTENT } from '@/lib/message/messageImageUpload';
 import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { buildMediaReactionKey, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
+import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
+import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { Message, MessageImage } from '@/models/types';
+import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 export type MessageActionContext =
   | { kind: 'conversation'; postId: string }
@@ -46,10 +49,12 @@ export function useMessageActions({
   const [emojiPickerMessage, setEmojiPickerMessage] = useState<Message | null>(null);
   // Which tab the full picker opens on: "Add a GIF" on the quick-reaction popover opens the GIF tab.
   const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
-  // The GIF reaction whose full-size preview is open (long-press on it): the message id and `mediaReactions` key.
+  // The GIF reaction whose sheet is open (a tap or long-press on its chip): the message id and `mediaReactions` key.
   const [mediaPreview, setMediaPreview] = useState<{ messageId: string; key: string } | null>(null);
   // GIF reactions are for conversation messages only (not private-note threads, for now).
   const supportsGifReactions = context.kind === 'conversation';
+  // A second press of the same GIF while its write is in flight is ignored; the sheet shows it is working.
+  const { run: runMediaReactionToggle, isPending: isMediaReactionPending } = useMediaReactionToggle();
   // The quick-reaction popover opened by the add-reaction button beside a message's reaction chips:
   // the message, and where that button is in the window (null when it couldn't be measured).
   const [quickReaction, setQuickReaction] = useState<{ message: Message; anchor: AnchorRect | null } | null>(null);
@@ -124,6 +129,7 @@ export function useMessageActions({
         }),
       ).unwrap();
     } catch (err) {
+      if (isReactionInProgressRejection(err)) return;
       addToast({
         type: 'error',
         title: err instanceof Error ? err.message : 'Failed to update reaction',
@@ -131,22 +137,25 @@ export function useMessageActions({
     }
   }, [addToast, context, currentUserId, dispatch]);
 
-  /** Tap on a GIF reaction (or "React with this GIF" in its preview): adds yours or takes it back. */
+  /** "React with this GIF" / "Remove my reaction" in a GIF's sheet, or a GIF picked in the picker: adds yours or takes it back. */
   const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice) => {
     if (!currentUserId || context.kind !== 'conversation' || message.isSystem || !isPersistedMessage(message)) {
       return;
     }
-    try {
-      await dispatch(
-        toggleConversationMessageMediaReaction({ postId: context.postId, messageId: message.id, gif }),
-      ).unwrap();
-    } catch (err) {
-      addToast({
-        type: 'error',
-        title: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to update reaction',
-      });
-    }
-  }, [addToast, context, currentUserId, dispatch]);
+    await runMediaReactionToggle(mediaReactionPendingKey(message.id, gif), async () => {
+      try {
+        await dispatch(
+          toggleConversationMessageMediaReaction({ postId: context.postId, messageId: message.id, gif }),
+        ).unwrap();
+      } catch (err) {
+        if (isReactionInProgressRejection(err)) return;
+        addToast({
+          type: 'error',
+          title: reactionErrorText(err, REACTION_FAILED_TEXT),
+        });
+      }
+    });
+  }, [addToast, context, currentUserId, dispatch, runMediaReactionToggle]);
 
   /** A GIF picked in the picker's GIF tab: reacts with it (picking one you already used keeps it). */
   const handleSelectGif = useCallback((gif: GifResult) => {
@@ -371,6 +380,7 @@ export function useMessageActions({
     openGifPickerFromQuickReactions,
     handleSelectGif,
     toggleMediaReaction,
+    isMediaReactionPending,
     openMediaReactionPreview,
     closeMediaReactionPreview,
     toggleReaction,

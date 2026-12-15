@@ -1,15 +1,14 @@
 # GIF Reactions
 
-Branch: `feature/gif-reactions` (stacked on `feature/quick-reaction-picker`, #105). Testing: [apps/mobile/TESTING.md → Feature 15](../../../../apps/mobile/TESTING.md#feature-15-gif-reactions). Phase 1 of media reactions (GIFs; stickers and uploads later).
+Branch: `feature/gif-reactions` (stacked on `feature/quick-reaction-picker`, #105); `feature/gif-reactions-feed-and-sheet` (2026-12-15, JS only, over the air: GIF chips on feed cards, and a tap opens the sheet; see [Feed and the sheet](#feed-and-the-sheet-2026-12-15)). Testing: [apps/mobile/TESTING.md → Feature 20](../../../../apps/mobile/TESTING.md#feature-20-gif-reactions). Phase 1 of media reactions (GIFs; stickers and uploads later).
 
 ## Overview
 
 | Area | What it does |
 |---|---|
 | Picking | The emoji picker (post reactions in the feed and post detail, conversation messages) has an **Emoji / GIF** tab bar. The GIF tab has a "Search KLIPY" box, **Trending** and **Recents** chips and a 3-column grid, with "Powered by KLIPY" under it. The floating quick-reaction row over a message's add-reaction button has a **GIF** button that opens the picker on the GIF tab. Private-note threads don't get the tab (not in phase 1) |
-| Showing | GIF reactions are their own row of thumbnail chips (24pt thumbnail in a chip 32pt tall, the height and padding of the emoji chips) under the emoji chips, each with a count and an accent outline when you reacted. The first 6 thumbnails in a row animate; the rest show a still frame until pressed. A GIF KLIPY no longer returns, or whose file won't load, shows a neutral placeholder (it still counts and can still be tapped) |
-| Tap | Adds your reaction with that GIF, or takes it back |
-| Long-press | A "GIF reaction" sheet: the GIF at full size, who reacted ("You" first) and one button to add or remove yours |
+| Showing | GIF reactions are their own row of thumbnail chips (24pt thumbnail in a chip 32pt tall, the height and padding of the emoji chips) under the emoji chips, each with a count and an accent outline when you reacted. The first 6 thumbnails in a row animate; the rest show a still frame until pressed. A GIF KLIPY no longer returns, or whose file won't load, shows a neutral placeholder (it still counts and can still be tapped). **Feed post cards** show them too, beside the card's emoji bubbles (see [Feed and the sheet](#feed-and-the-sheet-2026-12-15)) |
+| Tap or long-press | Opens the "GIF reaction" sheet: the GIF at full size, who reacted ("You" first) and one control: **React with this GIF** (filled, primary) when you haven't, **Remove my reaction** (outlined) when you have, or the 10-GIF limit sentence instead of adding. A tap never adds or removes by itself (until 2026-12-15 a tap toggled, which made it easy to remove yours by accident) |
 | Several | A person may react with several GIFs: at most **10 different GIFs each** on one post or message |
 | Reduce Motion | Thumbnails and the preview don't autoplay; the preview has **Play GIF** |
 | Notifications | A GIF reaction on someone else's post sends the usual `post_reaction` notification with `emoji: '🖼️'` and `mediaKind: 'gif'`; the push reads "Riley reacted with a GIF" and the activity item "Riley reacted to your post with a GIF". Message reactions send none (emoji ones don't either) |
@@ -93,18 +92,19 @@ Nothing with GIF reactions has shipped, so there is no migration: an earlier sha
 
 | File | Role |
 |---|---|
-| `src/lib/reaction/mediaReaction.ts` | Key building, the per-person toggle with the 10 cap, optimistic set/remove of one key, display checks, grouping and ordering (pure, tested) |
+| `src/lib/reaction/mediaReaction.ts` | Key building, the per-person toggle with the 10 cap, optimistic set/remove of one key, display checks, grouping and ordering, what the sheet offers (`getMediaReactionSheetAction`) and the feed card's chip cap (`takeFeedMediaReactionGroups`) (pure, tested) |
 | `src/lib/gif/klipy.ts` | URL builders (list, items, share) and response mapping (pure, tested); ads and unshowable items become placeholders; `klipyFixtures.ts`: the offline swatches |
 | `src/lib/gif/klipyClient.ts` | The key, the provider choice (`klipy` / `fixtures` / `unavailable`), `areFixtureGifsAllowed`, hashed customer id, fetch, Items lookup and share trigger |
 | `src/lib/gif/gifResolver.ts`, `src/hooks/useResolvedGifs.ts` | The session-only slug → current files map and the hook that fills it for the GIFs on screen |
 | `src/components/gif/GifPickerPanel.tsx` | The GIF tab: search, trending, recents, states, attribution, placeholder cells |
-| `src/components/gif/MediaReactionRow.tsx`, `MediaReactionSheet.tsx`, `GifImage.tsx` | The thumbnail row (memoised, 6 autoplaying thumbnails, placeholder), the long-press sheet, the Reduce-Motion-aware image |
+| `src/components/gif/MediaReactionRow.tsx`, `MediaReactionSheet.tsx`, `GifImage.tsx` | The thumbnail row (memoised, 6 autoplaying thumbnails, placeholder; `size="compact"`, `maxChips` and `leading` for feed cards; a tap or long-press calls `onOpen(key)`), the sheet with its add / remove / limit control, the Reduce-Motion-aware image |
+| `src/components/PostCard.tsx` | The feed card's footer: emoji bubbles, then up to 3 compact GIF chips and "+N", on one wrapping row |
 | `src/components/EmojiPicker.tsx` | `onSelectGif` + `initialTab` add the tab bar; opens on the asked-for tab in the first frame; the emoji grid renders only on the emoji tab |
 | `src/components/conversation/QuickReactionPopover.tsx`, `MessageReactionRow.tsx`, `ConversationMessage.tsx` | "Add a GIF", the row under a message's chips |
 | `src/hooks/useMessageActions.ts` | `handleSelectGif`, `toggleMediaReaction`, the preview state |
 | `src/store/actions/postActions.ts` → `togglePostMediaReaction`, `conversationActions.ts` → `toggleConversationMessageMediaReaction` | Optimistic toggle of one key, write, revert of that key only, notification |
 | `src/services/firebase/firestore.ts` → `togglePostMediaReaction`, `toggleMessageMediaReaction` | The transactions (field-path update of `mediaReactions.<uid>`) |
-| `src/app/(protected)/post/[id].tsx`, `feed.tsx`, `conversation.tsx` | Wiring |
+| `src/app/(protected)/post/[id].tsx`, `feed.tsx`, `conversation.tsx` | Wiring; each screen hosts one `MediaReactionSheet` (the feed's since 2026-12-15) |
 | `functions/src/index.ts` | `mediaKind` on the reaction notification, push text |
 | `scripts/setKlipyKey.sh` (`npm run release:set-klipy-key`) | Saves the key as the EAS production variable |
 
@@ -113,6 +113,21 @@ Nothing with GIF reactions has shipped, so there is no migration: an earlier sha
 1. `firestore.rules` and Cloud Functions (the release workflow deploys both when they changed). Deploy before the app reaches people: the GIF write needs the new rule's per-person key check and caps, and the push text needs the function.
 2. The key: `npm run release:set-klipy-key` (see `apps/mobile/RELEASE_TASKS.md`). The key must exist before the release that ships GIFs, with **ads off** in the Partner Panel. **The Testing key is accepted for the first release** (owner decision 2026-12-11, production access requested): 100 requests an hour shared by all users, handled as described under Quota above.
 
+## Feed and the sheet (2026-12-15)
+
+Owner, 2026-12-15: GIF reactions didn't show in the feed, and a tap on a chip removed yours at once (easy to do by accident; if you were the only one, getting it back meant searching for the GIF again). Branch `feature/gif-reactions-feed-and-sheet`, JavaScript only, so it can ship over the air.
+
+| Area | What it does |
+|---|---|
+| Feed card | The footer is one wrapping row: the card's emoji bubbles (top 5, overlapping, 28pt), then up to **3** GIF chips in the most-used order, then a "+N" pill when there are more (the post shows them all). Feed chips are `compact`: a 20pt thumbnail in a chip **28pt tall**, the height of the emoji bubbles, 8pt from the chip's edge to the thumbnail; one 6pt gap between the bubbles and the first chip, between chips, and between lines if it wraps (a wrapped chip starts on the card's left edge). With five bubbles and two-digit counts, 3 chips and "+N" fit one line of a 402pt phone. A post whose only reactions are GIFs shows its chips instead of "Be the first to react!". The KLIPY-limit line ("GIFs are taking a break.") isn't drawn under feed cards; the clock placeholder still shows |
+| Taps on a card | A chip (tap or long-press) opens the GIF's sheet; the rest of the footer still opens the post on tap and the reaction pill on long-press |
+| The sheet | Hosted once by each screen (feed, post detail, conversation), read from the live post or message, so it closes if the GIF's last reaction goes away. Its control comes from `getMediaReactionSheetAction(group, ownReactions, uid)`: `add` → **React with this GIF** (primary), `remove` → **Remove my reaction** (outline: quieter, not red, since it's undone from the same sheet), `limit` → `MEDIA_REACTION_LIMIT_MESSAGE` in place of a button. The button runs the same toggle thunks as before (`togglePostMediaReaction`, `toggleConversationMessageMediaReaction`: optimistic, one key rolled back on failure) and closes the sheet |
+| Accessibility | A chip reads "Open GIF reaction, 2 people, including you" with a hint ("Shows the GIF and who reacted, with a button to remove yours" / "...to react with it too"); the sheet's buttons are labelled "React with this GIF" / "Remove my reaction with this GIF"; "+N" reads "N more GIF reactions" |
+| Data | Nothing new: the feed's posts listener already spreads each post document, so `mediaReactions` is in the store the feed renders from. No rules, functions or native changes |
+| KLIPY calls | Feed cards with GIF reactions now ask the Items API for their thumbnails as they mount (batched with every other row on screen, each slug once per session), so a feed with GIF reactions costs one Items request per screenful of new GIFs |
+
+Not changed: picking a GIF you already used from the picker still keeps it (no toggle); private-note threads still have no GIF reactions; recent GIFs and recent searches are a later PR.
+
 ## Not built (phase 1)
 
-GIF reactions on private-note messages; GIFs in the feed's post-card reaction stack (post detail and messages only); stickers, clips, memes; sending GIFs as messages (messages already take GIFs as photos); a "report this GIF" action (KLIPY has a report endpoint); the KLIPY logo asset (text attribution only); a total cap on different GIFs per post (the per-person cap and the 100-person bound limit it indirectly).
+GIF reactions on private-note messages; stickers, clips, memes; sending GIFs as messages (messages already take GIFs as photos); a "report this GIF" action (KLIPY has a report endpoint); the KLIPY logo asset (text attribution only); a total cap on different GIFs per post (the per-person cap and the 100-person bound limit it indirectly).

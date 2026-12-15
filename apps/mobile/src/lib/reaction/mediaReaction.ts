@@ -15,6 +15,9 @@ export const MEDIA_REACTION_FALLBACK_EMOJI = '🖼️';
 /** Shown when a person already holds `MAX_MEDIA_REACTIONS_PER_USER` GIF reactions on a post or message. */
 export const MEDIA_REACTION_LIMIT_MESSAGE = `You can react with up to ${MAX_MEDIA_REACTIONS_PER_USER} different GIFs on one post or message.`;
 
+/** The same limit in a GIF's sheet, where the way out is one tap away: it names it. */
+export const MEDIA_REACTION_SHEET_LIMIT_MESSAGE = `${MEDIA_REACTION_LIMIT_MESSAGE} Remove one of yours to add another.`;
+
 /**
  * The GIF a person picked: everything a media reaction stores about it. No media URL: KLIPY's
  * files are loaded from the URLs its API returns, never stored (see `MediaReaction`).
@@ -247,6 +250,70 @@ export function keepMediaReactionOrder(
     }
   }
   return { groups: ordered, order: nextOrder };
+}
+
+/**
+ * What a GIF reaction's sheet offers the person looking at it (tapping or holding a GIF chip opens
+ * the sheet; nothing is added or removed by the tap itself):
+ * - `remove`: they reacted with this GIF ("Remove my reaction").
+ * - `add`: they didn't, and have room for another ("React with this GIF").
+ * - `limit`: they didn't, and already hold `MAX_MEDIA_REACTIONS_PER_USER` GIFs here (the limit message instead of a button).
+ * - `none`: nobody is signed in, so there is nothing to offer.
+ * `ownReactions` is that person's own submap (`mediaReactions[uid]`).
+ */
+export type MediaReactionSheetAction = 'add' | 'remove' | 'limit' | 'none';
+
+export function getMediaReactionSheetAction(
+  group: Pick<MediaReactionGroup, 'key' | 'currentUserReacted'>,
+  ownReactions: UserMediaReactions | undefined,
+  currentUserId: string | null,
+): MediaReactionSheetAction {
+  if (!currentUserId) {
+    return 'none';
+  }
+  const own = ownReactions && typeof ownReactions === 'object' ? ownReactions : {};
+  if (group.currentUserReacted || own[group.key]) {
+    return 'remove';
+  }
+  return Object.keys(own).length >= MAX_MEDIA_REACTIONS_PER_USER ? 'limit' : 'add';
+}
+
+/**
+ * The GIF chips a post card in the feed shows: the first `max` groups (already in display order),
+ * and how many more the post holds (a "+N" after them; the post opens on a tap of the footer).
+ * The viewer's own GIFs never hide behind the "+N": a group they reacted with that falls past the
+ * cap takes the place of the last visible group they didn't react with, and the order stays what
+ * it was. When they hold more GIFs than there are slots, the ones they reacted with most recently
+ * (by `ownReactions[key].reactedAt`, their own submap) fill the slots.
+ */
+export function takeFeedMediaReactionGroups<T extends Pick<MediaReactionGroup, 'key' | 'currentUserReacted'>>(
+  groups: readonly T[],
+  max: number,
+  ownReactions?: UserMediaReactions,
+): { shown: T[]; hiddenCount: number } {
+  const limit = Math.max(0, Math.floor(max));
+  if (groups.length <= limit) {
+    return { shown: [...groups], hiddenCount: 0 };
+  }
+
+  const own = groups.filter((group) => group.currentUserReacted);
+  let kept: Set<T>;
+  if (own.length >= limit) {
+    const reactedAt = (group: T) => ownReactions?.[group.key]?.reactedAt ?? 0;
+    // `sort` is stable, so groups with no recorded time keep their display order.
+    kept = new Set([...own].sort((a, b) => reactedAt(b) - reactedAt(a)).slice(0, limit));
+  } else {
+    const visible = groups.slice(0, limit);
+    const hiddenOwn = own.filter((group) => !visible.includes(group));
+    // Own groups past the cap swap in for the last visible groups that aren't theirs (there are always enough).
+    const dropped = hiddenOwn.length > 0
+      ? visible.filter((group) => !group.currentUserReacted).slice(-hiddenOwn.length)
+      : [];
+    kept = new Set([...visible.filter((group) => !dropped.includes(group)), ...hiddenOwn]);
+  }
+
+  const shown = groups.filter((group) => kept.has(group));
+  return { shown, hiddenCount: groups.length - shown.length };
 }
 
 /** The group for `key`, or `null` (it was taken back, or isn't displayable). */

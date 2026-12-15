@@ -27,6 +27,7 @@ import { QuickReactionPopover } from '@/components/conversation/QuickReactionPop
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { findMediaReactionGroup } from '@/lib/reaction/mediaReaction';
+import { mediaReactionPendingKey } from '@/hooks/useMediaReactionToggle';
 import { hasUserReactedToPost } from '@/lib/post/post.utils';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
@@ -494,9 +495,6 @@ export default function ConversationScreen() {
             void messageActionsRef.current.toggleReaction(item.message, emoji);
           }}
           onAddReaction={(anchor) => messageActionsRef.current.openQuickReactions(item.message, anchor)}
-          onToggleMediaReaction={(reaction) => {
-            void messageActionsRef.current.toggleMediaReaction(item.message, reaction);
-          }}
           onOpenMediaReaction={(key) => messageActionsRef.current.openMediaReactionPreview(item.message, key)}
           onRemoveImage={(image) => {
             void messageActionsRef.current.removeImage(item.message, image, { confirmed: true });
@@ -804,7 +802,10 @@ export default function ConversationScreen() {
         visible={previewedMediaReaction != null}
         group={previewedMediaReaction?.group ?? null}
         currentUserId={currentUser?.id ?? null}
+        ownReactions={currentUser?.id ? previewedMediaReaction?.message.mediaReactions?.[currentUser.id] : undefined}
         onClose={messageActions.closeMediaReactionPreview}
+        pending={previewedMediaReaction != null
+          && messageActions.isMediaReactionPending(mediaReactionPendingKey(previewedMediaReaction.message.id, previewedMediaReaction.group.key))}
         onToggle={() => {
           if (previewedMediaReaction) {
             void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);
