@@ -270,6 +270,15 @@ export const STATUS_INDEFINITE_EXPIRES_AT = 8_640_000_000_000;
 /** AsyncStorage key storing the in-progress post compose draft for a user. */
 export const POST_CREATE_DRAFT_KEY = (userId: string) => `@angelia/post_create_draft_${userId}`;
 
+/**
+ * AsyncStorage key prefix of every unsent message draft (conversation, private note thread, new
+ * private note) belonging to one user. Signing out removes everything under it.
+ */
+export const MESSAGE_DRAFT_KEY_PREFIX = (userId: string) => `@angelia/message_draft_${userId}/`;
+
+/** AsyncStorage key storing one unsent message draft; `scope` names the thread (see `lib/drafts`). */
+export const MESSAGE_DRAFT_KEY = (userId: string, scope: string) => `${MESSAGE_DRAFT_KEY_PREFIX(userId)}${scope}`;
+
 /** AsyncStorage key storing which post-create composer hints the user has dismissed. */
 export const POST_CREATE_HINTS_DISMISSED_KEY = (userId: string) => `@angelia/post_create_hints_dismissed_${userId}`;
 

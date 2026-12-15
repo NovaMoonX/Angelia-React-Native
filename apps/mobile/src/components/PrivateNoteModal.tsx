@@ -1,9 +1,11 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useMessageDraft } from '@/hooks/useMessageDraft';
+import { newPrivateNoteDraftScope } from '@/lib/drafts';
 import { sendPrivateNote } from '@/store/actions/privateNoteActions';
 import { ModalKeyboardView, useModalSheetPadding } from '@/components/ModalKeyboardView';
 
@@ -38,9 +40,24 @@ export function PrivateNoteModal({
 	const [sending, setSending] = useState(false);
 	const sheetBottomPadding = useModalSheetPadding(insets.bottom + 16);
 
+	const currentUserId = useAppSelector((state) => state.users.currentUser?.id);
+	const isDemo = useAppSelector((state) => state.demo.isActive);
+
+	// An unsent note stays on this device when the sheet closes, and comes back when it reopens.
+	const { clearDraft } = useMessageDraft({
+		userId: isDemo ? null : currentUserId,
+		scope: newPrivateNoteDraftScope(postId),
+		enabled: visible,
+		text,
+		setText,
+	});
+	// Closed: empty the field (its text is already saved) so the next open shows what is saved now.
+	useEffect(() => {
+		if (!visible) setText('');
+	}, [visible]);
+
 	const handleClose = useCallback(() => {
 		onClose();
-		setText('');
 	}, [onClose]);
 
 	const handleSend = useCallback(async () => {
@@ -49,6 +66,7 @@ export function PrivateNoteModal({
 		try {
 			await dispatch(sendPrivateNote({ postId, hostId: postAuthorId, text })).unwrap();
 			setText('');
+			void clearDraft();
 			onClose();
 			addToast({ type: 'success', title: 'Note sent!' });
 		} catch {
@@ -56,7 +74,7 @@ export function PrivateNoteModal({
 		} finally {
 			setSending(false);
 		}
-	}, [text, postAuthorId, postId, dispatch, onClose, addToast]);
+	}, [text, postAuthorId, postId, dispatch, onClose, addToast, clearDraft]);
 
 	const sheetContent = (
 		<Pressable style={styles.backdrop} onPress={handleClose}>

@@ -12,6 +12,7 @@ import { PrivateNoteScreenState } from '@/components/PrivateNoteScreenState';
 import { useAppSelector } from '@/store/hooks';
 import { selectPostById, selectPostAuthor } from '@/store/slices/postsSlice';
 import { useTheme } from '@/hooks/useTheme';
+import { useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
 import { usePrivateNoteConversationsNotice } from '@/hooks/usePrivateNoteConversationsNotice';
 import { usePrivateNoteThreadsForPost } from '@/hooks/usePrivateNoteThreadsForPost';
 import { usePrivateNoteUnreadForPost } from '@/hooks/usePrivateNoteUnreadForPost';
@@ -30,6 +31,7 @@ export default function PrivateNotesSenderScreen() {
 	const isRoutingToPostRef = React.useRef(false);
 	const post = useAppSelector((state) => selectPostById(state, postId ?? ''));
 	const postsLoaded = useAppSelector((state) => { return state.posts.loaded; });
+	useClearDraftsWhenPostIsGone(postId);
 
 	const goToPostDetails = React.useCallback(() => {
 		isRoutingToPostRef.current = true;

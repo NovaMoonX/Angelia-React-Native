@@ -30,6 +30,8 @@ import { usePrivateNoteThread } from '@/hooks/usePrivateNoteThread';
 import { usePrivateNoteById } from '@/hooks/usePrivateNoteById';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
+import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { privateNoteThreadDraftScope } from '@/lib/drafts';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -85,6 +87,25 @@ export default function PrivateNoteThreadScreen() {
     !!note &&
     !!currentUser &&
     (currentUser.id === note.hostId || currentUser.id === note.authorId);
+
+  // Unsent text and photos stay on this device until sent, emptied or discarded.
+  const isDemo = useAppSelector((state) => state.demo.isActive);
+  const { beginSend, finishSend, clearDraft, discardDraft } = useMessageDraft({
+    userId: isDemo ? null : currentUser?.id,
+    scope: postId && noteId ? privateNoteThreadDraftScope(postId, noteId) : null,
+    text: messageText,
+    setText: setMessageText,
+    images: pendingImages,
+    restoreImages: restorePendingImages,
+    paused: !!editingMessage,
+  });
+  // The post or note is gone, or this person is no longer part of it: its draft goes too.
+  const isThreadGone =
+    !!currentUser && ((noteLoaded && !note) || (postsLoaded && !post) || (!!note && !isParticipant));
+  useClearDraftsWhenPostIsGone(postId);
+  useEffect(() => {
+    if (isThreadGone && !isDemo) void discardDraft();
+  }, [isThreadGone, isDemo, discardDraft]);
 
   const goBack = useCallback(() => {
     isRoutingAwayRef.current = true;
@@ -194,6 +215,8 @@ export default function PrivateNoteThreadScreen() {
       if (!ok) {
         return;
       }
+      // The draft is given up for the edit, so it isn't back when the edit ends.
+      void clearDraft();
     }
 
     setEditingMessage(message);
@@ -202,7 +225,7 @@ export default function PrivateNoteThreadScreen() {
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
-  }, [clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
+  }, [clearDraft, clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
 
   const messageActions = useMessageActions({
     context: { kind: 'privateNote', postId: postId ?? '', noteId: noteId ?? '' },
@@ -238,6 +261,8 @@ export default function PrivateNoteThreadScreen() {
 
       // The optimistic message (with its photos) is already in the list while it uploads, so
       // empty the composer now and put it back if the send fails.
+      // Its saved draft stays until the send is accepted, so a failed send keeps it.
+      beginSend();
       setMessageText('');
       clearPendingImages();
       requestAnimationFrame(() => {
@@ -247,9 +272,11 @@ export default function PrivateNoteThreadScreen() {
         await dispatch(
           sendPrivateNoteReply({ postId, noteId, text: trimmed, images: imagesToSend }),
         ).unwrap();
+        void finishSend(true);
       } catch (err) {
         setMessageText((current) => current || trimmed);
         restorePendingImages(imagesToSend);
+        void finishSend(false);
         throw err;
       }
     } catch (err) {
@@ -271,6 +298,8 @@ export default function PrivateNoteThreadScreen() {
     pendingImages,
     postId,
     restorePendingImages,
+    beginSend,
+    finishSend,
   ]);
 
   const handleCancelEditing = useCallback(() => {

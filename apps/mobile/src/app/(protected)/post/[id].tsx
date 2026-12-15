@@ -26,6 +26,7 @@ import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/users
 import { selectChannelsRevision } from '@/store/slices/channelsSlice';
 import { ensurePostLeaveSuggestionsLoaded, selectPostLeaveSuggestionsEntry } from '@/store/slices/postLeaveSuggestionsSlice';
 import { usePostComments } from '@/hooks/usePostComments';
+import { useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
 import { usePrivateNotes } from '@/hooks/usePrivateNotes';
 import { usePrivateNoteThreadsForPost } from '@/hooks/usePrivateNoteThreadsForPost';
 import { usePrivateNoteUnreadForPost } from '@/hooks/usePrivateNoteUnreadForPost';
@@ -78,7 +79,9 @@ export default function PostDetailScreen() {
 	const { confirm } = useActionModal();
 	const insets = useSafeAreaInsets();
 	const post = useAppSelector((state) => selectPostById(state, id || ''));
-	const author = useAppSelector((state) => selectPostAuthor(state, post?.authorId || ''));
+	// Drafts for a post that is gone (including the private-note box below) go with it.
+	useClearDraftsWhenPostIsGone(id);
+	const author =useAppSelector((state) => selectPostAuthor(state, post?.authorId || ''));
 	const galleryItems = useMemo(() => toGalleryItems(post?.media ?? []), [post?.media]);
 	const channel = useAppSelector((state) => selectPostChannel(state, post?.channelId || ''));
 	const currentUser = useAppSelector((state) => state.users.currentUser);
