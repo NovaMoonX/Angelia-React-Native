@@ -249,7 +249,7 @@ else (no label on any of them)                  → pooled: no build, no update
 The update number **N** counts the updates of one version: 1, 2, 3, and so on, starting again at 1 for each new version. It is one more than the highest `mobile-v<version>-ota.<N>` git tag (`npm run release:ota -- --next` prints it). The update is published as
 
 ```
-eas update --channel production --environment production --message "<version> update <N>: <PR title> (#<PR>, <sha7>)"
+eas update --channel production --environment production --message "<version>+<N>: <PR title> (#<PR>, <sha7>)"
 ```
 
 with `EXPO_PUBLIC_OTA_LABEL=<N>` and `EXPO_PUBLIC_OTA_SHA=<sha7>` in the environment, so the JavaScript bundle knows its own number. The tag `mobile-v<version>-ota.<N>` is created and pushed **before** the publish, because the tags are the record of which numbers are taken: if the publish ran first and the tag push then failed, the next update would reuse N. If the publish fails, the workflow deletes the tag again (locally and on origin), so N is free for the next run; if that delete fails it says so and the number is skipped, which is harmless. A tag that already exists is a collision and the run fails without publishing. `releaseOta.sh` uses the same order. (Those two names must not exist as EAS environment variables.)
@@ -287,7 +287,7 @@ A fingerprint computed on your machine can differ from CI's if your `node_module
 
 ### Rolling back an update
 
-By number: find the update with `eas update:list --branch production` (its message starts `<version> update <N>`), then `eas update:republish --group <previous good group>` to serve update N-1 again, or `eas update:roll-back-to-embedded` to send devices back to the store build's JavaScript. Full steps: [rollback.md](./rollback.md#6-ota-updates-eas-update). A republished update keeps its original number, so Account then shows the older number, which is correct.
+By number: find the update with `eas update:list --branch production` (its message starts `<version>+<N>`; 1.0.10+1 and earlier start `<version> update <N>`), then `eas update:republish --group <previous good group>` to serve update N-1 again, or `eas update:roll-back-to-embedded` to send devices back to the store build's JavaScript. Full steps: [rollback.md](./rollback.md#6-ota-updates-eas-update). A republished update keeps its original number, so Account then shows the older number, which is correct.
 
 ### Things to know
 
@@ -308,7 +308,7 @@ It can wait for the next release (the default):
 It should reach users now, JavaScript only (same version):
 [ ] Add the `ota` label to the PR before merging
 [ ] Its user-facing bullets go in BETA_UPDATE_NOTES.txt under "Shipped over the air" (not "Current branch highlights")
-[ ] After the merge: the Mobile release run says "update <N>" and links the update group; Account shows "Update <N>" once a device has it
+[ ] After the merge: the Mobile release run says "<version>+<N>" and links the update group; Account shows "Version <version>+<N>" once a device has it
 
 A release (a store build, with the prompt and What's new entry). In the PR (you):
 [ ] BETA_UPDATE_NOTES.txt updated (What's new comes from "Current branch highlights" only)
