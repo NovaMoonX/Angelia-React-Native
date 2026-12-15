@@ -447,3 +447,22 @@ Each app version ships up to 5 entries; the modal shows once per version, combin
 
 - Feature doc: [docs/2026/12/02/WHATS_NEW_PER_VERSION.md](../../docs/2026/12/02/WHATS_NEW_PER_VERSION.md).
 
+---
+
+## Feature: Message Drafts
+
+### The Problem
+
+Typing a long reply, then stepping away (Back, a phone call, an app update restart) threw it away. Offline, a sent message could also come back as a draft and be sent twice.
+
+### The Solution
+
+Unsent text, a reply target and photos or GIFs in a conversation, a private note thread or the new-note sheet stay on the phone until sent, emptied, signed out of, or their post or note is confirmed gone by the server. Entries that lead to a draft show a small "Draft" tag. A draft clears at the moment of Send, not when the server answers, so offline it can't be sent twice, and a failed send puts the text back.
+
+### Technical Detail
+
+- Feature doc: [docs/2026/12/15/MESSAGE_DRAFTS.md](../../docs/2026/12/15/MESSAGE_DRAFTS.md) (storage key shape, what clears a draft, offline-send reasoning, the server-confirmed "gone" read, the Draft tag).
+- Files: [draftStore.ts](src/lib/drafts/draftStore.ts), [useMessageDraft.ts](src/hooks/useMessageDraft.ts), [useDraftScopes.ts](src/hooks/useDraftScopes.ts), [DraftTag.tsx](src/components/DraftTag.tsx), [PrivateNoteModal.tsx](src/components/PrivateNoteModal.tsx).
+- Testing: [TESTING.md → Feature 22](TESTING.md#feature-22-message-drafts).
+
+---

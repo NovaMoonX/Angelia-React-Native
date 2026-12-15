@@ -27,6 +27,7 @@ import {
 } from '@/services/firebase/firestore';
 import { uploadPostMedia } from '@/services/firebase/storage';
 import { deletePostMediaByUrl } from '@/services/firebase/storage';
+import { messageDrafts } from '@/lib/drafts';
 import { generateId } from '@/utils/generateId';
 import {
   addPost,
@@ -841,6 +842,9 @@ export const deletePostAction = createAsyncThunk(
     try {
       await firestoreDeletePost(postId);
       dispatch(removePost({ postId }));
+      // Its drafts on this device (conversation, note threads, the note sheet) go with it.
+      const userId = (getState() as RootState).users.currentUser?.id;
+      if (userId) void messageDrafts.clearForPost(userId, postId);
       return postId;
     } catch (err) {
       return rejectWithValue(err instanceof Error ? err.message : err);

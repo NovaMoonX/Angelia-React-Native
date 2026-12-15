@@ -1,6 +1,6 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions  
+**Branches:** feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air)  
 **Last updated:** December 15, 2026
 
 ---
@@ -895,6 +895,60 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] With a key set: the Network inspector (or KLIPY's dashboard) shows `gifs/items?slugs=…` requests going straight from the phone to api.klipy.com for GIF reactions on screen; none to our servers
 - [ ] Ads: in the KLIPY Partner Panel, ads are off for the key; the picker grid shows no ads (if one ever shows up, it is an empty cell and a console warning)
 - [ ] Version 1.0.10 (if you have a device on it): the post and message still open; GIF reactions simply don't show; its emoji reactions still work and don't remove the GIF reactions; its push reads "reacted with 🖼️"
+
+## Feature 22: Message Drafts
+
+**Branch:** feature/message-drafts. **Devices:** Android + iPhone (keyboard, photo picker and the app-restart behaviour differ). JavaScript only: no native build. Two accounts help for the sign-out checks. Drafts live on the phone only: nothing is written to Firestore.
+
+### Setup
+
+- [ ] `npm run seed:reset`, `npm run start:emulators`; sign in as Alex. Open a post you can reply on (Alex's `fixture-post-alex-snow`, with a conversation and a private note thread from Jamie)
+
+### Conversation
+
+- [ ] Type "half a thought" in the conversation box, tap Back to the post, open the conversation again → the text is back
+- [ ] Type text, then swipe the app away and reopen it (and, if you can, restart it for an update) → open the same conversation → the text is back
+- [ ] Type a few letters and tap Back right away (within a second) → the last letters are still there on return
+- [ ] Reply to a message (the quote strip shows), type text, leave and return → the text and the reply strip are back
+- [ ] Reply to a message, type text, leave; have the other account delete that message; return → the text is back, with no reply strip
+- [ ] Add a photo and a GIF (no text), leave and return → both thumbnails are back; add three, delete one of the files from the phone's cache if you can (or reinstall a debug build's cache), return → the missing one is gone and a toast says "Some photos from your draft aren't on this phone anymore." (once, on return; a single photo reads "A photo from your draft isn't on this phone anymore."); the others and the text stay
+- [ ] Two different posts keep separate drafts
+- [ ] Send the message → the box empties; leave and return → no old draft comes back
+- [ ] Turn on airplane mode, send a message with text → it shows as pending in the list and the box empties; leave and return → the box is still empty (no draft to send twice); turn airplane mode off → it sends once
+- [ ] Type a draft, then delete all the text (and remove the photos) → leave and return → the box is empty
+- [ ] Type a draft, long-press your own older message → Edit → "Edit this message instead?" → Cancel: the draft is still in the box. Do it again and confirm, then cancel the edit and leave → return: the box is empty (the draft was given up)
+- [ ] While editing an older message, change its text and leave without saving → return: the box is empty (an edit is never kept as a draft)
+
+### Private notes
+
+- [ ] Open a private note thread, type text and a photo, Back, reopen the thread → text and photo are back; a different note's thread has its own draft
+- [ ] Send the reply → it clears; offline (airplane mode) it goes out as pending and the box stays empty after leaving and returning
+- [ ] Post detail → "Private note" to the Host (as a visitor, e.g. Jamie on Alex's post): type a note, close the sheet with ✕ or by tapping outside, reopen it → the note text is still there; leave the post and come back → still there
+- [ ] Send that note → "Note sent!"; reopen the sheet → it is empty
+- [ ] Airplane mode, send a note from the new-note sheet → the text clears at once and the sheet shows "Sending…" with a muted line under it, "If you're offline, it'll send when you're back online." (the line goes once the note sends); close it with ✕ and reopen → the box is empty, no "Draft" tag on the post's Private Note pill (nothing to send twice); airplane mode off → the note arrives once
+- [ ] "Your Notes" screen → "Send another note" shows the same draft for that post
+
+### Clearing
+
+- [ ] Sign out with drafts in a conversation, a note thread and the note sheet; sign back in as the same account → all three are empty. Sign in as another account → no draft from the first one
+- [ ] As Alex, delete your own post that has drafts → its drafts are gone from this phone at once; have another author delete a post you have drafts on → they're gone for everyone who had them (a device removes them when its owner opens that post's screen and the server confirms the post is gone; offline, or on any other error, they stay)
+- [ ] Nothing expires by time: a draft saved days ago is still there
+
+### Edge cases
+
+- [ ] A small "Draft" tag marks every entry that leads to a composer holding a draft, and goes when the draft does. Check each: leave a draft, go back to the post, and the tag is there; send the message (or delete all its text) and return, and the tag is gone
+  - [ ] Post detail, **Conversation** pill (the "N messages" pill): tag after a conversation draft, with the pill label still fully shown at 375pt width (smaller phone or large text: it may end in "…", never overlap the tag)
+  - [ ] Post detail as a visitor (Jamie on Alex's post), **Private Note** pill: tag after leaving text in the new-note sheet
+  - [ ] Post detail as a visitor, **"Your N notes"** row: tag after a draft reply in any of your note threads
+  - [ ] Post detail as the Host (Alex), **Private Notes** pill: tag after a draft reply in any note thread; on the widest phones (428pt+, e.g. Pro Max/Plus) at normal text size the pill reads "Private Notes (N)" beside the tag; on other phones or at larger text it drops to "Private Notes" beside the tag, and shows "Private Notes (N)" without a tag
+  - [ ] Host's Private Notes screen and the visitor's "Your Notes" screen: the tag sits after the name on the note whose thread holds a draft, and only on that note
+  - [ ] "Your Notes" screen, **Send another note** button: tag (light on the filled button) after a new-note draft
+  - [ ] The feed post card has no tag; demo mode shows none
+  - [ ] With a screen reader, each tagged entry reads "…, has a draft" and the tag is not a stop of its own
+  - [ ] Light and dark: the tag reads clearly on the pills, the note cards and the filled button
+- [ ] Demo mode keeps no drafts
+- [ ] A draft for a post you can no longer see (you were removed from the Circle) is removed once you open that post's screen and the server says you can't read it
+- [ ] Offline (airplane mode), open a conversation whose post isn't in your feed yet → the draft stays; cold-start from a notification tap into a connection's conversation with a draft → the draft is still there once the feed loads
 
 ---
 
