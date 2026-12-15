@@ -31,6 +31,7 @@ Current branch highlights (1.0.10):
 - Messages you send back to back now read as one: your name and photo show once at the top.
 - Tap a post's photo, video or clip to swipe through all its attachments full screen.
 - Account now has a "What's new" row that lists what changed in every update, and the update pop-up shows once per version (combining any you skipped) instead of once per phone.
+- GIF reactions on posts now work for everyone. Before, adding a GIF to a Host's post could be refused if you were in their Daily Circle and also connected to them. (A behind-the-scenes fix that goes live on its own, no app update needed.)
 
 Shipped over the air (left out of the next What's new):
 Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10+2: ..." (the version as Account shows it: 1.0.10+2 is update 2 of 1.0.10). The version-bump PR writes What's new from "Current branch highlights" only.

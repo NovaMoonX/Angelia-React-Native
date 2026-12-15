@@ -855,6 +855,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Tap your GIF → it's removed (the row disappears if nobody else used it); tap again after re-picking → adds; tap someone else's GIF → yours joins it (count goes up, outline appears)
 - [ ] Several GIFs on one post or message are fine; the 11th different GIF you add on one post or message shows "You can react with up to 10 different GIFs on one post or message." (other people still have their own 10)
 - [ ] Two quick taps on two different GIFs, with the network off (or a rule denial): both roll back, and a third GIF you had added earlier stays
+- [ ] **Regression (rules, `fix/post-rules-eval-budget`):** as a Daily Circle subscriber who is also connected to the Host (the normal Daily Circle case), add a GIF reaction to the Host's post -> it sticks (no "couldn't react" error, still there after a reload), and an emoji reaction and joining the conversation still work. The automated version is `npm run test:rules`
 - [ ] A post with more than 6 GIF reactions: only the first 6 thumbnails animate, the rest are still until you press them
 - [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts and still toggles on tap
 - [ ] Long-press a GIF chip → a "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one button: "React with this GIF" or "Remove my reaction"

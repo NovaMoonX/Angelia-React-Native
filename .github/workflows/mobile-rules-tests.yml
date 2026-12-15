@@ -1,0 +1,54 @@
+# Runs the Firestore/Storage rules tests (apps/mobile/scripts/test*Rules.ts) against the local emulators on every
+# PR that touches the rules or the tests, so a rules change that refuses something the app does (or opens
+# something it must not) fails the PR before it can deploy. No secrets: the emulators never reach Firebase
+# (the project id is only a name for the local emulator).
+#
+# The post-update cases include the shape that broke GIF reactions in production: a Daily Circle subscriber who
+# is also connected to the Host. See "Firestore security rules" in .github/copilot-instructions.md.
+name: Mobile rules tests
+
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/firestore.rules'
+      - 'apps/mobile/storage.rules'
+      - 'apps/mobile/firebase.json'
+      - 'apps/mobile/scripts/test*Rules.ts'
+      - 'apps/mobile/package.json'
+      - '.github/workflows/mobile-rules-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-rules-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: Rules tests (emulators)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # The Firestore emulator needs Java 21 or newer (firebase-tools 15).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Only tsx (to run the test scripts) is needed from the install; skip the native/Expo postinstall steps.
+      - run: npm ci --ignore-scripts
+
+      # Starts the Firestore and Auth emulators, runs every rules test script, stops them. Any failed case
+      # exits non-zero and fails the job.
+      - name: Run the rules tests
+        working-directory: apps/mobile
+        run: npm run test:rules
