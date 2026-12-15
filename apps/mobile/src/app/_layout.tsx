@@ -15,6 +15,7 @@ import { AuthProvider } from '@/providers/AuthProvider';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
+import { useApplyUpdatesOnResume } from '@/hooks/useApplyUpdatesOnResume';
 import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
@@ -79,6 +80,12 @@ Notifications.setNotificationHandler({
 	},
 });
 
+/** Mounts the over-the-air update hook once, inside the navigator, without re-rendering the layout. */
+function ApplyUpdatesOnResume() {
+	useApplyUpdatesOnResume();
+	return null;
+}
+
 function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
 
@@ -93,6 +100,7 @@ function NavigationLayout() {
 	return (
 		<>
 			<StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+			<ApplyUpdatesOnResume />
 			<Stack
 				screenOptions={{
 					headerStyle: { backgroundColor: theme.background },

@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions  
-**Last updated:** December 14, 2026
+**Branches:** feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions  
+**Last updated:** December 15, 2026
 
 ---
 
@@ -877,7 +877,53 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ---
 
+## Feature 21: Updates Install When You Come Back
+
+**Branch:** feature/ota-on-resume (JS only, ships over the air; no native build needed). **Devices:** iPhone first (it keeps apps alive for days, which is the problem this fixes), then Android. **Needs a release build with updates enabled** (a TestFlight / Play internal build, or `eas build --profile production`): in a dev client, Expo Go or a debug build the whole feature does nothing on purpose (`__DEV__` / updates off).
+
+### Setup
+- Install a store build that already contains this code (an update can't test itself on the build that has no hook yet: the first update that carries it reaches phones the old way, on a cold start, and only the update after that arrives on resume).
+- Publish two small, visibly different over-the-air updates to the channel the build uses (`npm run release:ota`, or `eas update`), A then B, and check Account → Version shows `1.0.10+N` for each. Tip: to avoid waiting 30 minutes between checks, publish B only after the build has checked for A.
+- The app can only be tested for background time by really leaving it: swipe home (don't force-quit). Use a clock, or a phone with the timeouts below.
+
+### Check and download (30 minutes)
+- [ ] Open the build, publish update A, leave the app in the background, then come back → no restart, no message, no spinner. Come back again after more than 30 minutes since the last check (or use Account → Version to see it change after the next qualifying return) → the update has downloaded in the background without any visible change
+- [ ] Coming back several times within 30 minutes does not keep checking (nothing to see; confirm in the EAS update log that requests are not repeated, or just that the app stays quiet)
+
+### Install on return (10 minutes)
+- [ ] With A downloaded, background the app for under 10 minutes and come back → no restart
+- [ ] Background it for 10 minutes or more and come back → the app restarts as it opens (splash), Account → Version now shows A, and you are back on the screen you left
+- [ ] While you are using the app nothing ever restarts it, even right after a download finishes
+- [ ] Go to the background and wait (never opening the app) → it does not restart in the background; it only restarts when you open it
+
+### Waits for you to finish (busy)
+Download update B, then try each, background 10+ minutes and come back. In each case the app must **not** restart, and a later qualifying return elsewhere (e.g. from the feed) must install it:
+- [ ] A post uploading (post a video on a slow connection) or a photo message still uploading in a conversation
+- [ ] The post composer in **edit** mode (edit an existing post)
+- [ ] Account (profile edit open, or the feedback form)
+- [ ] The camera, the gallery picker or the audio recorder
+- [ ] A sign-in, sign-up, join-Circle or invite form
+And these do restart and keep what you typed: the **new post** composer with text, a photo and a saved caption (the draft comes back), a conversation or private note thread with a message typed (once message drafts ship, from their own PR).
+
+### Back on the same screens
+- [ ] Open a post, then its conversation (Feed → post → conversation), background 10+ minutes with an update waiting, come back → after the restart you are on the conversation, and Back goes to the post, then the feed, exactly as before
+- [ ] The same from a post opened from a notification (Back goes where it did before), from My people, and from the new-post composer (it comes back with its draft)
+- [ ] Come back after a restart more than 2 minutes later (e.g. open the app, wait for the restart, force-quit it, and open it again 3 minutes later) → it just opens on the feed; there is no jump to an old screen
+- [ ] A post deleted (or you left its Circle) while you were away → the restart stops at the last screen that still exists: you land on the feed, or on the earlier screen in your stack, not on a "not available" page when it can be avoided
+- [ ] Signed out or on sign-in / onboarding → nothing is restored; the app opens as usual
+- [ ] Open the app from a notification tap right after the restart → the notification wins; no restored screens are stacked on it
+
+### Edge cases
+- [ ] Airplane mode: checks and downloads fail silently, no error or toast, and a later return with a connection works
+- [ ] Rapidly switching in and out of the app (control centre, app switcher on iPhone) never restarts it
+- [ ] A force-quit and reopen with an update downloaded still applies it the old way (cold start), with no restored screens
+- [ ] A phone with no connection and a waiting upload: the update installs on return and the upload resumes after the restart
+
+---
+
 ## Known Limitations / Notes
+
+- **Updates on return** (feature/ota-on-resume): a text input inside a modal on a screen that is not blocked (the feed's status box, a post's private note box, the caption box in the composer before you tap Save) is not saved if an update restarts the app while it is open. Search boxes are not counted. Restoring puts back the screens, not scroll position or open sheets.
 
 - **Circle invite previews:** `syncPublicChannelInvitePreview` writes them on any circle write, whichever version the Host uses. A circle that predates it and is never written again keeps whatever preview it already has (the 2026-12-11 backfill covered existing circles). See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 
