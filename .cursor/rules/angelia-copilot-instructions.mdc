@@ -560,6 +560,7 @@ const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_
 ### Stored upload jobs and error copy
 
 - A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Any composer that keeps unsent text locally (a screen, a sheet or a modal: check every one) clears the stored draft and empties its own state at Send, and puts the text back if the send fails. Never wait on the Firestore write promise to clear it: offline writes queue and don't settle, so the text would be saved back as a draft and sent twice.
 - Error copy is chosen from the error code that proves it, never from a family of codes.
 
 ### `Number()` vs `parseInt`

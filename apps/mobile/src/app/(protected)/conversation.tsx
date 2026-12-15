@@ -49,6 +49,8 @@ import { useActionModal } from '@/hooks/useActionModal';
 import { usePostComments } from '@/hooks/usePostComments';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
+import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { conversationDraftScope } from '@/lib/drafts';
 import { getTierTheme } from '@/lib/conversation/tierTheme';
 import { getColorPair } from '@/lib/channel/channel.utils';
 import { getPostAuthorName, getPostExpiryInfo } from '@/lib/post/post.utils';
@@ -100,6 +102,23 @@ export default function ConversationScreen() {
   // Bumped by each scroll request, on postId change and on unmount: an older request stops there.
   const scrollRequestRef = useRef(0);
   const normalizedMessages = useMemo(() => normalizeMessageList(messages), [messages]);
+
+  // Unsent text, photos and the reply target stay on this device until sent, emptied or discarded.
+  const { beginSend, clearDraft } = useMessageDraft({
+    userId: isDemo ? null : currentUser?.id,
+    scope: postId ? conversationDraftScope(postId) : null,
+    text: messageText,
+    setText: setMessageText,
+    images: pendingImages,
+    restoreImages: restorePendingImages,
+    replyTo: replyingTo,
+    setReplyTo: setReplyingTo,
+    messages: normalizedMessages,
+    messagesLoaded,
+    paused: !!editingMessage,
+  });
+  // Confirmed with the server that the post is gone: its drafts go too.
+  useClearDraftsWhenPostIsGone(postId);
 
   const goToPostDetails = useCallback(() => {
     if (!postId) {
@@ -309,6 +328,8 @@ export default function ConversationScreen() {
     const imagesToSend = editingTarget ? [] : pendingImages;
     if ((!messageText.trim() && imagesToSend.length === 0) || !postId) return;
     const text = messageText.trim();
+    // A new message's draft goes now (a failed send puts the text back); an edit never was a draft.
+    if (!editingTarget) beginSend();
     setMessageText('');
     clearPendingImages();
     setReplyingTo(null);
@@ -350,7 +371,7 @@ export default function ConversationScreen() {
           : `Failed to send: ${errorMessage}`,
       });
     }
-  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages]);
+  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages, beginSend]);
 
   const handleJoinConversation = useCallback(async () => {
     if (!postId || !currentUser) return;
@@ -396,6 +417,8 @@ export default function ConversationScreen() {
         destructive: true,
       });
       if (!ok) return;
+      // The draft is given up for the edit, so it isn't back when the edit ends.
+      void clearDraft();
     }
 
     setReplyingTo(null);
@@ -407,7 +430,7 @@ export default function ConversationScreen() {
     });
 
     void Haptics.selectionAsync().catch(() => {});
-  }, [confirm, currentUser, editingMessage, messageText, pendingImages, clearPendingImages]);
+  }, [confirm, currentUser, editingMessage, messageText, pendingImages, clearPendingImages, clearDraft]);
 
   const messageActions = useMessageActions({
     context: { kind: 'conversation', postId: postId ?? '' },
