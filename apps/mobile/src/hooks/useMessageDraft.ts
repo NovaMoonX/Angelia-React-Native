@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { AppState } from 'react-native';
 import { useAppSelector } from '@/store/hooks';
 import { selectPostById } from '@/store/slices/postsSlice';
-import { messageDrafts } from '@/lib/drafts';
+import { isConfirmedGone, messageDrafts } from '@/lib/drafts';
+import { getPost } from '@/services/firebase/firestore';
 import type { Message, PendingMessageImage } from '@/models/types';
 
 /** Typing pauses this long before the draft is written (leaving the screen writes it at once). */
@@ -166,9 +167,12 @@ export function useMessageDraft({
 }
 
 /**
- * Once the posts have loaded and this one isn't among them (deleted, expired, or this person
- * can no longer see it), removes every draft saved for it: conversation, private notes and the
- * new-note sheet. Not time-based: a draft stays as long as its post does.
+ * When the store has no such post (after posts have loaded), asks the server before removing
+ * anything: the post's drafts (conversation, private notes, the new-note sheet) go only if it
+ * says the post doesn't exist or this person may no longer read it. The store alone proves
+ * nothing: connection posts arrive after own posts, and a Circle change reloads them. Offline or
+ * any other failure keeps the drafts, and so does a post that exists (even past its expiry).
+ * Never time-based.
  */
 export function useClearDraftsWhenPostIsGone(postId: string | null | undefined) {
   const userId = useAppSelector((state) => state.users.currentUser?.id);
@@ -177,7 +181,13 @@ export function useClearDraftsWhenPostIsGone(postId: string | null | undefined) 
   const postExists = useAppSelector((state) => selectPostById(state, postId ?? '') != null);
 
   useEffect(() => {
-    if (!postId || !userId || isDemo || !postsLoaded || postExists) return;
-    void messageDrafts.clearForPost(userId, postId);
+    if (!postId || !userId || isDemo || !postsLoaded || postExists) return undefined;
+    let cancelled = false;
+    void isConfirmedGone(() => getPost(postId)).then((gone) => {
+      if (gone && !cancelled) void messageDrafts.clearForPost(userId, postId);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [postId, userId, isDemo, postsLoaded, postExists]);
 }

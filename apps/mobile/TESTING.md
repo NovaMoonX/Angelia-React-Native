@@ -909,14 +909,15 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 ### Clearing
 
 - [ ] Sign out with drafts in a conversation, a note thread and the note sheet; sign back in as the same account → all three are empty. Sign in as another account → no draft from the first one
-- [ ] As Alex, delete the post that has drafts (or have its author delete it) → the post's drafts are gone for everyone who had them (they are removed when that device opens the app and sees the post is gone)
+- [ ] As Alex, delete the post that has drafts (or have its author delete it) → the post's drafts are gone for everyone who had them (a device removes them when its owner opens that post's screen and the server confirms the post is gone; offline, or on any other error, they stay)
 - [ ] Nothing expires by time: a draft saved days ago is still there
 
 ### Edge cases
 
 - [ ] Drafts show no "Draft" label anywhere
 - [ ] Demo mode keeps no drafts
-- [ ] A draft for a post you can no longer see (you were removed from the Circle) is removed once the app has loaded your posts
+- [ ] A draft for a post you can no longer see (you were removed from the Circle) is removed once you open that post's screen and the server says you can't read it
+- [ ] Offline (airplane mode), open a conversation whose post isn't in your feed yet → the draft stays; cold-start from a notification tap into a connection's conversation with a draft → the draft is still there once the feed loads
 
 ---
 

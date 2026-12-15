@@ -4,6 +4,7 @@ import { createDraftStore } from './draftStore';
 
 export {
   conversationDraftScope,
+  isConfirmedGone,
   newPrivateNoteDraftScope,
   privateNoteThreadDraftScope,
   type MessageDraft,

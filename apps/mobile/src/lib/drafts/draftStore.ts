@@ -53,6 +53,49 @@ export function newPrivateNoteDraftScope(postId: string): string {
   return `new_note/${postId}`;
 }
 
+/** The post a draft scope belongs to. */
+function postIdOfScope(scope: string): string | null {
+  const [kind, postId] = scope.split('/');
+  return (kind === 'conversation' || kind === 'new_note' || kind === 'note') && postId ? postId : null;
+}
+
+/** What a direct server read of a post or note came back with. */
+export type ServerReadOutcome =
+  | { status: 'exists' }
+  | { status: 'missing' }
+  | { status: 'error'; error: unknown };
+
+function isPermissionDenied(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  const text = `${typeof code === 'string' ? code : ''} ${error instanceof Error ? error.message : ''}`.toLowerCase();
+  return text.includes('permission-denied') || text.includes('permission_denied');
+}
+
+/**
+ * Whether a read of a post or note proves it is gone for this person, so its drafts can go:
+ * only when the server says it doesn't exist or no longer lets them read it. Any other failure
+ * (offline, timeout, unknown) proves nothing, and a document that exists keeps its drafts, even
+ * a post past its expiry (it is invisible and harmless, and sign-out removes it).
+ */
+export function shouldClearDraftsAfterRead(outcome: ServerReadOutcome): boolean {
+  if (outcome.status === 'missing') return true;
+  if (outcome.status === 'error') return isPermissionDenied(outcome.error);
+  return false;
+}
+
+/**
+ * Runs `read` (a fetch that resolves to the document, to `null` when the server confirms it
+ * doesn't exist, and throws when it can't tell) and applies `shouldClearDraftsAfterRead`.
+ */
+export async function isConfirmedGone(read: () => Promise<unknown | null>): Promise<boolean> {
+  try {
+    const found = await read();
+    return shouldClearDraftsAfterRead(found == null ? { status: 'missing' } : { status: 'exists' });
+  } catch (error) {
+    return shouldClearDraftsAfterRead({ status: 'error', error });
+  }
+}
+
 /** Nothing worth keeping: no text (whitespace doesn't count) and no attachment. */
 export function isDraftEmpty(draft: MessageDraftInput): boolean {
   return draft.text.trim().length === 0 && (draft.images?.length ?? 0) === 0;
@@ -85,6 +128,8 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
   // Users who signed out in this session: a screen unmounting after the sign-out must not write
   // their draft back. Lifted by `allowUser` when someone signs in.
   const signedOutUserIds = new Set<string>();
+  // Posts confirmed gone this session ("userId|postId"): a screen closing on one mustn't write back.
+  const gonePosts = new Set<string>();
 
   async function userKeys(userId: string): Promise<string[]> {
     const prefix = MESSAGE_DRAFT_KEY_PREFIX(userId);
@@ -95,6 +140,8 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
   /** Writes the draft, or removes it when it holds nothing. Never throws. */
   async function save(userId: string, scope: string, draft: MessageDraftInput): Promise<void> {
     if (signedOutUserIds.has(userId)) return;
+    const postId = postIdOfScope(scope);
+    if (postId && gonePosts.has(`${userId}|${postId}`)) return;
     const key = MESSAGE_DRAFT_KEY(userId, scope);
     try {
       if (isDraftEmpty(draft)) {
@@ -146,8 +193,9 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
     }
   }
 
-  /** The post is gone: its conversation, new-note and note-thread drafts go with it. */
+  /** The post is confirmed gone: its conversation, new-note and note-thread drafts go with it. */
   async function clearForPost(userId: string, postId: string): Promise<void> {
+    gonePosts.add(`${userId}|${postId}`);
     try {
       const wanted = [
         MESSAGE_DRAFT_KEY(userId, conversationDraftScope(postId)),
@@ -177,6 +225,9 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
   /** Called when a user signs in, so their drafts save again. */
   function allowUser(userId: string): void {
     signedOutUserIds.delete(userId);
+    for (const key of [...gonePosts]) {
+      if (key.startsWith(`${userId}|`)) gonePosts.delete(key);
+    }
   }
 
   return { save, load, clear, clearForPost, clearAllForUser, allowUser };

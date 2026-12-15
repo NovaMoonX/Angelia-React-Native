@@ -102,10 +102,9 @@ export default function ConversationScreen() {
   // Bumped by each scroll request, on postId change and on unmount: an older request stops there.
   const scrollRequestRef = useRef(0);
   const normalizedMessages = useMemo(() => normalizeMessageList(messages), [messages]);
-  const postsLoaded = useAppSelector((state) => state.posts.loaded);
 
   // Unsent text, photos and the reply target stay on this device until sent, emptied or discarded.
-  const { beginSend, finishSend, clearDraft, discardDraft } = useMessageDraft({
+  const { beginSend, finishSend, clearDraft } = useMessageDraft({
     userId: isDemo ? null : currentUser?.id,
     scope: postId ? conversationDraftScope(postId) : null,
     text: messageText,
@@ -118,11 +117,8 @@ export default function ConversationScreen() {
     messagesLoaded,
     paused: !!editingMessage,
   });
-  // The post is gone (deleted, expired, or this person no longer has it): its drafts go too.
+  // Confirmed with the server that the post is gone: its drafts go too.
   useClearDraftsWhenPostIsGone(postId);
-  useEffect(() => {
-    if (postsLoaded && !post && !isDemo) void discardDraft();
-  }, [postsLoaded, post, isDemo, discardDraft]);
 
   const goToPostDetails = useCallback(() => {
     if (!postId) {

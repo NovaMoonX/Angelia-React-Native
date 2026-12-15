@@ -31,14 +31,14 @@ import { usePrivateNoteById } from '@/hooks/usePrivateNoteById';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
 import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
-import { privateNoteThreadDraftScope } from '@/lib/drafts';
+import { isConfirmedGone, privateNoteThreadDraftScope } from '@/lib/drafts';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
 import {
   editPrivateNoteThreadMessage,
   sendPrivateNoteReply,
 } from '@/store/actions/privateNoteThreadActions';
-import { markUserInboxReadForPost } from '@/services/firebase/firestore';
+import { getPrivateNote, markUserInboxReadForPost } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
 import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
@@ -99,13 +99,24 @@ export default function PrivateNoteThreadScreen() {
     restoreImages: restorePendingImages,
     paused: !!editingMessage,
   });
-  // The post or note is gone, or this person is no longer part of it: its draft goes too.
-  const isThreadGone =
-    !!currentUser && ((noteLoaded && !note) || (postsLoaded && !post) || (!!note && !isParticipant));
+  // The note is gone, or this person isn't part of it: its draft goes too. A missing note is
+  // checked with the server first (a failed or offline fetch also looks like "no note").
   useClearDraftsWhenPostIsGone(postId);
   useEffect(() => {
-    if (isThreadGone && !isDemo) void discardDraft();
-  }, [isThreadGone, isDemo, discardDraft]);
+    if (isDemo || !currentUser) return undefined;
+    if (note && !isParticipant) {
+      void discardDraft();
+      return undefined;
+    }
+    if (!noteLoaded || note || !postId || !noteId) return undefined;
+    let cancelled = false;
+    void isConfirmedGone(() => getPrivateNote(postId, noteId)).then((gone) => {
+      if (gone && !cancelled) void discardDraft();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, discardDraft, isDemo, isParticipant, note, noteId, noteLoaded, postId]);
 
   const goBack = useCallback(() => {
     isRoutingAwayRef.current = true;

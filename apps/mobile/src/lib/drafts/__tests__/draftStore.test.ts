@@ -3,7 +3,9 @@ import { beforeEach, describe, it } from 'node:test';
 import {
   conversationDraftScope,
   createDraftStore,
+  isConfirmedGone,
   isDraftEmpty,
+  shouldClearDraftsAfterRead,
   newPrivateNoteDraftScope,
   privateNoteThreadDraftScope,
   type DraftStorage,
@@ -249,5 +251,67 @@ describe('no expiry', () => {
     await store.save('u1', scope, { text: 'still here' });
     clock = 1_000 + 10 * 365 * 24 * 60 * 60 * 1000;
     assert.equal((await store.load('u1', scope))?.text, 'still here');
+  });
+});
+
+describe('shouldClearDraftsAfterRead', () => {
+  it('keeps the drafts when the document exists', () => {
+    assert.equal(shouldClearDraftsAfterRead({ status: 'exists' }), false);
+  });
+
+  it('clears them when the server confirms it is missing', () => {
+    assert.equal(shouldClearDraftsAfterRead({ status: 'missing' }), true);
+  });
+
+  it('clears them on permission-denied (no longer allowed to see it)', () => {
+    const byCode = Object.assign(new Error('Missing or insufficient permissions.'), { code: 'firestore/permission-denied' });
+    const byText = new Error('[firestore/permission-denied] The caller does not have permission');
+    assert.equal(shouldClearDraftsAfterRead({ status: 'error', error: byCode }), true);
+    assert.equal(shouldClearDraftsAfterRead({ status: 'error', error: byText }), true);
+  });
+
+  it('keeps them on any other error, including offline', () => {
+    const offline = new Error('[firestore/unavailable] Could not confirm the post while offline.');
+    const timeout = Object.assign(new Error('deadline'), { code: 'firestore/deadline-exceeded' });
+    assert.equal(shouldClearDraftsAfterRead({ status: 'error', error: offline }), false);
+    assert.equal(shouldClearDraftsAfterRead({ status: 'error', error: timeout }), false);
+    assert.equal(shouldClearDraftsAfterRead({ status: 'error', error: 'nope' }), false);
+    assert.equal(shouldClearDraftsAfterRead({ status: 'error', error: undefined }), false);
+  });
+});
+
+describe('isConfirmedGone', () => {
+  it('maps what a read returns to the decision', async () => {
+    assert.equal(await isConfirmedGone(async () => ({ id: 'p1' })), false);
+    assert.equal(await isConfirmedGone(async () => null), true);
+    assert.equal(
+      await isConfirmedGone(async () => {
+        throw Object.assign(new Error('denied'), { code: 'permission-denied' });
+      }),
+      true,
+    );
+    assert.equal(
+      await isConfirmedGone(async () => {
+        throw new Error('network');
+      }),
+      false,
+    );
+  });
+
+  it('a post past its expiry that still exists keeps its drafts', async () => {
+    assert.equal(await isConfirmedGone(async () => ({ id: 'p1', timestamp: 0 })), false);
+  });
+});
+
+describe('a post confirmed gone', () => {
+  it('stops a closing screen from writing its drafts back, until sign-in', async () => {
+    const storage = memoryStorage();
+    const store = createDraftStore({ storage, fileExists: async () => true });
+    await store.save('u1', conversationDraftScope('p1'), { text: 'a' });
+    await store.clearForPost('u1', 'p1');
+    await store.save('u1', conversationDraftScope('p1'), { text: 'written on unmount' });
+    await store.save('u1', privateNoteThreadDraftScope('p1', 'n1'), { text: 'also blocked' });
+    await store.save('u1', conversationDraftScope('p2'), { text: 'other post is fine' });
+    assert.deepEqual([...storage.data.keys()], ['@angelia/message_draft_u1/conversation/p2']);
   });
 });
