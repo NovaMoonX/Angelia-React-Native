@@ -899,8 +899,9 @@ export default function PostDetailScreen() {
 										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: hostPrivateNotesTextColor }]}
 										numberOfLines={1}
 									>
-										{/* On a narrow phone or at larger text the count is dropped beside the tag: it doesn't fit the pill. */}
-										{tightPills && hasNoteThreadDraftTag ? 'Private Notes' : `Private Notes (${privateNotes.length})`}
+										{/* Beside the tag the count fits only on the widest phones (Pro Max/Plus, 428pt+, normal text); the
+										    mockup on a 402pt phone read "Private Not… Draft". Elsewhere it's dropped while tagged. */}
+										{hasNoteThreadDraftTag && !(windowWidth >= 428 && fontScale <= 1) ? 'Private Notes' : `Private Notes (${privateNotes.length})`}
 									</Text>
 									{hasNoteThreadDraftTag ? <DraftTag dotAtLargeText /> : null}
 								</View>
