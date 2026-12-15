@@ -97,7 +97,7 @@ export default function PostDetailScreen() {
 	const { comments: postComments } = usePostComments({ postId: id });
 	const currentUserId = currentUser?.id ?? '';
 	const draftScopes = useDraftScopes();
-	const { width: windowWidth } = useWindowDimensions();
+	const { width: windowWidth, fontScale } = useWindowDimensions();
 
 	// Determine host role before hook calls (hooks must be unconditional)
 	const isHost = currentUser?.id === post?.authorId;
@@ -531,9 +531,10 @@ export default function PostDetailScreen() {
 	const hasConversationDraftTag = canAccessConversation && hasConversationDraft(draftScopes, post.id);
 	const hasNewNoteDraftTag = hasNewPrivateNoteDraft(draftScopes, post.id);
 	const hasNoteThreadDraftTag = hasAnyPrivateNoteThreadDraft(draftScopes, post.id);
-	// On a narrow phone (iPhone SE, 375pt) a tagged pill's label doesn't fit beside its icon and the tag,
-	// so the icon steps aside (an unread dot moves next to the label instead).
-	const tightPills = windowWidth < 390;
+	// A tagged pill's label barely fits beside its icon and the tag on narrow phones (iPhone SE, 375pt; about 4pt
+	// spare on 390-393pt phones) or with larger text, so there the icon steps aside (an unread dot moves next to the
+	// label instead).
+	const tightPills = windowWidth < 400 || fontScale > 1;
 	const conversationPillLabel =
 		canAccessConversation && messageCount > 0
 			? `${messageCount} message${messageCount !== 1 ? 's' : ''}`
@@ -861,7 +862,7 @@ export default function PostDetailScreen() {
 									>
 										Private Note
 									</Text>
-									{hasNewNoteDraftTag ? <DraftTag /> : null}
+									{hasNewNoteDraftTag ? <DraftTag dotAtLargeText /> : null}
 								</View>
 							</View>
 						</Pressable>
@@ -901,7 +902,7 @@ export default function PostDetailScreen() {
 										{/* The count is dropped beside the tag: with it the label doesn't fit the pill. */}
 										{hasNoteThreadDraftTag ? 'Private Notes' : `Private Notes (${privateNotes.length})`}
 									</Text>
-									{hasNoteThreadDraftTag ? <DraftTag /> : null}
+									{hasNoteThreadDraftTag ? <DraftTag dotAtLargeText /> : null}
 								</View>
 							</View>
 						</Pressable>
@@ -951,7 +952,7 @@ export default function PostDetailScreen() {
 								>
 									{conversationPillLabel}
 								</Text>
-								{hasConversationDraftTag ? <DraftTag /> : null}
+								{hasConversationDraftTag ? <DraftTag dotAtLargeText /> : null}
 							</View>
 						</View>
 					</Pressable>

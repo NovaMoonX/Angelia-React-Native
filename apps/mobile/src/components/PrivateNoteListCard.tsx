@@ -51,7 +51,7 @@ export function PrivateNoteListCard({
       <View style={styles.noteContent}>
         <View style={styles.noteHeader}>
           <View style={styles.nameRow}>
-            <Text style={[styles.authorName, { color: theme.foreground }]}>{authorLabel}</Text>
+            <Text style={[styles.authorName, { color: theme.foreground }]} numberOfLines={1}>{authorLabel}</Text>
             {hasDraft ? <DraftTag /> : null}
           </View>
           <Text style={[styles.timestamp, { color: theme.mutedForeground }]}>{timeLabel}</Text>
@@ -98,7 +98,9 @@ const styles = StyleSheet.create({
     gap: 6,
     flexShrink: 1,
   },
+  // A long name ellipsizes so the Draft tag beside it never runs into the timestamp.
   authorName: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '600',
   },
