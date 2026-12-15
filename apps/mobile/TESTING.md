@@ -904,6 +904,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Send the reply → it clears; offline (airplane mode) it goes out as pending and the box stays empty after leaving and returning
 - [ ] Post detail → "Private note" to the Host (as a visitor, e.g. Jamie on Alex's post): type a note, close the sheet with ✕ or by tapping outside, reopen it → the note text is still there; leave the post and come back → still there
 - [ ] Send that note → "Note sent!"; reopen the sheet → it is empty
+- [ ] Airplane mode, send a note from the new-note sheet → the text clears at once and the sheet shows "Sending…"; close it with ✕ and reopen → the box is empty, no "Draft" tag on the post's Private Note pill (nothing to send twice); airplane mode off → the note arrives once
 - [ ] "Your Notes" screen → "Send another note" shows the same draft for that post
 
 ### Clearing

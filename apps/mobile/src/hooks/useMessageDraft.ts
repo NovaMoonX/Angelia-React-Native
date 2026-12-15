@@ -21,7 +21,7 @@ interface UseMessageDraftOptions {
   /** The composer's attachments, and how to put restored ones back. Omit for text-only composers. */
   images?: PendingMessageImage[];
   restoreImages?: (images: PendingMessageImage[]) => void;
-  /** The conversation's reply target, restored once `messages` has loaded and still has it. */
+  /** The conversation's reply target, restored once `messages` has it (a still-empty list keeps it waiting). */
   replyTo?: Message | null;
   setReplyTo?: (message: Message) => void;
   messages?: Message[];
@@ -110,9 +110,11 @@ export function useMessageDraft({
   // Put the restored reply target back if its message is still there; otherwise drop just that.
   useEffect(() => {
     if (!hydrated || !pendingReplyId || !messagesLoaded) return;
+    const target = messages?.find((message) => message.id === pendingReplyId);
+    // An empty list may be a first or failed snapshot, not proof the message is gone: keep waiting.
+    if (!target && !(messages && messages.length > 0)) return;
     pendingReplyIdRef.current = null;
     setPendingReplyId(null);
-    const target = messages?.find((message) => message.id === pendingReplyId);
     if (target && !latestRef.current.replyToId) setReplyTo?.(target);
   }, [hydrated, pendingReplyId, messagesLoaded, messages, setReplyTo]);
 
@@ -176,7 +178,13 @@ export function useClearDraftsWhenPostIsGone(postId: string | null | undefined) 
   const postExists = useAppSelector((state) => selectPostById(state, postId ?? '') != null);
 
   useEffect(() => {
-    if (!postId || !userId || isDemo || !postsLoaded || postExists) return undefined;
+    if (!postId || !userId || isDemo) return undefined;
+    // The post is there (again): lift any earlier "gone" block, e.g. after being re-added to a Circle.
+    if (postExists) {
+      messageDrafts.allowPost(userId, postId);
+      return undefined;
+    }
+    if (!postsLoaded) return undefined;
     let cancelled = false;
     void isConfirmedGone(() => getPost(postId)).then((gone) => {
       if (gone && !cancelled) void messageDrafts.clearForPost(userId, postId);

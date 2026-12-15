@@ -320,6 +320,35 @@ describe('a post confirmed gone', () => {
     await store.save('u1', conversationDraftScope('p2'), { text: 'other post is fine' });
     assert.deepEqual([...storage.data.keys()], ['@angelia/message_draft_u1/conversation/p2']);
   });
+
+  it('saves again once the post is seen again (allowPost), for that user and post only', async () => {
+    const storage = memoryStorage();
+    const store = createDraftStore({ storage, fileExists: async () => true });
+    await store.clearForPost('u1', 'p1');
+    await store.clearForPost('u1', 'p2');
+    await store.clearForPost('u2', 'p1');
+    store.allowPost('u1', 'p1');
+    await store.save('u1', conversationDraftScope('p1'), { text: 'back in the Circle' });
+    await store.save('u1', privateNoteThreadDraftScope('p1', 'n1'), { text: 'note too' });
+    await store.save('u1', conversationDraftScope('p2'), { text: 'still blocked' });
+    await store.save('u2', conversationDraftScope('p1'), { text: 'still blocked' });
+    assert.deepEqual(
+      [...storage.data.keys()].sort(),
+      [
+        '@angelia/message_draft_u1/conversation/p1',
+        '@angelia/message_draft_u1/note/p1/n1',
+      ],
+    );
+  });
+
+  it('allowPost does not lift a sign-out block', async () => {
+    const storage = memoryStorage();
+    const store = createDraftStore({ storage, fileExists: async () => true });
+    await store.clearAllForUser('u1');
+    store.allowPost('u1', 'p1');
+    await store.save('u1', conversationDraftScope('p1'), { text: 'signed out' });
+    assert.equal(storage.data.size, 0);
+  });
 });
 
 describe('scopesWithDrafts', () => {
@@ -404,6 +433,24 @@ describe('subscribe', () => {
     await store.save('u1', conversationDraftScope('p2'), { text: 'a' });
     await store.clearAllForUser('u1');
     assert.equal(calls, 6);
+  });
+
+  it('stays quiet while typing rewrites a draft that already exists, and fires for a new one', async () => {
+    const store = createDraftStore({ storage: memoryStorage(), fileExists: async () => true });
+    let calls = 0;
+    store.subscribe(() => {
+      calls += 1;
+    });
+    await store.save('u1', conversationDraftScope('p1'), { text: 'h' });
+    assert.equal(calls, 1);
+    await store.save('u1', conversationDraftScope('p1'), { text: 'he' });
+    await store.save('u1', conversationDraftScope('p1'), { text: 'hel' });
+    assert.equal(calls, 1);
+    assert.equal((await store.load('u1', conversationDraftScope('p1')))?.text, 'hel');
+    await store.save('u1', conversationDraftScope('p2'), { text: 'new thread' });
+    assert.equal(calls, 2);
+    await store.save('u1', conversationDraftScope('p1'), { text: '' });
+    assert.equal(calls, 3);
   });
 
   it('stays quiet when nothing stored changed', async () => {

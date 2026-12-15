@@ -161,6 +161,7 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
   // their draft back. Lifted by `allowUser` when someone signs in.
   const signedOutUserIds = new Set<string>();
   // Posts confirmed gone this session ("userId|postId"): a screen closing on one mustn't write back.
+  // Lifted by `allowPost` once the post is seen again.
   const gonePosts = new Set<string>();
   // Screens showing a "Draft" tag listen here, so the tag appears and goes as drafts change.
   const listeners = new Set<() => void>();
@@ -208,8 +209,11 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
         images: draft.images ?? [],
         updatedAt: now(),
       };
+      // Only a draft that is new tells the "Draft" tags anything: typing rewrites the same key
+      // every few hundred milliseconds and must not make every listener re-scan storage.
+      const existed = (await storage.getItem(key)) !== null;
       await storage.setItem(key, JSON.stringify(stored));
-      notify();
+      if (!existed) notify();
     } catch {
       // A draft that can't be saved is not worth interrupting the person for.
     }
@@ -273,6 +277,14 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
     }
   }
 
+  /**
+   * The post is seen again (it is in the person's store), so its drafts save again. Confirmed
+   * "gone" can be undone: someone re-added to a Circle can read the post once more.
+   */
+  function allowPost(userId: string, postId: string): void {
+    gonePosts.delete(`${userId}|${postId}`);
+  }
+
   /** Sign-out: every draft of this user, and no more saves for them until `allowUser`. */
   async function clearAllForUser(userId: string): Promise<void> {
     signedOutUserIds.add(userId);
@@ -309,7 +321,7 @@ export function createDraftStore({ storage, fileExists, now = Date.now }: DraftS
     }
   }
 
-  return { save, load, clear, clearForPost, clearAllForUser, allowUser, scopesWithDrafts, subscribe };
+  return { save, load, clear, clearForPost, allowPost, clearAllForUser, allowUser, scopesWithDrafts, subscribe };
 }
 
 export type DraftStore = ReturnType<typeof createDraftStore>;

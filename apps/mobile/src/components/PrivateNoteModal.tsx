@@ -44,7 +44,7 @@ export function PrivateNoteModal({
 	const isDemo = useAppSelector((state) => state.demo.isActive);
 
 	// An unsent note stays on this device when the sheet closes, and comes back when it reopens.
-	const { clearDraft } = useMessageDraft({
+	const { beginSend } = useMessageDraft({
 		userId: isDemo ? null : currentUserId,
 		scope: newPrivateNoteDraftScope(postId),
 		enabled: visible,
@@ -61,20 +61,25 @@ export function PrivateNoteModal({
 	}, [onClose]);
 
 	const handleSend = useCallback(async () => {
-		if (!text.trim() || !postAuthorId) return;
+		const trimmed = text.trim();
+		if (!trimmed || !postAuthorId) return;
 		setSending(true);
+		// Its saved draft goes now and the field empties: offline, the send below never settles, so
+		// waiting for it would write the text back as a draft and let it be sent twice. A failed
+		// send puts the text back, which saves it again.
+		beginSend();
+		setText('');
 		try {
 			await dispatch(sendPrivateNote({ postId, hostId: postAuthorId, text })).unwrap();
-			setText('');
-			void clearDraft();
 			onClose();
 			addToast({ type: 'success', title: 'Note sent!' });
 		} catch {
+			setText((current) => current || text);
 			addToast({ type: 'error', title: 'Failed to send note' });
 		} finally {
 			setSending(false);
 		}
-	}, [text, postAuthorId, postId, dispatch, onClose, addToast, clearDraft]);
+	}, [text, postAuthorId, postId, dispatch, onClose, addToast, beginSend]);
 
 	const sheetContent = (
 		<Pressable style={styles.backdrop} onPress={handleClose}>
