@@ -28,6 +28,7 @@ on:
     paths:
       - 'apps/mobile/**'
       - '!apps/mobile/**/*.md'
+      - '!apps/mobile/BETA_UPDATE_NOTES.txt'
   workflow_dispatch:
     inputs:
       dry_run:
