@@ -3,11 +3,13 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
+import { ErrorDetailsLink } from '@/components/errors/ErrorDetailsLink';
 import { VersionLine } from '@/components/VersionLine';
 import { useTheme } from '@/hooks/useTheme';
 
 interface RootCrashScreenProps {
-  error: Error;
+  /** The debug report of the crash (`reportError`); debug users get "Details" to open and copy it. */
+  reportId: string | null;
   onRetry: () => void;
 }
 
@@ -16,7 +18,7 @@ interface RootCrashScreenProps {
  * It renders OUTSIDE the Toast, Auth and navigation providers, so it uses only the theme, safe-area insets
  * and plain components: no router, no toast, no store.
  */
-export function RootCrashScreen({ error, onRetry }: RootCrashScreenProps) {
+export function RootCrashScreen({ reportId, onRetry }: RootCrashScreenProps) {
   const { theme, resolvedTheme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -39,12 +41,8 @@ export function RootCrashScreen({ error, onRetry }: RootCrashScreenProps) {
         <Button onPress={onRetry} style={styles.retryButton}>Try again</Button>
       </View>
 
-      {/* The raw message is for developers: people get the version line below to quote to support. */}
-      {__DEV__ ? (
-        <Text style={[styles.errorMessage, { color: theme.mutedForeground }]} numberOfLines={4} selectable>
-          {error.message || 'Unknown error'}
-        </Text>
-      ) : null}
+      {/* The raw error is only in the report, for debug users (and development builds); everyone else gets the version line. */}
+      <ErrorDetailsLink reportId={reportId} style={styles.details} />
 
       <VersionLine />
     </View>
@@ -80,10 +78,7 @@ const styles = StyleSheet.create({
   retryButton: {
     minHeight: Platform.select({ android: 48, default: 44 }),
   },
-  errorMessage: {
-    fontSize: 12,
-    lineHeight: 16,
-    textAlign: 'center',
-    marginTop: 24,
+  details: {
+    marginTop: 20,
   },
 });

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useGlobalSearchParams, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -16,6 +16,8 @@ import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
 import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
+import { startDebugAccess } from '@/lib/debugProfiles/debugAccess';
+import { reportError, setCurrentRoute } from '@/lib/errors/reportError';
 import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
@@ -80,10 +82,35 @@ Notifications.setNotificationHandler({
 	},
 });
 
+// Whether this account sees error Details (debug users), followed from the first render, outside React.
+startDebugAccess();
+
+/** Keeps the current screen (with its params) for debug reports. */
+function useTrackRouteForReports() {
+	const pathname = usePathname();
+	const params = useGlobalSearchParams();
+	useEffect(() => {
+		const query = Object.entries(params)
+			.filter(([, value]) => {
+				return value !== undefined;
+			})
+			.map(([key, value]) => {
+				return `${key}=${Array.isArray(value) ? value.join(',') : value}`;
+			})
+			.join('&');
+		setCurrentRoute(query ? `${pathname}?${query}` : pathname);
+	}, [pathname, params]);
+}
+
+function handleRootCrash(error: Error, errorInfo: React.ErrorInfo) {
+	return reportError({ action: 'show this screen', error, componentStack: errorInfo.componentStack ?? null }).reportId;
+}
+
 function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
 
 	useCheckForUpdatesOnForeground();
+	useTrackRouteForReports();
 
 	useEffect(() => {
 		void setAudioModeAsync({
@@ -128,7 +155,10 @@ export default function RootLayout() {
 			<ReduxProvider store={store}>
 				<SafeAreaProvider>
 					<ThemeProvider>
-						<ErrorBoundary fallback={({ error, reset }) => <RootCrashScreen error={error} onRetry={reset} />}>
+						<ErrorBoundary
+							onError={handleRootCrash}
+							fallback={({ reset, reportId }) => <RootCrashScreen reportId={reportId} onRetry={reset} />}
+						>
 							<ToastProvider>
 								<ActionModalProvider>
 									<AuthProvider>

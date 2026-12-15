@@ -277,3 +277,8 @@ export const POST_CREATE_HINTS_DISMISSED_KEY = (userId: string) => `@angelia/pos
 export const MAX_MESSAGE_IMAGES = 5;
 /** Largest single message image upload, matching storage.rules. */
 export const MAX_MESSAGE_IMAGE_MB = 15;
+
+/** The last answer to "is this account on the debug list?" (`debugProfiles`), so error Details still show offline. */
+export const DEBUG_DETAILS_ANSWER_KEY = (userId: string) => {
+  return `@angelia/debug_details_${userId}`;
+};
