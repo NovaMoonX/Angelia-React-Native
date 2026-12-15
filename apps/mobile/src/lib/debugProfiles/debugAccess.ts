@@ -59,7 +59,8 @@ async function readAdminClaim(user: FirebaseAuthTypes.User): Promise<unknown> {
 async function fetchIsListed(email: string): Promise<boolean | null> {
   try {
     const snap = await getDoc(doc(getFirestore(), DEBUG_PROFILES_COLLECTION, toDebugProfileId(email)));
-    return Boolean(snap?.exists);
+    // `=== true`: if `exists` ever became a method, this fails closed rather than listing everyone.
+    return snap?.exists === true;
   } catch (error) {
     return readErrorCode(error) === 'firestore/permission-denied' ? false : null;
   }

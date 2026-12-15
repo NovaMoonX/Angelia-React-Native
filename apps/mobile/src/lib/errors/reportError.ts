@@ -80,8 +80,5 @@ export function reportError({ action, error, context, componentStack, shown }: R
     shown,
   });
   addErrorReport(report);
-  if (__DEV__) {
-    console.log(`[reportError] ${action}:`, error);
-  }
   return { ...report.shown, reportId: id };
 }
