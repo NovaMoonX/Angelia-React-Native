@@ -54,7 +54,7 @@ npm run deploy:indexes
 
 ## Older app versions
 
-People update at their own pace (the update prompt can be dismissed), so a change must keep working for everyone still on an older version. Over-the-air updates can't reach them either: an update only goes to builds with the same native code.
+People update at their own pace (the update prompt can be dismissed), so a change must keep working for everyone still on an older version. Over-the-air updates can't reach them either: an update only goes to builds with the same native code. An over-the-air update applies only on a full close and reopen (owner, 2026-12-15: the cleanest way): never call `Updates.reloadAsync()` or restart the app into an update; checking and downloading go through `src/hooks/useCheckForUpdatesOnForeground.ts`.
 
 - **Data a newer version writes, an older one must still show sensibly.** A new message kind, reaction or field must degrade to something readable on the previous version. That means checking its code: `git show mobile-v<version>:<path>`. If it would show nothing, an empty row or a crash, the newer client also writes a fallback the old one can show. One example is a text placeholder alongside photos. Another is keeping a reaction's shape readable by the old parser.
 - **Rules stay compatible with older clients' writes:** narrowing a rule an older version relies on breaks it silently. Writes from an older version must not wipe fields it doesn't know (whole-object writes).

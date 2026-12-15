@@ -262,6 +262,9 @@ When a feature branch adds or changes user-facing behavior, data models, or Clou
 
 `apps/mobile/docs/` holds mobile-app references that are not tied to a single feature date:
 - `release-process.md` — production release checklist
+
+Over-the-air updates apply only on a full close and reopen (owner, 2026-12-15): never call `Updates.reloadAsync()` or restart the app into an update; checking and downloading go through `src/hooks/useCheckForUpdatesOnForeground.ts`.
+
 - `ota-modals.md` — Firestore-driven feed modals
 - `design-ux.md` — design rules (alignment first) that the design reviewer measures every visible PR against
 

@@ -15,6 +15,7 @@ import { AuthProvider } from '@/providers/AuthProvider';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
+import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
 import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
@@ -81,6 +82,8 @@ Notifications.setNotificationHandler({
 
 function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
+
+	useCheckForUpdatesOnForeground();
 
 	useEffect(() => {
 		void setAudioModeAsync({

@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts  
-**Last updated:** December 14, 2026
+**Branches:** feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air)  
+**Last updated:** December 15, 2026
 
 ---
 
@@ -918,6 +918,28 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Demo mode keeps no drafts
 - [ ] A draft for a post you can no longer see (you were removed from the Circle) is removed once you open that post's screen and the server says you can't read it
 - [ ] Offline (airplane mode), open a conversation whose post isn't in your feed yet → the draft stays; cold-start from a notification tap into a connection's conversation with a draft → the draft is still there once the feed loads
+
+---
+
+## Feature 21: Updates Download While You Use the App
+
+**Branch:** feature/ota-on-resume (JS only, ships over the air; no native build needed). **Devices:** iPhone first (it keeps apps alive for days, which is the problem this fixes), then Android. **Needs a release build with updates enabled** (a TestFlight / Play internal build, or `eas build --profile production`): in a dev client, Expo Go or a debug build the feature does nothing on purpose (`__DEV__` / updates off).
+
+### Setup
+- Install a store build that already contains this code. The first update that carries it reaches phones the old way (two cold starts); only later updates benefit.
+- Publish two small, visibly different over-the-air updates to the channel the build uses (`npm run release:ota`, or `eas update`), A then B. Account → Version shows `1.0.10+N` for each.
+
+### Download while using the app
+- [ ] Open the build, publish update A, put the app in the background and come back (swipe home and return; don't force-quit) → nothing changes on screen: no restart, no message, no spinner, and Account → Version is still the old one
+- [ ] Force-quit and reopen once → Account → Version now shows A (one close and reopen is enough, not two)
+- [ ] Publish B, then come back to the app again after 30 minutes or more → still no visible change; after one force-quit and reopen it shows B
+- [ ] Coming back several times within 30 minutes does not keep asking for updates (check the EAS update log or just confirm the app stays quiet)
+- [ ] Publish a roll back to the build's own code (`eas update:rollback`), come back after the 30-minute wait, force-quit and reopen → Account → Version drops back to the plain `1.0.10`
+
+### Edge cases
+- [ ] Airplane mode: the check fails silently (no error or toast); a later return with a connection works within the same session
+- [ ] Rapidly switching in and out of the app never restarts it or changes the screen
+- [ ] Dev client / Expo Go: nothing happens and nothing is logged as an error
 
 ---
 
