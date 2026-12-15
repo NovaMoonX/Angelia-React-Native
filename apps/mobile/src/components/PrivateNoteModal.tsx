@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppDispatch } from '@/store/hooks';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { sendPrivateNote } from '@/store/actions/privateNoteActions';
 import { ModalKeyboardView, useModalSheetPadding } from '@/components/ModalKeyboardView';
 
@@ -32,6 +33,7 @@ export function PrivateNoteModal({
 	const dispatch = useAppDispatch();
 	const { theme } = useTheme();
 	const { addToast } = useToast();
+	const showError = useShowError();
 	const insets = useSafeAreaInsets();
 
 	const [text, setText] = useState('');
@@ -51,12 +53,12 @@ export function PrivateNoteModal({
 			setText('');
 			onClose();
 			addToast({ type: 'success', title: 'Note sent!' });
-		} catch {
-			addToast({ type: 'error', title: 'Failed to send note' });
+		} catch (err) {
+			showError({ action: 'send your note', error: err });
 		} finally {
 			setSending(false);
 		}
-	}, [text, postAuthorId, postId, dispatch, onClose, addToast]);
+	}, [text, postAuthorId, postId, dispatch, onClose, addToast, showError]);
 
 	const sheetContent = (
 		<Pressable style={styles.backdrop} onPress={handleClose}>

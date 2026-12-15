@@ -21,6 +21,7 @@ import { CircleInviteErrorModal } from '@/components/invite/CircleInviteErrorMod
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import {
   getPublicChannelInvitePreview,
@@ -42,6 +43,7 @@ export default function JoinChannelScreen() {
   const { theme } = useTheme();
   const { firebaseUser } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ code?: string; autoLookup?: string; fromOnboarding?: string }>();
 
@@ -162,14 +164,11 @@ export default function JoinChannelScreen() {
       addToast({ type: 'success', title: 'Join request sent!' });
       router.replace('/(protected)/feed');
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to send join request',
-      });
+      showError({ action: 'send your join request', error: err, context: { channelId: preview.channelId } });
     } finally {
       setJoinLoading(false);
     }
-  }, [channel, isAuthenticated, currentUser, dispatch, message, addToast, router, preview]);
+  }, [channel, isAuthenticated, currentUser, dispatch, message, addToast, showError, router, preview]);
 
   const handleBack = useCallback(() => {
     if (step === 'confirm-channel') {

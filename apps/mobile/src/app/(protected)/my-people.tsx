@@ -10,6 +10,7 @@ import { UserProfileModal } from '@/components/UserProfileModal';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useActionModal } from '@/hooks/useActionModal';
 import { selectMyPeopleData } from '@/store/crossSelectors/myPeopleSelectors';
 import { disconnectUser } from '@/store/actions/connectionsActions';
@@ -63,6 +64,7 @@ export default function MyPeopleScreen() {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
 
   const { people } = useAppSelector(selectMyPeopleData);
@@ -78,8 +80,8 @@ export default function MyPeopleScreen() {
     try {
       await dispatch(disconnectUser(userId)).unwrap();
       addToast({ type: 'success', title: 'Disconnected' });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to disconnect' });
+    } catch (err) {
+      showError({ action: 'disconnect', error: err, context: { otherUserId: userId } });
     }
   };
 

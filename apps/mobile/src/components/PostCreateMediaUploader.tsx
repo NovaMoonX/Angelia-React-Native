@@ -16,6 +16,7 @@ import { MAX_FILES, MAX_FILE_SIZE_MB } from '@/models/constants';
 import { VIDEO_PICKER_OPTIONS, vetPickedVideo } from '@/utils/pickedVideo';
 import { VIDEO_UNREADABLE_MESSAGE } from '@/lib/media/videoLimits';
 import { useTheme } from '@/hooks/useTheme';
+import { reportError } from '@/lib/errors/reportError';
 
 export interface MediaFile {
   uri: string;
@@ -75,8 +76,10 @@ export function PostCreateMediaUploader({
         // iOS converts each video to H.264 1080p here; Android hands over the original.
         ...VIDEO_PICKER_OPTIONS,
       });
-    } catch {
+    } catch (err) {
       // Android rejects for a file the system can't read (damaged, or only in the cloud).
+      // The raw error is kept for debug users (Account → Error reports); the alert stays in plain words.
+      reportError({ action: 'add that video', error: err, shown: VIDEO_UNREADABLE_MESSAGE });
       Alert.alert("Couldn't add this video", VIDEO_UNREADABLE_MESSAGE);
       return;
     }

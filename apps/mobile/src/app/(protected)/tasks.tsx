@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { generateChannelInviteLink } from '@/lib/channel/channel.utils';
 import { completeTask } from '@/store/actions/taskActions';
@@ -70,6 +71,7 @@ export default function TasksScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -83,13 +85,13 @@ export default function TasksScreen() {
       try {
         await dispatch(completeTask(task.id)).unwrap();
         addToast({ type: 'success', title: 'Task done! ✅' });
-      } catch {
-        addToast({ type: 'error', title: 'Could not complete task. Try again.' });
+      } catch (err) {
+        showError({ action: 'complete that task', error: err, context: { taskId: task.id } });
       } finally {
         setLoadingId(null);
       }
     },
-    [dispatch, addToast],
+    [dispatch, addToast, showError],
   );
 
   const handleShareInvite = useCallback(
@@ -112,7 +114,7 @@ export default function TasksScreen() {
         // User cancelled share — no-op
       }
     },
-    [channels, dispatch, addToast],
+    [channels, dispatch, addToast, showError],
   );
 
   /** Handles the primary CTA for non-invite tasks (navigates to the relevant screen). */

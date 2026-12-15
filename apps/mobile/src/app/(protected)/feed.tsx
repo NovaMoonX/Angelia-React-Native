@@ -55,6 +55,7 @@ import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAutoCompleteTasks } from '@/hooks/useAutoCompleteTasks';
 import { useAuthorPostActivity } from '../../hooks/useAuthorPostActivity';
 import { useFeedReactionHint } from '@/hooks/useFeedReactionHint';
@@ -88,6 +89,7 @@ export default function FeedScreen() {
 	const insets = useSafeAreaInsets();
 	const dispatch = useAppDispatch();
 	const { addToast } = useToast();
+	const showError = useShowError();
 
 	const posts = useAppSelector((state) => state.posts.items);
 	const postsLoaded = useAppSelector((state) => state.posts.loaded);
@@ -470,8 +472,8 @@ export default function FeedScreen() {
 			if (showFeedReactionHint) {
 				await markFeedReactionHintUsed();
 			}
-		} catch {
-			addToast({ type: 'error', title: 'Could not add your reaction. Try again.' });
+		} catch (err) {
+			showError({ action: 'add your reaction', error: err, context: { postId } });
 		}
 	}, [
 		addToast,
@@ -522,7 +524,7 @@ export default function FeedScreen() {
 				await markFeedReactionHintUsed();
 			}
 		} catch (err) {
-			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not add your reaction. Try again.' });
+			showError({ action: 'add your reaction', error: err, context: { postId: targetPostId } });
 		}
 	}, [
 		addToast,
@@ -741,11 +743,11 @@ export default function FeedScreen() {
 						addToast({ type: 'success', title: 'You set your first status! 🎉 Your people can see it.' });
 					}, 5000);
 				}
-			} catch {
-				addToast({ type: 'error', title: 'Failed to set status' });
+			} catch (err) {
+				showError({ action: 'set your status', error: err });
 			}
 		},
-		[dispatch, addToast, pendingTasks],
+		[dispatch, addToast, showError, pendingTasks],
 	);
 
 	const handleClearStatus = useCallback(async () => {
@@ -753,10 +755,10 @@ export default function FeedScreen() {
 			await dispatch(clearStatus()).unwrap();
 			addToast({ type: 'success', title: 'Status cleared' });
 			setStatusModalOpen(false);
-		} catch {
-			addToast({ type: 'error', title: 'Failed to clear status' });
+		} catch (err) {
+			showError({ action: 'clear your status', error: err });
 		}
-	}, [dispatch, addToast]);
+	}, [dispatch, addToast, showError]);
 
 	const handleOpenBetaFeedbackForm = useCallback(async () => {
 		const url = mobileConfig?.feedbackForm?.url ?? BETA_FEEDBACK_FORM_URL;
@@ -770,7 +772,7 @@ export default function FeedScreen() {
 				addToast({ type: 'error', title: 'Could not open or copy the feedback link right now.' });
 			}
 		}
-	}, [mobileConfig, addToast]);
+	}, [mobileConfig, addToast, showError]);
 
 	const renderPost = useCallback(
 		({ item }: { item: Post }) => {

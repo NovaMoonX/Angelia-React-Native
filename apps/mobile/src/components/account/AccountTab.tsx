@@ -19,7 +19,9 @@ import { AppVersionFooter } from '@/components/account/AppVersionFooter';
 import { AccountDeletionStatusCard } from '@/components/account/AccountDeletionStatusCard';
 import { useAccountDeletionRequest } from '@/hooks/useAccountDeletionRequest';
 import { useAuth } from '@/hooks/useAuth';
+import { useCanSeeDebugDetails } from '@/hooks/useCanSeeDebugDetails';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { exitDemoMode } from '@/store/actions/demoActions';
@@ -42,6 +44,8 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
   const dispatch = useAppDispatch();
   const { signOut, exitDemo } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
+  const canSeeDebugDetails = useCanSeeDebugDetails();
   const { theme } = useTheme();
 
   const isDemo = useAppSelector((state) => state.demo.isActive);
@@ -148,8 +152,8 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
           }, 5000);
         }
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update profile' });
+    } catch (err) {
+      showError({ action: 'update your profile', error: err });
     }
   };
 
@@ -163,8 +167,8 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
         await signOut();
         router.replace('/');
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to sign out' });
+    } catch (err) {
+      showError({ action: 'sign you out', error: err });
     }
   };
 
@@ -181,8 +185,8 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
           addToast({ type: 'success', title: "You set your first status! 🎉 Your people can see it." });
         }, 5000);
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to set status' });
+    } catch (err) {
+      showError({ action: 'set your status', error: err });
     }
   };
 
@@ -191,8 +195,8 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
       await dispatch(clearStatus()).unwrap();
       addToast({ type: 'success', title: 'Status cleared' });
       setStatusModalOpen(false);
-    } catch {
-      addToast({ type: 'error', title: 'Failed to clear status' });
+    } catch (err) {
+      showError({ action: 'clear your status', error: err });
     }
   };
 
@@ -221,8 +225,8 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
   const handleChooseSkinTone = async (tone: EmojiSkinTone | null) => {
     try {
       await dispatch(saveEmojiSkinTone(tone)).unwrap();
-    } catch {
-      addToast({ type: 'error', title: "Couldn't save your skin tone. Try again?" });
+    } catch (err) {
+      showError({ action: 'save your skin tone', error: err });
     }
   };
 
@@ -438,6 +442,20 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
         <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>Privacy policy</Text>
         <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
       </Pressable>
+      {/* Debug users only: the errors shown since the app opened, each with its copyable report. */}
+      {canSeeDebugDetails ? (
+        <Pressable
+          onPress={() => {
+            router.push('/(protected)/error-reports');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Error reports"
+          style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>Error reports</Text>
+          <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
+        </Pressable>
+      ) : null}
       {/* The version sits just below What's new (AppVersionFooter), handy for beta feedback. */}
       <Pressable
         onPress={() => setWhatsNewOpen(true)}

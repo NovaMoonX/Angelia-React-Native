@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { saveNotificationSettings } from '@/store/actions/notificationActions';
 import { getDeviceTimeZone } from '@/services/notifications';
@@ -22,6 +23,7 @@ export default function NotificationSettingsScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
 
   const notificationSettings = useAppSelector(
@@ -60,10 +62,10 @@ export default function NotificationSettingsScreen() {
       if (newAutoDetect) {
         addToast({ type: 'success', title: 'Time zone set to device time zone' });
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update time zone settings' });
+    } catch (err) {
+      showError({ action: 'update your time zone', error: err });
     }
-  }, [dispatch, autoDetect, addToast]);
+  }, [dispatch, autoDetect, addToast, showError]);
 
   const handleChangeTimeZone = useCallback(
     async (value: string) => {
@@ -71,11 +73,11 @@ export default function NotificationSettingsScreen() {
       try {
         await dispatch(saveNotificationSettings({ timeZone: value })).unwrap();
         addToast({ type: 'success', title: 'Time zone updated' });
-      } catch {
-        addToast({ type: 'error', title: 'Failed to update time zone' });
+      } catch (err) {
+        showError({ action: 'update your time zone', error: err });
       }
     },
-    [dispatch, addToast, notifTZ],
+    [dispatch, addToast, showError, notifTZ],
   );
 
   const handleToggleReactionsEnabled = useCallback(async () => {
@@ -90,10 +92,10 @@ export default function NotificationSettingsScreen() {
         type: 'success',
         title: !reactionsEnabled ? 'Reaction notifications on' : 'Reaction notifications off',
       });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update reaction notifications' });
+    } catch (err) {
+      showError({ action: 'update reaction notifications', error: err });
     }
-  }, [addToast, dispatch, notificationSettings, reactionsEnabled]);
+  }, [addToast, showError, dispatch, notificationSettings, reactionsEnabled]);
 
   const handleToggleConversationMessages = useCallback(async () => {
     if (!notificationSettings) return;
@@ -107,10 +109,10 @@ export default function NotificationSettingsScreen() {
         type: 'success',
         title: !conversationMessagesEnabled ? 'Conversation notifications on' : 'Conversation notifications off',
       });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update message notifications' });
+    } catch (err) {
+      showError({ action: 'update message notifications', error: err });
     }
-  }, [addToast, dispatch, notificationSettings, conversationMessagesEnabled]);
+  }, [addToast, showError, dispatch, notificationSettings, conversationMessagesEnabled]);
 
   const handleToggleReplyNotifications = useCallback(async () => {
     if (!notificationSettings) return;
@@ -128,10 +130,10 @@ export default function NotificationSettingsScreen() {
           ? 'Reply notifications on'
           : 'Reply notifications off',
       });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update reply notifications' });
+    } catch (err) {
+      showError({ action: 'update reply notifications', error: err });
     }
-  }, [addToast, dispatch, notificationSettings, replyMessagesEnabled]);
+  }, [addToast, showError, dispatch, notificationSettings, replyMessagesEnabled]);
 
   const selectedTZText =
     NOTIFICATION_TIMEZONES.find((o) => o.value === notifTZ)?.text ?? notifTZ;

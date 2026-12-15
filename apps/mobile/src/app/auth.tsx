@@ -13,40 +13,12 @@ import { enterDemoMode } from '@/store/actions/demoActions';
 import { KEYBOARD_VERTICAL_OFFSET, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import { Loading } from '@/components/Loading';
 import { openPrivacyPolicy } from '@/lib/privacyPolicy';
+import { reportError } from '@/lib/errors/reportError';
 
-/** Maps Firebase Auth error codes to friendly, consumer-readable messages. */
-function getFirebaseAuthErrorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    const code = (err as { code?: string }).code ?? '';
-    switch (code) {
-      case 'auth/invalid-email':
-        return "Hmm, that email doesn't look quite right. Mind double-checking?";
-      case 'auth/user-not-found':
-      case 'auth/wrong-password':
-      case 'auth/invalid-credential':
-        // Intentionally identical — don't reveal whether the email or password was wrong.
-        return 'Incorrect email or password. Please try again.';
-      case 'auth/user-disabled':
-        return 'This account has been disabled. Please contact support.';
-      case 'auth/too-many-requests':
-        return 'Too many failed attempts. Please wait a moment and try again.';
-      case 'auth/network-request-failed':
-        return 'Connection issue. Check your internet and try again.';
-      case 'auth/email-already-in-use':
-        return 'That email is already registered. Try signing in instead!';
-      case 'auth/weak-password':
-        return 'Password is too weak. Please choose a stronger one.';
-      case 'auth/operation-not-allowed':
-        return 'Sign-in is not enabled for this method. Please contact support.';
-      case 'auth/requires-recent-login':
-        return 'Please sign in again to continue.';
-      case 'auth/account-exists-with-different-credential':
-        return 'An account with this email already exists. Try a different sign-in method.';
-      default:
-        return err.message || 'Authentication failed. Please try again.';
-    }
-  }
-  return 'Authentication failed. Please try again.';
+/** Sign-in failures in plain words (sign-in codes have their own sentences); the raw error goes to the debug report. */
+function describeAuthFailure(err: unknown, action: 'login' | 'signup'): { message: string; reportId: string } {
+  const shown = reportError({ action: action === 'signup' ? 'create your account' : 'sign you in', error: err });
+  return { message: shown.kind === 'auth' && shown.message ? shown.message : shown.text, reportId: shown.reportId };
 }
 
 export default function AuthScreen() {
@@ -90,7 +62,7 @@ export default function AuthScreen() {
   }: {
     data: { email: string; password: string };
     action: 'login' | 'signup';
-  }): Promise<{ error?: { message: string } }> => {
+  }): Promise<{ error?: { message: string; reportId?: string } }> => {
     try {
       if (action === 'signup') {
         signUpInProgress.current = true;
@@ -103,8 +75,7 @@ export default function AuthScreen() {
       }
       return {};
     } catch (err: unknown) {
-      const message = getFirebaseAuthErrorMessage(err);
-      return { error: { message } };
+      return { error: describeAuthFailure(err, action) };
     }
   };
 

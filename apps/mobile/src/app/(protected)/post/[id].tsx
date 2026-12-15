@@ -32,6 +32,7 @@ import { usePrivateNoteUnreadForPost } from '@/hooks/usePrivateNoteUnreadForPost
 import { useSentPrivateNotes } from '@/hooks/useSentPrivateNotes';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useActionModal } from '@/hooks/useActionModal';
 import { compareReactionGroupPriority, getSuggestedReactionEmojis, groupReactionsBySkinTone } from '@/lib/reaction/reaction.utils';
 import { applySkinTone, emojiMatchKey } from '@/lib/emoji/skinTone';
@@ -75,6 +76,7 @@ export default function PostDetailScreen() {
 	const navigation = useNavigation();
 	const { theme } = useTheme();
 	const { addToast } = useToast();
+	const showError = useShowError();
 	const { confirm } = useActionModal();
 	const insets = useSafeAreaInsets();
 	const post = useAppSelector((state) => selectPostById(state, id || ''));
@@ -339,12 +341,9 @@ export default function PostDetailScreen() {
 			addToast({ type: 'success', title: 'Post deleted' });
 			goToExitDestination();
 		} catch (err) {
-			addToast({
-				type: 'error',
-				title: err instanceof Error ? err.message : 'Failed to delete post',
-			});
+			showError({ action: 'delete your post', error: err, context: { postId: post?.id ?? null } });
 		}
-	}, [post?.id, dispatch, addToast, confirm, goToExitDestination]);
+	}, [post?.id, dispatch, addToast, showError, confirm, goToExitDestination]);
 
 	const markCircleSuggestionsSeen = useCallback(async (channelIds: string[]) => {
 		if (!currentUser || channelIds.length === 0) return;
@@ -440,15 +439,12 @@ export default function PostDetailScreen() {
 				await markCircleSuggestionsSeen([suggestedChannel.id]);
 				addToast({ type: 'success', title: 'Join request sent!' });
 			} catch (err) {
-				addToast({
-					type: 'error',
-					title: err instanceof Error ? err.message : 'Failed to send join request',
-				});
+				showError({ action: 'send your join request', error: err, context: { channelId: suggestedChannel.id } });
 			} finally {
 				setRequestingChannelId(null);
 			}
 		},
-		[addToast, currentUser, dispatch, markCircleSuggestionsSeen],
+		[addToast, showError, currentUser, dispatch, markCircleSuggestionsSeen],
 	);
 
 	const handleNotInterested = useCallback(
@@ -545,8 +541,8 @@ export default function PostDetailScreen() {
 
 		try {
 			await dispatch(updatePostReactions({ postId: post.id, newReaction })).unwrap();
-		} catch {
-			addToast({ type: 'error', title: 'Failed to add reaction' });
+		} catch (err) {
+			showError({ action: 'add your reaction', error: err, context: { postId: post.id } });
 		}
 	};
 
@@ -555,7 +551,7 @@ export default function PostDetailScreen() {
 		try {
 			await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
 		} catch (err) {
-			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Failed to update reaction' });
+			showError({ action: 'update your reaction', error: err, context: { postId: post.id } });
 		}
 	};
 
@@ -587,8 +583,8 @@ export default function PostDetailScreen() {
 	const handleRemoveSingleEmojiReaction = async (emoji: string) => {
 		try {
 			await dispatch(removePostReactionEmojiForUser({ postId: post.id, userId: currentUser.id, emoji })).unwrap();
-		} catch {
-			addToast({ type: 'error', title: 'Failed to remove reaction' });
+		} catch (err) {
+			showError({ action: 'remove your reaction', error: err, context: { postId: post.id } });
 		}
 	};
 

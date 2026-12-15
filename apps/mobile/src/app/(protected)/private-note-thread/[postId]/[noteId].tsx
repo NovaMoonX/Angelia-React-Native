@@ -32,6 +32,7 @@ import { useMessageActions } from '@/hooks/useMessageActions';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import {
   editPrivateNoteThreadMessage,
   sendPrivateNoteReply,
@@ -57,6 +58,7 @@ export default function PrivateNoteThreadScreen() {
   const { theme } = useTheme();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
+  const showError = useShowError();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlashListRef<ThreadRow>>(null);
   const inputRef = useRef<TextInput>(null);
@@ -253,15 +255,13 @@ export default function PrivateNoteThreadScreen() {
         throw err;
       }
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to send message',
-      });
+      showError({ action: 'send your message', error: err, context: { postId, noteId } });
     } finally {
       setIsSending(false);
     }
   }, [
     addToast,
+    showError,
     clearPendingImages,
     dispatch,
     editingMessage,

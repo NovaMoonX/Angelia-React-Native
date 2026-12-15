@@ -16,6 +16,7 @@ import { checkVideo } from '@/lib/media/videoLimits';
 import { isPermissionBlocked } from '@/lib/media/permissionBlocked';
 import { deleteAsync, getInfoAsync } from 'expo-file-system/legacy';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { MAX_FILES, MAX_VIDEO_SECONDS, VIDEO_TARGET_BITRATE_MBPS } from '@/models/constants';
 
 const CAMERA_OFF_MESSAGE = 'Camera is off for Angelia.';
@@ -72,6 +73,7 @@ export default function CameraScreen() {
 	const zoomLabelOpacity = useRef(new Animated.Value(0)).current;
 	const camera = useRef<Camera>(null);
 	const { addToast } = useToast();
+	const showError = useShowError();
 
 	// Capture feedback animations:
 	// shutterScale: button press-in (0.82) → spring back (1.0)
@@ -260,7 +262,7 @@ export default function CameraScreen() {
 		} catch (err) {
 			// CaptureAbortedError means the user or system cancelled — ignore silently
 			if (err instanceof Error && err.message.includes('aborted')) return;
-			addToast({ type: 'error', title: 'Failed to capture photo' });
+			showError({ action: 'take that photo', error: err });
 		}
 	};
 

@@ -8,6 +8,7 @@ import { createDefaultCirclePostNotificationSettings } from '@/models/constants'
 import type { CirclePostNotificationSettings } from '@/models/types';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import {
   filterGroupedNotificationCircles,
   groupNotificationChannelsByOwner,
@@ -73,6 +74,7 @@ function getCircleNotificationSummary(settings: CirclePostNotificationSettings):
 export default function PostNotificationSettingsScreen() {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
 
@@ -152,11 +154,11 @@ export default function PostNotificationSettingsScreen() {
         await dispatch(
           saveNotificationSettings({ postByCircle: { [channelId]: nextSettings } }),
         ).unwrap();
-      } catch {
-        addToast({ type: 'error', title: 'Could not update Circle notifications' });
+      } catch (err) {
+        showError({ action: 'update Circle notifications', error: err, context: { channelId } });
       }
     },
-    [addToast, dispatch, getCircleSettings],
+    [addToast, showError, dispatch, getCircleSettings],
   );
 
   const handleToggleGroupAll = useCallback(
@@ -175,11 +177,11 @@ export default function PostNotificationSettingsScreen() {
         await dispatch(
           saveNotificationSettings({ postByCircle: nextPostByCircle }),
         ).unwrap();
-      } catch {
-        addToast({ type: 'error', title: 'Could not update Circle notifications' });
+      } catch (err) {
+        showError({ action: 'update Circle notifications', error: err });
       }
     },
-    [addToast, dispatch, getCircleSettings],
+    [addToast, showError, dispatch, getCircleSettings],
   );
 
   const handleToggle = useCallback(
@@ -198,11 +200,11 @@ export default function PostNotificationSettingsScreen() {
             },
           }),
         ).unwrap();
-      } catch {
-        addToast({ type: 'error', title: 'Could not update Circle notifications' });
+      } catch (err) {
+        showError({ action: 'update Circle notifications', error: err });
       }
     },
-    [addToast, dispatch, getCircleSettings],
+    [addToast, showError, dispatch, getCircleSettings],
   );
 
   return (

@@ -9,6 +9,7 @@ import { useAccountDeletionRequest } from '@/hooks/useAccountDeletionRequest';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAppSelector } from '@/store/hooks';
 import { requestAccountDeletion } from '@/services/firebase/firestore';
 import { ACCOUNT_DELETION_WINDOW_DAYS, APP_VERSION } from '@/models/constants';
@@ -32,6 +33,7 @@ export default function DeleteAccountScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const isDemo = useAppSelector((state) => state.demo.isActive);
@@ -65,16 +67,16 @@ export default function DeleteAccountScreen() {
         new Promise<typeof QUEUED>((resolve) => setTimeout(() => resolve(QUEUED), 3000)),
       ]);
       if (outcome === QUEUED) {
-        write.catch(() => {
-          addToast({ type: 'error', title: "Couldn't send your deletion request. Try again from Account?" });
+        write.catch((err) => {
+          showError({ action: 'send your deletion request', error: err });
         });
         addToast({ type: 'success', title: "Saved on this phone. We'll send your request when you're back online." });
       } else {
         addToast({ type: 'success', title: 'Request sent. You can cancel it anytime from Account.' });
       }
       router.back();
-    } catch {
-      addToast({ type: 'error', title: "Couldn't send your request. Try again?" });
+    } catch (err) {
+      showError({ action: 'send your deletion request', error: err });
     } finally {
       setSubmitting(false);
     }
