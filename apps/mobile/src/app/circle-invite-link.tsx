@@ -16,6 +16,7 @@ import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
 import { VersionLine } from '@/components/VersionLine';
 import { CircleInviteErrorModal } from '@/components/invite/CircleInviteErrorModal';
+import { reportError } from '@/lib/errors/reportError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -114,7 +115,9 @@ export default function CircleInviteLinkScreen() {
       } else {
         setIsSubscribed(false);
       }
-    } catch {
+    } catch (err) {
+      // The modal keeps its own words; the raw error waits in Account → Error reports for debug users.
+      reportError({ action: 'open that invite', error: err, context: { channelId, code: normalizedCode } });
       setPreview(null);
       setShowErrorModal(true);
     } finally {

@@ -85,8 +85,11 @@ Notifications.setNotificationHandler({
 // Whether this account sees error Details (debug users), followed from the first render, outside React.
 startDebugAccess();
 
-/** Keeps the current screen (with its params) for debug reports. */
-function useTrackRouteForReports() {
+/**
+ * Keeps the current screen (with its params) for debug reports. Its own component, so a params change
+ * re-renders only this, never the navigator beside it.
+ */
+function RouteTrackerForReports() {
 	const pathname = usePathname();
 	const params = useGlobalSearchParams();
 	useEffect(() => {
@@ -100,6 +103,7 @@ function useTrackRouteForReports() {
 			.join('&');
 		setCurrentRoute(query ? `${pathname}?${query}` : pathname);
 	}, [pathname, params]);
+	return null;
 }
 
 function handleRootCrash(error: Error, errorInfo: React.ErrorInfo) {
@@ -110,7 +114,6 @@ function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
 
 	useCheckForUpdatesOnForeground();
-	useTrackRouteForReports();
 
 	useEffect(() => {
 		void setAudioModeAsync({
@@ -123,6 +126,7 @@ function NavigationLayout() {
 	return (
 		<>
 			<StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+			<RouteTrackerForReports />
 			<Stack
 				screenOptions={{
 					headerStyle: { backgroundColor: theme.background },

@@ -18,6 +18,8 @@ import { Card } from '@/components/ui/Card';
 import { CodeInput, type CodeInputHandle } from '@/components/ui/CodeInput';
 import { Textarea } from '@/components/ui/Textarea';
 import { CircleInviteErrorModal } from '@/components/invite/CircleInviteErrorModal';
+import { ErrorDetailsLink } from '@/components/errors/ErrorDetailsLink';
+import { reportError } from '@/lib/errors/reportError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -58,6 +60,7 @@ export default function JoinChannelScreen() {
   const [hostUser, setHostUser] = useState<User | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState('');
+  const [lookupReportId, setLookupReportId] = useState<string | null>(null);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [message, setMessage] = useState('');
   const [joinLoading, setJoinLoading] = useState(false);
@@ -86,6 +89,7 @@ export default function JoinChannelScreen() {
       const found = await getPublicChannelInvitePreview(trimmed);
       if (!found) {
         setLookupError('No circle found with this code. Double-check and try again.');
+        setLookupReportId(null);
         setShowErrorModal(true);
         setLookupLoading(false);
         return;
@@ -94,8 +98,10 @@ export default function JoinChannelScreen() {
       const host = await getPublicUserProfile(found.ownerId);
       setHostUser(host);
       setStep('confirm-channel');
-    } catch {
-      setLookupError('Something went wrong. Please try again.');
+    } catch (err) {
+      const shown = reportError({ action: 'look up that Circle', error: err, context: { code: trimmed } });
+      setLookupError(shown.text);
+      setLookupReportId(shown.reportId);
       setShowErrorModal(true);
     } finally {
       setLookupLoading(false);
@@ -113,6 +119,7 @@ export default function JoinChannelScreen() {
       .then((found) => {
         if (!found) {
           setLookupError('No circle found with this code. Double-check and try again.');
+          setLookupReportId(null);
           setShowErrorModal(true);
           return;
         }
@@ -122,8 +129,10 @@ export default function JoinChannelScreen() {
           setStep('confirm-channel');
         });
       })
-      .catch(() => {
-        setLookupError('Something went wrong. Please try again.');
+      .catch((err) => {
+        const shown = reportError({ action: 'look up that Circle', error: err, context: { code: initialCode } });
+        setLookupError(shown.text);
+        setLookupReportId(shown.reportId);
         setShowErrorModal(true);
       })
       .finally(() => setLookupLoading(false));
@@ -267,6 +276,9 @@ export default function JoinChannelScreen() {
               />
               {lookupError ? (
                 <Text style={styles.errorText}>{lookupError}</Text>
+              ) : null}
+              {lookupError ? (
+                <ErrorDetailsLink reportId={lookupReportId} />
               ) : null}
             </View>
 
