@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions  
-**Last updated:** December 14, 2026
+**Branches:** feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions  
+**Last updated:** December 15, 2026
 
 ---
 
@@ -874,6 +874,28 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] With a key set: the Network inspector (or KLIPY's dashboard) shows `gifs/items?slugs=…` requests going straight from the phone to api.klipy.com for GIF reactions on screen; none to our servers
 - [ ] Ads: in the KLIPY Partner Panel, ads are off for the key; the picker grid shows no ads (if one ever shows up, it is an empty cell and a console warning)
 - [ ] Version 1.0.10 (if you have a device on it): the post and message still open; GIF reactions simply don't show; its emoji reactions still work and don't remove the GIF reactions; its push reads "reacted with 🖼️"
+
+---
+
+## Feature 21: Updates Download While You Use the App
+
+**Branch:** feature/ota-on-resume (JS only, ships over the air; no native build needed). **Devices:** iPhone first (it keeps apps alive for days, which is the problem this fixes), then Android. **Needs a release build with updates enabled** (a TestFlight / Play internal build, or `eas build --profile production`): in a dev client, Expo Go or a debug build the feature does nothing on purpose (`__DEV__` / updates off).
+
+### Setup
+- Install a store build that already contains this code. The first update that carries it reaches phones the old way (two cold starts); only later updates benefit.
+- Publish two small, visibly different over-the-air updates to the channel the build uses (`npm run release:ota`, or `eas update`), A then B. Account → Version shows `1.0.10+N` for each.
+
+### Download while using the app
+- [ ] Open the build, publish update A, put the app in the background and come back (swipe home and return; don't force-quit) → nothing changes on screen: no restart, no message, no spinner, and Account → Version is still the old one
+- [ ] Force-quit and reopen once → Account → Version now shows A (one close and reopen is enough, not two)
+- [ ] Publish B, then come back to the app again after 30 minutes or more → still no visible change; after one force-quit and reopen it shows B
+- [ ] Coming back several times within 30 minutes does not keep asking for updates (check the EAS update log or just confirm the app stays quiet)
+- [ ] Publish a roll back to the build's own code (`eas update:rollback`), come back after the 30-minute wait, force-quit and reopen → Account → Version drops back to the plain `1.0.10`
+
+### Edge cases
+- [ ] Airplane mode: the check fails silently (no error or toast); a later return with a connection works within the same session
+- [ ] Rapidly switching in and out of the app never restarts it or changes the screen
+- [ ] Dev client / Expo Go: nothing happens and nothing is logged as an error
 
 ---
 
