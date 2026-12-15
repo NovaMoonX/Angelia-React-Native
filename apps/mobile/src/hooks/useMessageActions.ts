@@ -22,6 +22,7 @@ import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress
 import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { Message, MessageImage } from '@/models/types';
+import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 export type MessageActionContext =
   | { kind: 'conversation'; postId: string }
@@ -150,7 +151,7 @@ export function useMessageActions({
         if (isReactionInProgressRejection(err)) return;
         addToast({
           type: 'error',
-          title: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to update reaction',
+          title: reactionErrorText(err, REACTION_FAILED_TEXT),
         });
       }
     });

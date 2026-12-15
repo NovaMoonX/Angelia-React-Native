@@ -27,6 +27,7 @@ import { WAITING_FOR_CONNECTION_MESSAGE } from '@/lib/media/uploadErrors';
 import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import type { Post } from '@/models/types';
 import { dismissPushesForInboxSurface } from '@/services/notifications';
+import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 type SortOrder = 'newest' | 'oldest';
 
@@ -215,7 +216,7 @@ export default function PostActivityScreen() {
         await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
       } catch (err) {
         if (isReactionInProgressRejection(err)) return;
-        addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not update your reaction. Try again.' });
+        addToast({ type: 'error', title: reactionErrorText(err, REACTION_FAILED_TEXT) });
       }
     });
   }, [addToast, dispatch, runMediaReactionToggle]);

@@ -60,6 +60,7 @@ import { dismissNotificationsByData } from '@/services/notifications';
 import { CircleJoinSuggestionsModal } from '@/components/CircleJoinSuggestionsModal';
 import { sendJoinRequest } from '@/store/actions/inviteActions';
 import type { Reaction, MediaItem, Channel } from '@/models/types';
+import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 interface ReactionPill {
 	key: string;
@@ -560,7 +561,7 @@ export default function PostDetailScreen() {
 				await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
 			} catch (err) {
 				if (isReactionInProgressRejection(err)) return;
-				addToast({ type: 'error', title: typeof err === 'string' ? err : 'Failed to update reaction' });
+				addToast({ type: 'error', title: reactionErrorText(err, REACTION_FAILED_TEXT) });
 			}
 		});
 	};

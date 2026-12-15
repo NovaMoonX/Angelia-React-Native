@@ -75,6 +75,7 @@ import {
 } from '@/models/constants';
 import { selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import type { Post, PostTier, Reaction, UserStatus } from '@/models/types';
+import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 const INITIAL_PAGE = 10;
 const LOAD_MORE = 3;
@@ -539,7 +540,7 @@ export default function FeedScreen() {
 				}
 			} catch (err) {
 				if (isReactionInProgressRejection(err)) return;
-				addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not add your reaction. Try again.' });
+				addToast({ type: 'error', title: reactionErrorText(err, REACTION_FAILED_TEXT) });
 			}
 		});
 	}, [
@@ -604,7 +605,7 @@ export default function FeedScreen() {
 				}
 			} catch (err) {
 				if (isReactionInProgressRejection(err)) return;
-				addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not update your reaction. Try again.' });
+				addToast({ type: 'error', title: reactionErrorText(err, REACTION_FAILED_TEXT) });
 			}
 		});
 	}, [addToast, dispatch, rememberFeedReactionHintUsed, runMediaReactionToggle, showFeedReactionHint]);
