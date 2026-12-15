@@ -36,7 +36,7 @@ Use the iPhone when:
 
 | # | Feature | Section |
 |---|---|---|
-| 1 | React to a post or a conversation message with a GIF from KLIPY: GIF tab (search, trending, recents), a row of GIF reactions, tap to add or remove, long-press for the full-size preview and who reacted | [Feature 20](#feature-20-gif-reactions) |
+| 1 | React to a post or a conversation message with a GIF from KLIPY: GIF tab (search, trending, recents), a row of GIF reactions (also on feed post cards), tap or long-press a GIF to open it full size with who reacted and the button to add or remove yours | [Feature 20](#feature-20-gif-reactions) |
 
 **From `feature/version-on-error-screens`:**
 
@@ -826,7 +826,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ## Feature 20: GIF Reactions
 
-**Branch:** feature/gif-reactions (stacked on feature/quick-reaction-picker). **Devices:** Android + iPhone (image playback, sheets and Reduce Motion differ). Two accounts help for the "who reacted" checks (Alex and Jamie on the seed).
+**Branch:** feature/gif-reactions (stacked on feature/quick-reaction-picker); feature/gif-reactions-feed-and-sheet (JS only, over the air: GIF chips on feed cards, and a tap opens the GIF's sheet instead of adding or removing). **Devices:** Android + iPhone (image playback, sheets and Reduce Motion differ). Two accounts help for the "who reacted" checks (Alex and Jamie on the seed).
 
 ### Before you start
 
@@ -838,12 +838,12 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 - [ ] Post detail → the emoji pill's "add" button → the picker has **Emoji | GIF** tabs; tap GIF → title "Pick a GIF", a search box with the placeholder **Search KLIPY**, **Trending** and **Recents** chips, a 3-column grid, "Powered by KLIPY" under it
 - [ ] Type a word → results replace the chips' list about half a second after you stop typing (one letter does nothing); clear it (✕) → Trending again; scroll to the bottom → more load; offline → "Couldn't load GIFs" with "Try again"
-- [ ] **KLIPY's limit (the Testing key allows 100 requests an hour for everyone):** hard to hit on purpose, so force it: in a dev build with a key, make KLIPY answer 429 (point `KLIPY_API_ORIGIN` in `src/lib/gif/klipy.ts` at a local server that returns 429, or call `recordKlipyRateLimited(null)` from `klipyLimiter.ts` once on tab open). Expect `[klipy-limit]` in the console and no further KLIPY requests; the GIF tab is one message with a clock icon ("GIFs are taking a break"), with no search box or Trending/Recents chips, and the emoji tab still works; with results already loaded they stay tappable under a note, with the search box and chips dimmed and not tappable; GIF reactions already on screen show a clock placeholder (not a blank box), with one quiet line "GIFs are taking a break." under that row, still count and still toggle (a GIF KLIPY has dropped keeps its image-icon placeholder and doesn't trigger the line); after the wait the tab and thumbnails load by themselves; no error toast anywhere
+- [ ] **KLIPY's limit (the Testing key allows 100 requests an hour for everyone):** hard to hit on purpose, so force it: in a dev build with a key, make KLIPY answer 429 (point `KLIPY_API_ORIGIN` in `src/lib/gif/klipy.ts` at a local server that returns 429, or call `recordKlipyRateLimited(null)` from `klipyLimiter.ts` once on tab open). Expect `[klipy-limit]` in the console and no further KLIPY requests; the GIF tab is one message with a clock icon ("GIFs are taking a break"), with no search box or Trending/Recents chips, and the emoji tab still works; with results already loaded they stay tappable under a note, with the search box and chips dimmed and not tappable; GIF reactions already on screen show a clock placeholder (not a blank box), with one quiet line "GIFs are taking a break." under that row (not under feed cards), still count and a tap still opens their sheet (a GIF KLIPY has dropped keeps its image-icon placeholder and doesn't trigger the line); after the wait the tab and thumbnails load by themselves; no error toast anywhere
 - [ ] Recents is empty at first ("GIFs you react with show up here"); after reacting with one it appears there
 - [ ] The picker stays above the keyboard while searching, as the emoji search does; switching to Emoji and back keeps the emoji scroll position
 - [ ] Build without a key (no `EXPO_PUBLIC_KLIPY_API_KEY`, not the emulators): the GIF tab says "GIFs aren't set up yet" and emoji still work
 - [ ] Demo mode: the GIF tab lists the sample swatches
-- [ ] Feed: long-press a post → the pill → the add button → the same picker with a GIF tab; pick one → the picker closes (open the post to see it)
+- [ ] Feed: long-press a post → the pill → the add button → the same picker with a GIF tab; pick one → the picker closes and the GIF chip appears on the card beside its emoji bubbles
 - [ ] Message: tap a message's add-reaction button → the floating row has a **GIF** button inside the pill, between the quick emoji and the "more" button: a small outlined "GIF" tag the same muted colour as the "more" icon, the same button size and spacing as the emoji (label "Add a GIF reaction" for screen readers); it opens the picker on the GIF tab; "More emoji" still opens the emoji tab; the message menu's "React with emoji" has the GIF tab too
 - [ ] Every reaction pill has the same GIF button before its "more" button, and it opens the picker straight on the GIF tab: the feed's long-press pill, the post screen's bottom pill, a message's floating row, and the long-press message menu's pill. On a 402pt phone the feed's compact pill shows the GIF button without dropping a quick emoji off the end or scrolling
 - [ ] After opening the picker from a GIF button and closing it, the plain "more" button opens it on the Emoji tab again
@@ -852,13 +852,25 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 ### Reacting and the GIF row
 
 - [ ] Pick a GIF → the picker closes and a row of thumbnail chips (24pt thumbnail, 32pt tall like the emoji chips) appears **under** the emoji chips with a count; yours has the accent outline and a bold count
-- [ ] Tap your GIF → it's removed (the row disappears if nobody else used it); tap again after re-picking → adds; tap someone else's GIF → yours joins it (count goes up, outline appears)
-- [ ] Several GIFs on one post or message are fine; the 11th different GIF you add on one post or message shows "You can react with up to 10 different GIFs on one post or message." (other people still have their own 10)
-- [ ] Two quick taps on two different GIFs, with the network off (or a rule denial): both roll back, and a third GIF you had added earlier stays
+- [ ] **A tap never adds or removes.** Tap any GIF chip (feed card, post detail, conversation message) → the "GIF reaction" sheet opens; nothing changes until you press its button. Long-press opens the same sheet
+- [ ] Tap your GIF (accent outline) → the sheet's one button is an outlined **Remove my reaction** → press it → the sheet closes and your reaction is gone (the chip disappears if nobody else used it). Close the sheet with ✕ instead → nothing changed
+- [ ] Tap someone else's GIF (Sam's on the seed post) → a filled **React with this GIF** → press it → the sheet closes, the count goes up and the chip gets the accent outline. No search needed to add a GIF someone already used
+- [ ] Several GIFs on one post or message are fine; picking an 11th different GIF on one post or message shows "You can react with up to 10 different GIFs on one post or message." (other people still have their own 10). With 10 of your own there, tap someone else's GIF → the sheet shows that same sentence instead of "React with this GIF"; tap one of your own → "Remove my reaction" still works
+- [ ] Add from two sheets quickly on two different GIFs, with the network off (or a rule denial): both roll back, and a third GIF you had added earlier stays
+- [ ] Screen reader (VoiceOver / TalkBack): a chip reads "Open GIF reaction, 2 people, including you" with a hint that it shows the GIF and who reacted; the sheet's button reads "React with this GIF" or "Remove my reaction with this GIF"
 - [ ] **Regression (rules, `fix/post-rules-eval-budget`):** as a Daily Circle subscriber who is also connected to the Host (the normal Daily Circle case), add a GIF reaction to the Host's post -> it sticks (no "couldn't react" error, still there after a reload), and an emoji reaction and joining the conversation still work. The automated version is `npm run test:rules`
 - [ ] A post with more than 6 GIF reactions: only the first 6 thumbnails animate, the rest are still until you press them
-- [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts and still toggles on tap
-- [ ] Long-press a GIF chip → a "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one button: "React with this GIF" or "Remove my reaction"
+- [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts, and a tap still opens its sheet (with a placeholder in place of the GIF and the same button)
+- [ ] The "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one control: "React with this GIF" (filled), "Remove my reaction" (outlined), or the 10-GIF sentence
+
+### GIF reactions in the feed
+
+- [ ] Feed, Alex on the seed: the card for `fixture-post-alex-snow` shows its emoji bubbles (❤️ 😍) and, on the same line after them, two GIF chips 28pt tall (the bubbles' height) with counts: the party swatch with 2 and Alex's accent outline, the hug swatch with 1. One 6pt gap between the bubbles and the first chip and between chips; the chips' centres line up with the bubbles'
+- [ ] A post whose only reactions are GIFs: its card shows the GIF chips (no "Be the first to react!")
+- [ ] A post with more than 3 GIFs: the card shows the 3 most-used and a "+N" pill; the post shows them all
+- [ ] Tap a feed GIF chip → the same sheet as post detail; add or remove from it, close it → the card's chip updates at once (optimistic) and the feed didn't scroll or open the post. Tap the card's footer beside the chips → opens the post; long-press it → the reaction pill, as before
+- [ ] Reduce Motion: the feed's GIF thumbnails hold still. The KLIPY limit: feed thumbnails show the clock placeholder (no "GIFs are taking a break." line under a card)
+- [ ] Scroll a long feed fast with GIFs on several posts: no chip shows on the wrong post, and nothing stutters
 - [ ] A post you only reacted to with a GIF still counts as reacted: you can open its conversation and the feed's "unreacted" filters treat it as reacted
 - [ ] Post detail with only GIF reactions doesn't show "No reactions yet"
 - [ ] The Host's post notification: when Jamie reacts with a GIF, Alex gets a push "Jamie reacted with a GIF" and the activity item reads "Jamie reacted to your post with a GIF"; emoji reactions are unchanged
@@ -867,7 +879,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 - [ ] Turn on Reduce Motion (iOS Settings → Accessibility → Motion) / "Remove animations" (Android): GIF thumbnails and the preview hold still; the preview sheet shows **Play GIF**
 - [ ] Light and dark: the chips' outline and counts are readable; nothing clips at the largest text size; the picker grid has even 6pt gaps
-- [ ] Alignment: the GIF chips' left edge lines up with the emoji chips above (same message body edge); counts are centred beside the thumbnail
+- [ ] Alignment: the GIF chips' left edge lines up with the emoji chips above (same message body edge); counts are centred beside the thumbnail. Feed cards: the first line of bubbles and chips starts on the card text's left edge, and a wrapped "+N" or chip starts on that edge too
 
 ### Rules and older versions
 
