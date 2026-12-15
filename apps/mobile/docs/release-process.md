@@ -261,12 +261,12 @@ with `EXPO_PUBLIC_OTA_LABEL=<N>` and `EXPO_PUBLIC_OTA_SHA=<sha7>` in the environ
 EAS counts, per update group, how many devices **launched** it, how many unique users that is, and how many **crashed** on it. A device downloads an update on one launch and runs it on the next, so the first numbers appear once people have opened the app twice.
 
 ```bash
-eas update:insights <group id>                 # launches, crashes, unique users, payload size; daily breakdown
+eas update:insights <group id>                 # installs (devices that ran it), failed installs, unique users, crash rate, payload size; daily breakdown
 eas update:insights <group id> --platform ios --days 2
-.claude/skills/pr-wrap-up/tools/watch-update.sh <group id>   # checks every 30 min; stops at the first crash or once it's launching
+.claude/skills/pr-wrap-up/tools/watch-update.sh <group id>   # checks every 30 min for 6 h; stops at the first crash or failed install
 ```
 
-The group id is in the release run's summary (its "Update group" link) and in `eas update:list --branch production`. After every update, a session watches it with `watch-update.sh` in the background and reports the first launches, or rolls back on crashes once the owner agrees (rollback below). Store builds are watched separately (TestFlight, Play Console), and the update prompt by `mobile-version-gate.yml`.
+The group id is in the release run's summary (its "Update group" link) and in `eas update:list --branch production`. After every update, a session watches it with `watch-update.sh` in the background and reports the first installs, or rolls back on crashes once the owner agrees (rollback below). Store builds are watched separately (TestFlight, Play Console), and the update prompt by `mobile-version-gate.yml`.
 
 **An update for an older store version** (like the 1.0.9 patch) is published by hand from that version's code, with that version's own `node_modules` (`npm ci` at its commit), so its bundle matches the native code those phones run. See `docs/HOTFIX_1.0.9.md` on the `release/1.0.9` branch.
 
