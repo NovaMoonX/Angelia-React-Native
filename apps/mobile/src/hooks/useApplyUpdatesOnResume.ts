@@ -229,13 +229,14 @@ export function useApplyUpdatesOnResume(): void {
         // A post that is gone (deleted, expired, or no longer in a Circle of theirs) ends the restore here.
         if (screen.postId) {
           const postId = screen.postId;
-          const loaded = await waitUntil(() => {
-            return store.getState().posts.loaded;
+          // Wait for the post itself, not just `posts.loaded`: own and connection posts arrive in separate
+          // snapshots, so `loaded` turns true while a connection's post can still be missing.
+          const exists = await waitUntil(() => {
+            return store.getState().posts.items.some((post) => {
+              return post.id === postId;
+            });
           }, POSTS_LOADED_TIMEOUT_MS);
-          const exists = store.getState().posts.items.some((post) => {
-            return post.id === postId;
-          });
-          if (!loaded || !exists) {
+          if (!exists) {
             return;
           }
         }
