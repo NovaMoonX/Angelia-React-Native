@@ -862,6 +862,9 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] A post with more than 6 GIF reactions: only the first 6 thumbnails animate, the rest are still until you press them
 - [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts, and a tap still opens its sheet (with a placeholder in place of the GIF and the same button)
 - [ ] The "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one control: "React with this GIF" (filled), "Remove my reaction" (outlined), or the 10-GIF sentence
+- [ ] **Small phone, large text:** iPhone SE (375x667) with Settings → Accessibility → Display & Text Size → Larger Text at the maximum (and Android at the largest font and display size), open a GIF chip with a long list of names → the preview is at most about 40% of the screen height, the names scroll, and the one button (or the limit sentence) stays pinned at the bottom of the sheet, fully on screen, above the home bar
+- [ ] With 10 GIFs of your own on a post, open someone else's GIF → the sentence reads "You can react with up to 10 different GIFs on one post or message. Remove one of yours to add another." (pinned at the bottom like the button); the emoji limit message elsewhere is unchanged
+- [ ] Large text on cards: at the largest text size the feed's emoji bubbles keep their size with the emoji centred, the "+N" pill is as tall as the count chips, and wrapped chip rows have clear space between them; your own GIF's count (and your own emoji chip's) is dark neutral text on the orange tint in light and dark, with the orange border
 
 ### GIF reactions in the feed
 

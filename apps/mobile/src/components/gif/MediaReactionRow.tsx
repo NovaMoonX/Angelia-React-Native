@@ -1,5 +1,5 @@
 import React, { memo, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GifImage } from '@/components/gif/GifImage';
@@ -39,15 +39,15 @@ interface MediaReactionRowProps {
  * emoji sits).
  */
 const THUMB_SIZE = 24;
-/** Tops the 32pt chip up to a 44pt target, the same as the add-reaction button. */
-const CHIP_HIT_SLOP = 6;
+/** Tops the 32pt chip up to a 44pt target (48dp on Android), the same as the add-reaction button. */
+const CHIP_HIT_SLOP = Platform.OS === 'android' ? 8 : 6;
 /**
  * The feed card's chip: a 20pt GIF inside 3pt of vertical padding and a 1pt border, 28pt tall like
  * the card's emoji bubbles, with 8pt from the chip's edge to the thumbnail.
  */
 const COMPACT_THUMB_SIZE = 20;
-/** Tops the 28pt chip up to a 44pt target. */
-const COMPACT_CHIP_HIT_SLOP = 8;
+/** Tops the 28pt chip up to a 44pt target (48dp on Android). */
+const COMPACT_CHIP_HIT_SLOP = Platform.OS === 'android' ? 10 : 8;
 
 /**
  * Only this many thumbnails in a row animate; the rest show a still frame until pressed. Keeps a
@@ -137,7 +137,8 @@ function MediaReactionRowComponent({
 
   return (
     <View>
-      <View style={[styles.row, style]}>
+      {/* Wrapped rows are twice the slop apart, so one chip's tap zone never reaches the next row's. */}
+      <View style={[styles.row, { rowGap: hitSlop * 2 }, style]}>
         {leading}
         {groups.map((group, index) => (
           <Pressable
@@ -181,7 +182,8 @@ function MediaReactionRowComponent({
               style={[
                 styles.count,
                 {
-                  color: group.currentUserReacted ? theme.primary : theme.foreground,
+                  // Neutral text on the tint (the accent is the border and fill): `primary` on its own 20% tint is 2.79:1.
+                  color: theme.foreground,
                   fontWeight: group.currentUserReacted ? '700' : '500',
                 },
               ]}
@@ -235,9 +237,11 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
   },
+  // The same padding and border as a chip, so "+N" is as tall as the count chips at every text size.
   more: {
     minHeight: 32,
     justifyContent: 'center',
+    paddingVertical: 3,
     paddingHorizontal: 9,
     borderRadius: 16,
     borderWidth: 1,
@@ -245,6 +249,7 @@ const styles = StyleSheet.create({
   moreCompact: {
     minHeight: 28,
     justifyContent: 'center',
+    paddingVertical: 3,
     paddingHorizontal: 7,
     borderRadius: 14,
     borderWidth: 1,

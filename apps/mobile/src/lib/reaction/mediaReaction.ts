@@ -15,6 +15,9 @@ export const MEDIA_REACTION_FALLBACK_EMOJI = '🖼️';
 /** Shown when a person already holds `MAX_MEDIA_REACTIONS_PER_USER` GIF reactions on a post or message. */
 export const MEDIA_REACTION_LIMIT_MESSAGE = `You can react with up to ${MAX_MEDIA_REACTIONS_PER_USER} different GIFs on one post or message.`;
 
+/** The same limit in a GIF's sheet, where the way out is one tap away: it names it. */
+export const MEDIA_REACTION_SHEET_LIMIT_MESSAGE = `${MEDIA_REACTION_LIMIT_MESSAGE} Remove one of yours to add another.`;
+
 /**
  * The GIF a person picked: everything a media reaction stores about it. No media URL: KLIPY's
  * files are loaded from the URLs its API returns, never stored (see `MediaReaction`).

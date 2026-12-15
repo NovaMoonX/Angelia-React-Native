@@ -164,7 +164,7 @@ export function PostCard({ post, onNavigate, onLongPress, reactionPill: reaction
         },
       ]}
     >
-      <Text style={styles.reactionBubbleEmoji}>{emoji}</Text>
+      <Text allowFontScaling={false} style={styles.reactionBubbleEmoji}>{emoji}</Text>
     </View>
   )) : null;
   // With GIF chips beside them, the footer can't be one accessibility element (VoiceOver would merge
@@ -523,6 +523,9 @@ const styles = StyleSheet.create({
   reactionStack: {
     flexDirection: 'row',
     alignItems: 'center',
+    // The bubbles' own side bearing (a 14pt emoji in a 28pt circle) would start the row's ink about
+    // 6pt in; this puts it on the post text's left edge, as a GIF chip's border does.
+    marginLeft: -4,
   },
   reactionBubble: {
     width: 28,
