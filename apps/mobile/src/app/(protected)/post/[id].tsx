@@ -550,7 +550,7 @@ export default function PostDetailScreen() {
 		}
 	};
 
-	// Tap on a GIF reaction (or "React with this GIF" in its preview): adds yours or takes it back.
+	// "React with this GIF" / "Remove my reaction" in a GIF's sheet (a tap on the chip opens the sheet), or a GIF picked in the picker.
 	const handleToggleMediaReaction = async (gif: MediaReactionChoice) => {
 		try {
 			await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
@@ -742,8 +742,7 @@ export default function PostDetailScreen() {
 					<MediaReactionRow
 						reactions={post.mediaReactions}
 						currentUserId={currentUser.id}
-						onToggle={handleToggleMediaReaction}
-						onOpenPreview={setMediaPreviewKey}
+						onOpen={setMediaPreviewKey}
 						style={styles.mediaReactionRow}
 					/>
 				</View>
@@ -932,6 +931,7 @@ export default function PostDetailScreen() {
 				visible={previewedMediaReaction != null}
 				group={previewedMediaReaction}
 				currentUserId={currentUser.id}
+				ownReactions={post.mediaReactions?.[currentUser.id]}
 				onClose={() => setMediaPreviewKey(null)}
 				onToggle={() => {
 					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction);

@@ -46,7 +46,7 @@ export function useMessageActions({
   const [emojiPickerMessage, setEmojiPickerMessage] = useState<Message | null>(null);
   // Which tab the full picker opens on: "Add a GIF" on the quick-reaction popover opens the GIF tab.
   const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
-  // The GIF reaction whose full-size preview is open (long-press on it): the message id and `mediaReactions` key.
+  // The GIF reaction whose sheet is open (a tap or long-press on its chip): the message id and `mediaReactions` key.
   const [mediaPreview, setMediaPreview] = useState<{ messageId: string; key: string } | null>(null);
   // GIF reactions are for conversation messages only (not private-note threads, for now).
   const supportsGifReactions = context.kind === 'conversation';
@@ -131,7 +131,7 @@ export function useMessageActions({
     }
   }, [addToast, context, currentUserId, dispatch]);
 
-  /** Tap on a GIF reaction (or "React with this GIF" in its preview): adds yours or takes it back. */
+  /** "React with this GIF" / "Remove my reaction" in a GIF's sheet, or a GIF picked in the picker: adds yours or takes it back. */
   const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice) => {
     if (!currentUserId || context.kind !== 'conversation' || message.isSystem || !isPersistedMessage(message)) {
       return;

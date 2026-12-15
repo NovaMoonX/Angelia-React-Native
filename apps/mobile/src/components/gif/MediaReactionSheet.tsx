@@ -7,7 +7,12 @@ import { GifImage } from '@/components/gif/GifImage';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useResolvedGifs } from '@/hooks/useResolvedGifs';
 import { useTheme } from '@/hooks/useTheme';
-import type { MediaReactionGroup } from '@/lib/reaction/mediaReaction';
+import {
+  MEDIA_REACTION_LIMIT_MESSAGE,
+  getMediaReactionSheetAction,
+  type MediaReactionGroup,
+} from '@/lib/reaction/mediaReaction';
+import type { UserMediaReactions } from '@/models/types';
 import { getUserDisplayName } from '@/lib/user/user.utils';
 import { useAppSelector } from '@/store/hooks';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
@@ -21,13 +26,25 @@ interface MediaReactionSheetProps {
   /** The GIF reaction to show (from `getMediaReactionGroups`), or null when none is open. */
   group: MediaReactionGroup | null;
   currentUserId: string | null;
+  /**
+   * The signed-in person's own GIF reactions on this post or message (`mediaReactions[uid]`), so
+   * the sheet knows whether they are at the 10-GIF limit.
+   */
+  ownReactions: UserMediaReactions | undefined;
   onClose: () => void;
-  /** Adds your reaction with this GIF, or takes it back. */
+  /**
+   * Adds your reaction with this GIF, or takes it back (the toggle thunk). Only called from the
+   * sheet's button, which says which one it does.
+   */
   onToggle: () => void;
 }
 
-/** Long-press on a GIF reaction: the GIF at full size, who reacted with it, and a button to add or remove yours. */
-export function MediaReactionSheet({ visible, group, currentUserId, onClose, onToggle }: MediaReactionSheetProps) {
+/**
+ * Opened by a tap or long-press on a GIF reaction chip: the GIF at full size, who reacted with it,
+ * and one control: "React with this GIF" (primary) when you haven't, "Remove my reaction" (outline,
+ * quieter) when you have, or the 10-GIF limit message instead of adding.
+ */
+export function MediaReactionSheet({ visible, group, currentUserId, ownReactions, onClose, onToggle }: MediaReactionSheetProps) {
   const { theme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const usersMap = useAppSelector(selectAllUsersMapById);
@@ -51,6 +68,7 @@ export function MediaReactionSheet({ visible, group, currentUserId, onClose, onT
   const { reaction } = group;
   const fullUrl = gifs.get(reaction.slug)?.fullUrl ?? null;
   const youReacted = group.currentUserReacted;
+  const action = getMediaReactionSheetAction(group, ownReactions, currentUserId);
   const names = group.userIds.map((userId) => {
     return getUserDisplayName(usersMap[userId], currentUserId, userId, 'first-last-initial');
   });
@@ -94,15 +112,23 @@ export function MediaReactionSheet({ visible, group, currentUserId, onClose, onT
           <Text style={[styles.reactorNames, { color: theme.foreground }]}>{orderedNames.join(', ')}</Text>
         </View>
 
-        <Button
-          variant={youReacted ? 'outline' : 'primary'}
-          onPress={() => {
-            onToggle();
-            onClose();
-          }}
-        >
-          {youReacted ? 'Remove my reaction' : 'React with this GIF'}
-        </Button>
+        {action === 'add' || action === 'remove' ? (
+          <Button
+            variant={action === 'remove' ? 'outline' : 'primary'}
+            accessibilityLabel={action === 'remove' ? 'Remove my reaction with this GIF' : 'React with this GIF'}
+            onPress={() => {
+              onToggle();
+              onClose();
+            }}
+          >
+            {action === 'remove' ? 'Remove my reaction' : 'React with this GIF'}
+          </Button>
+        ) : null}
+        {action === 'limit' ? (
+          <Text style={[styles.limitMessage, { color: theme.mutedForeground }]}>
+            {MEDIA_REACTION_LIMIT_MESSAGE}
+          </Text>
+        ) : null}
       </View>
     </Modal>
   );
@@ -136,5 +162,9 @@ const styles = StyleSheet.create({
   reactorNames: {
     fontSize: 14,
     lineHeight: 22,
+  },
+  limitMessage: {
+    fontSize: 14,
+    lineHeight: 20,
   },
 });
