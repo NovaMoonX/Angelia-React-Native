@@ -18,6 +18,8 @@ import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { LAST_CONTENT } from '@/lib/message/messageImageUpload';
 import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { buildMediaReactionKey, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
+import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
+import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { Message, MessageImage } from '@/models/types';
 
@@ -50,6 +52,8 @@ export function useMessageActions({
   const [mediaPreview, setMediaPreview] = useState<{ messageId: string; key: string } | null>(null);
   // GIF reactions are for conversation messages only (not private-note threads, for now).
   const supportsGifReactions = context.kind === 'conversation';
+  // A second press of the same GIF while its write is in flight is ignored; the sheet shows it is working.
+  const { run: runMediaReactionToggle, isPending: isMediaReactionPending } = useMediaReactionToggle();
   // The quick-reaction popover opened by the add-reaction button beside a message's reaction chips:
   // the message, and where that button is in the window (null when it couldn't be measured).
   const [quickReaction, setQuickReaction] = useState<{ message: Message; anchor: AnchorRect | null } | null>(null);
@@ -124,6 +128,7 @@ export function useMessageActions({
         }),
       ).unwrap();
     } catch (err) {
+      if (isReactionInProgressRejection(err)) return;
       addToast({
         type: 'error',
         title: err instanceof Error ? err.message : 'Failed to update reaction',
@@ -136,17 +141,20 @@ export function useMessageActions({
     if (!currentUserId || context.kind !== 'conversation' || message.isSystem || !isPersistedMessage(message)) {
       return;
     }
-    try {
-      await dispatch(
-        toggleConversationMessageMediaReaction({ postId: context.postId, messageId: message.id, gif }),
-      ).unwrap();
-    } catch (err) {
-      addToast({
-        type: 'error',
-        title: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to update reaction',
-      });
-    }
-  }, [addToast, context, currentUserId, dispatch]);
+    await runMediaReactionToggle(mediaReactionPendingKey(message.id, gif), async () => {
+      try {
+        await dispatch(
+          toggleConversationMessageMediaReaction({ postId: context.postId, messageId: message.id, gif }),
+        ).unwrap();
+      } catch (err) {
+        if (isReactionInProgressRejection(err)) return;
+        addToast({
+          type: 'error',
+          title: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to update reaction',
+        });
+      }
+    });
+  }, [addToast, context, currentUserId, dispatch, runMediaReactionToggle]);
 
   /** A GIF picked in the picker's GIF tab: reacts with it (picking one you already used keeps it). */
   const handleSelectGif = useCallback((gif: GifResult) => {
@@ -371,6 +379,7 @@ export function useMessageActions({
     openGifPickerFromQuickReactions,
     handleSelectGif,
     toggleMediaReaction,
+    isMediaReactionPending,
     openMediaReactionPreview,
     closeMediaReactionPreview,
     toggleReaction,

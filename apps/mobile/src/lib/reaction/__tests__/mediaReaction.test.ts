@@ -331,16 +331,67 @@ describe('getMediaReactionSheetAction', () => {
 });
 
 describe('takeFeedMediaReactionGroups', () => {
+  const g = (key: string, currentUserReacted = false) => ({ key, currentUserReacted });
+  const keys = (groups: { key: string }[]) => groups.map((group) => group.key);
+  const ownAt = (times: Record<string, number>) => Object.fromEntries(
+    Object.entries(times).map(([key, reactedAt]) => [key, { kind: 'gif', source: 'klipy', providerId: key, slug: key, width: 1, height: 1, reactedAt } as const]),
+  );
+
   it('keeps the first ones in order and counts the rest', () => {
-    assert.deepEqual(takeFeedMediaReactionGroups(['a', 'b', 'c', 'd', 'e'], 3), { shown: ['a', 'b', 'c'], hiddenCount: 2 });
+    const result = takeFeedMediaReactionGroups(['a', 'b', 'c', 'd', 'e'].map((key) => g(key)), 3);
+    assert.deepEqual(keys(result.shown), ['a', 'b', 'c']);
+    assert.equal(result.hiddenCount, 2);
   });
 
   it('shows all when they fit', () => {
-    assert.deepEqual(takeFeedMediaReactionGroups(['a', 'b'], 3), { shown: ['a', 'b'], hiddenCount: 0 });
+    assert.deepEqual(keys(takeFeedMediaReactionGroups([g('a'), g('b')], 3).shown), ['a', 'b']);
+    assert.equal(takeFeedMediaReactionGroups([g('a'), g('b')], 3).hiddenCount, 0);
     assert.deepEqual(takeFeedMediaReactionGroups([], 3), { shown: [], hiddenCount: 0 });
   });
 
   it('treats a bad max as none', () => {
-    assert.deepEqual(takeFeedMediaReactionGroups(['a'], -1), { shown: [], hiddenCount: 1 });
+    assert.deepEqual(takeFeedMediaReactionGroups([g('a')], -1), { shown: [], hiddenCount: 1 });
+  });
+
+  it('leaves the cut alone when the viewer\'s own GIF is already inside it', () => {
+    const result = takeFeedMediaReactionGroups([g('a'), g('b', true), g('c'), g('d')], 3);
+    assert.deepEqual(keys(result.shown), ['a', 'b', 'c']);
+    assert.equal(result.hiddenCount, 1);
+  });
+
+  it('shows the viewer\'s own GIF from beyond the cap in place of the last other one', () => {
+    const result = takeFeedMediaReactionGroups([g('a'), g('b'), g('c'), g('d'), g('e', true)], 3);
+    assert.deepEqual(keys(result.shown), ['a', 'b', 'e']);
+    assert.equal(result.hiddenCount, 2);
+  });
+
+  it('never drops an own GIF that is inside the cap to make room', () => {
+    const result = takeFeedMediaReactionGroups([g('a'), g('b', true), g('c', true), g('d'), g('e', true)], 3);
+    assert.deepEqual(keys(result.shown), ['b', 'c', 'e']);
+    assert.equal(result.hiddenCount, 2);
+  });
+
+  it('swaps in several own GIFs for the last others, keeping the rest in order', () => {
+    const result = takeFeedMediaReactionGroups([g('a'), g('b', true), g('c'), g('d'), g('e', true), g('f', true)], 4);
+    assert.deepEqual(keys(result.shown), ['a', 'b', 'e', 'f']);
+    assert.equal(result.hiddenCount, 2);
+  });
+
+  it('fills the slots with the most recent own GIFs when there are more than fit', () => {
+    const groups = [g('a', true), g('b', true), g('c', true), g('d', true)];
+    const result = takeFeedMediaReactionGroups(groups, 2, ownAt({ a: 10, b: 40, c: 30, d: 20 }));
+    assert.deepEqual(keys(result.shown), ['b', 'c']);
+    assert.equal(result.hiddenCount, 2);
+  });
+
+  it('shows exactly the own GIFs when they fill the slots', () => {
+    const result = takeFeedMediaReactionGroups([g('a'), g('b', true), g('c', true)], 2, ownAt({ b: 1, c: 2 }));
+    assert.deepEqual(keys(result.shown), ['b', 'c']);
+    assert.equal(result.hiddenCount, 1);
+  });
+
+  it('keeps display order among own GIFs with no recorded time', () => {
+    const result = takeFeedMediaReactionGroups([g('a', true), g('b', true), g('c', true)], 2);
+    assert.deepEqual(keys(result.shown), ['a', 'b']);
   });
 });

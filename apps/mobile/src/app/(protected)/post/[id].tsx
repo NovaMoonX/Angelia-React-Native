@@ -47,6 +47,8 @@ import {
 import { EmojiPicker } from '@/components/EmojiPicker';
 import { MediaReactionRow } from '@/components/gif/MediaReactionRow';
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
+import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
 import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { buildMediaReactionKey, getMediaReactionGroups, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
@@ -121,6 +123,7 @@ export default function PostDetailScreen() {
 	const [emojiPickerTab, setEmojiPickerTab] = useState<'emoji' | 'gif'>('emoji');
 	// The `mediaReactions` key of the GIF reaction whose full-size preview is open.
 	const [mediaPreviewKey, setMediaPreviewKey] = useState<string | null>(null);
+	const { run: runMediaReactionToggle, isPending: isMediaReactionPending } = useMediaReactionToggle();
 	const fixtureGifsAllowed = useAreFixtureGifsAllowed();
 	const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
 	const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -551,12 +554,15 @@ export default function PostDetailScreen() {
 	};
 
 	// "React with this GIF" / "Remove my reaction" in a GIF's sheet (a tap on the chip opens the sheet), or a GIF picked in the picker.
-	const handleToggleMediaReaction = async (gif: MediaReactionChoice) => {
-		try {
-			await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
-		} catch (err) {
-			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Failed to update reaction' });
-		}
+	const handleToggleMediaReaction = (gif: MediaReactionChoice) => {
+		return runMediaReactionToggle(mediaReactionPendingKey(post.id, gif), async () => {
+			try {
+				await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
+			} catch (err) {
+				if (isReactionInProgressRejection(err)) return;
+				addToast({ type: 'error', title: typeof err === 'string' ? err : 'Failed to update reaction' });
+			}
+		});
 	};
 
 	// A GIF picked in the picker's GIF tab; picking one you already used keeps it.
@@ -933,6 +939,7 @@ export default function PostDetailScreen() {
 				currentUserId={currentUser.id}
 				ownReactions={post.mediaReactions?.[currentUser.id]}
 				onClose={() => setMediaPreviewKey(null)}
+				pending={previewedMediaReaction != null && isMediaReactionPending(mediaReactionPendingKey(post.id, previewedMediaReaction.key))}
 				onToggle={() => {
 					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction);
 				}}

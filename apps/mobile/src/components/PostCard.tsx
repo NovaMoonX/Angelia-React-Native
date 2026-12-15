@@ -136,18 +136,20 @@ export function PostCard({ post, onNavigate, onLongPress, reactionPill: reaction
 
   const allowFixtureGifs = useAreFixtureGifsAllowed();
   const currentUserId = currentUser?.id ?? null;
-  const hasGifReactions = useMemo(() => {
-    return onOpenMediaReaction != null
-      && getMediaReactionGroups(post.mediaReactions, currentUserId, allowFixtureGifs).length > 0;
-  }, [allowFixtureGifs, currentUserId, onOpenMediaReaction, post.mediaReactions]);
+  // The post holds GIF reactions a person could see, whether or not this screen can open them.
+  const postHasGifReactions = useMemo(() => {
+    return getMediaReactionGroups(post.mediaReactions, currentUserId, allowFixtureGifs).length > 0;
+  }, [allowFixtureGifs, currentUserId, post.mediaReactions]);
+  // The footer shows the chips only where a tap can open them.
+  const hasGifReactions = postHasGifReactions && onOpenMediaReaction != null;
   const postId = post.id;
   const handleOpenMediaReaction = useCallback((key: string) => {
     onOpenMediaReaction?.(postId, key);
   }, [onOpenMediaReaction, postId]);
 
-  // Show footer when there are reactions (emoji or GIF), or when this is another user's post (to prompt engagement).
+  // Show footer when there are reactions (emoji or GIF), or when this is another user's post with none (to prompt engagement).
   // No footer when viewing own posts with no reactions (avoids dead space at the bottom of the card).
-  const hasFooter = topReactions.length > 0 || hasGifReactions || !!isOtherUser;
+  const hasFooter = topReactions.length > 0 || hasGifReactions || (!!isOtherUser && !postHasGifReactions);
 
   const emojiBubbles = topReactions.length > 0 ? topReactions.map((emoji, i) => (
     <View
@@ -300,7 +302,7 @@ export function PostCard({ post, onNavigate, onLongPress, reactionPill: reaction
               </View>
             ) : emojiStack ? (
               emojiStack
-            ) : isOtherUser ? (
+            ) : isOtherUser && !postHasGifReactions ? (
               <Text style={[styles.firstReactText, { color: theme.mutedForeground }]}>
                 Be the first to react! 🎉
               </Text>

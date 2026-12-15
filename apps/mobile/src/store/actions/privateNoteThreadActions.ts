@@ -30,6 +30,7 @@ import {
 } from '@/lib/message/messageImageUpload';
 import { deleteMessageImages } from '@/services/firebase/storage';
 import { isDemoActive } from './globalActions';
+import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 const pendingPrivateNoteReactionKeys = new Set<string>();
 
@@ -205,7 +206,7 @@ export const togglePrivateNoteThreadMessageReaction = createAsyncThunk(
 
     const reactionKey = `${postId}:${noteId}:${messageId}:${emoji}`;
     if (pendingPrivateNoteReactionKeys.has(reactionKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const previousReactions = targetMessage.reactions ?? {};

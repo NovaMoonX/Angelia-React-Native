@@ -278,10 +278,39 @@ export function getMediaReactionSheetAction(
 /**
  * The GIF chips a post card in the feed shows: the first `max` groups (already in display order),
  * and how many more the post holds (a "+N" after them; the post opens on a tap of the footer).
+ * The viewer's own GIFs never hide behind the "+N": a group they reacted with that falls past the
+ * cap takes the place of the last visible group they didn't react with, and the order stays what
+ * it was. When they hold more GIFs than there are slots, the ones they reacted with most recently
+ * (by `ownReactions[key].reactedAt`, their own submap) fill the slots.
  */
-export function takeFeedMediaReactionGroups<T>(groups: readonly T[], max: number): { shown: T[]; hiddenCount: number } {
+export function takeFeedMediaReactionGroups<T extends Pick<MediaReactionGroup, 'key' | 'currentUserReacted'>>(
+  groups: readonly T[],
+  max: number,
+  ownReactions?: UserMediaReactions,
+): { shown: T[]; hiddenCount: number } {
   const limit = Math.max(0, Math.floor(max));
-  return { shown: groups.slice(0, limit), hiddenCount: Math.max(0, groups.length - limit) };
+  if (groups.length <= limit) {
+    return { shown: [...groups], hiddenCount: 0 };
+  }
+
+  const own = groups.filter((group) => group.currentUserReacted);
+  let kept: Set<T>;
+  if (own.length >= limit) {
+    const reactedAt = (group: T) => ownReactions?.[group.key]?.reactedAt ?? 0;
+    // `sort` is stable, so groups with no recorded time keep their display order.
+    kept = new Set([...own].sort((a, b) => reactedAt(b) - reactedAt(a)).slice(0, limit));
+  } else {
+    const visible = groups.slice(0, limit);
+    const hiddenOwn = own.filter((group) => !visible.includes(group));
+    // Own groups past the cap swap in for the last visible groups that aren't theirs (there are always enough).
+    const dropped = hiddenOwn.length > 0
+      ? visible.filter((group) => !group.currentUserReacted).slice(-hiddenOwn.length)
+      : [];
+    kept = new Set([...visible.filter((group) => !dropped.includes(group)), ...hiddenOwn]);
+  }
+
+  const shown = groups.filter((group) => kept.has(group));
+  return { shown, hiddenCount: groups.length - shown.length };
 }
 
 /** The group for `key`, or `null` (it was taken back, or isn't displayable). */

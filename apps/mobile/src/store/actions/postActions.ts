@@ -70,6 +70,7 @@ import {
   removeJob,
 } from '@/lib/media/uploadQueue';
 import { isDemoActive } from './globalActions';
+import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 // ── Post notification helper ───────────────────────────────────────────────
 
@@ -728,7 +729,7 @@ export const togglePostMediaReaction = createAsyncThunk(
 
     const pendingKey = `${postId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
     if (pendingMediaReactionKeys.has(pendingKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);

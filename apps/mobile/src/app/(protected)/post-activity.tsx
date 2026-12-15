@@ -10,7 +10,14 @@ import { useTheme } from '@/hooks/useTheme';
 import { useAuthorPostActivity } from '../../hooks/useAuthorPostActivity';
 import { getPostExpiryInfo } from '@/lib/post/post.utils';
 import { PostCard } from '@/components/PostCard';
-import { useAppSelector } from '@/store/hooks';
+import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
+import { useToast } from '@/hooks/useToast';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { findMediaReactionGroup, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
+import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
+import { togglePostMediaReaction } from '@/store/actions/postActions';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import {
   selectCurrentUserUploadingPosts,
@@ -43,6 +50,12 @@ export default function PostActivityScreen() {
   );
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [refreshing, setRefreshing] = useState(false);
+  const dispatch = useAppDispatch();
+  const { addToast } = useToast();
+  const fixtureGifsAllowed = useAreFixtureGifsAllowed();
+  // The GIF reaction whose sheet is open (a tap on a GIF chip on a card), as post id and `mediaReactions` key.
+  const [mediaPreview, setMediaPreview] = useState<{ postId: string; key: string } | null>(null);
+  const { run: runMediaReactionToggle, isPending: isMediaReactionPending } = useMediaReactionToggle();
 
   // Reactions, messages and private notes on your posts are listed here, so their pushes
   // no longer need to sit in the system tray too.
@@ -179,6 +192,34 @@ export default function PostActivityScreen() {
     return sorted;
   }, [uploadingPosts, selectedCircleId, sortOrder]);
 
+  const openMediaReaction = useCallback((postId: string, key: string) => {
+    setMediaPreview({ postId, key });
+  }, []);
+  const closeMediaReaction = useCallback(() => setMediaPreview(null), []);
+
+  // The open GIF reaction, read from the live post so the sheet stays current (it closes if the
+  // GIF's last reaction goes away).
+  const previewedMediaReaction = useMemo(() => {
+    if (!mediaPreview) return null;
+    const post = summaries.find((summary) => summary.post.id === mediaPreview.postId)?.post;
+    const group = post
+      ? findMediaReactionGroup(post.mediaReactions, currentUser?.id ?? null, mediaPreview.key, fixtureGifsAllowed)
+      : null;
+    return post && group ? { post, group } : null;
+  }, [currentUser?.id, fixtureGifsAllowed, mediaPreview, summaries]);
+
+  // "React with this GIF" / "Remove my reaction" in the sheet: the same optimistic toggle as the feed and post detail.
+  const toggleMediaReaction = useCallback((postId: string, gif: MediaReactionChoice) => {
+    return runMediaReactionToggle(mediaReactionPendingKey(postId, gif), async () => {
+      try {
+        await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
+      } catch (err) {
+        if (isReactionInProgressRejection(err)) return;
+        addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not update your reaction. Try again.' });
+      }
+    });
+  }, [addToast, dispatch, runMediaReactionToggle]);
+
   const renderSummaryCard = useCallback(({ item }: { item: (typeof filtered)[number] }) => {
     const detail = unreadDetailsByPostId[item.post.id];
     const shouldShowNewActivityLabel = detail != null && (
@@ -199,6 +240,7 @@ export default function PostActivityScreen() {
               params: { id: item.post.id, from: 'post-activity' },
             });
           }}
+          onOpenMediaReaction={openMediaReaction}
         />
         {shouldShowNewActivityLabel ? (
           <Text style={[styles.newActivityText, { color: theme.primary }]}>
@@ -207,7 +249,7 @@ export default function PostActivityScreen() {
         ) : null}
       </View>
     );
-  }, [router, theme.primary, unreadDetailsByPostId]);
+  }, [openMediaReaction, router, theme.primary, unreadDetailsByPostId]);
 
   const renderUploadingCard = useCallback(({ item }: { item: Post }) => {
     const progress = Math.round((uploadProgressMap[item.id] ?? 0) * 100);
@@ -222,6 +264,7 @@ export default function PostActivityScreen() {
               params: { id: item.id, from: 'post-activity' },
             });
           }}
+          onOpenMediaReaction={openMediaReaction}
         />
         {/* Muted text: the amber primary is about 3.2:1 on white. Starts on the card's left edge. */}
         <View style={styles.uploadStatusRow}>
@@ -237,7 +280,7 @@ export default function PostActivityScreen() {
         </View>
       </View>
     );
-  }, [router, theme.mutedForeground, uploadProgressMap, waitingUploadIds]);
+  }, [openMediaReaction, router, theme.mutedForeground, uploadProgressMap, waitingUploadIds]);
 
   const listHeader = (
     <View style={styles.filterSection}>
@@ -499,6 +542,20 @@ export default function PostActivityScreen() {
           ]}
         />
       )}
+      <MediaReactionSheet
+        visible={previewedMediaReaction != null}
+        group={previewedMediaReaction?.group ?? null}
+        currentUserId={currentUser?.id ?? null}
+        ownReactions={currentUser?.id ? previewedMediaReaction?.post.mediaReactions?.[currentUser.id] : undefined}
+        onClose={closeMediaReaction}
+        pending={previewedMediaReaction != null
+          && isMediaReactionPending(mediaReactionPendingKey(previewedMediaReaction.post.id, previewedMediaReaction.group.key))}
+        onToggle={() => {
+          if (previewedMediaReaction) {
+            void toggleMediaReaction(previewedMediaReaction.post.id, previewedMediaReaction.group.reaction);
+          }
+        }}
+      />
     </View>
   );
 }

@@ -116,8 +116,12 @@ function MediaReactionRowComponent({
     return kept.groups;
   }, [reactions, currentUserId, allowFixtures]);
   const { shown: groups, hiddenCount } = useMemo(
-    () => takeFeedMediaReactionGroups(allGroups, maxChips ?? allGroups.length),
-    [allGroups, maxChips],
+    () => takeFeedMediaReactionGroups(
+      allGroups,
+      maxChips ?? allGroups.length,
+      currentUserId ? reactions?.[currentUserId] : undefined,
+    ),
+    [allGroups, currentUserId, maxChips, reactions],
   );
   const slugs = useMemo(() => groups.map((group) => group.reaction.slug), [groups]);
   const gifs = useResolvedGifs(slugs);

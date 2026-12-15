@@ -60,6 +60,8 @@ import { useToast } from '@/hooks/useToast';
 import { useAutoCompleteTasks } from '@/hooks/useAutoCompleteTasks';
 import { useAuthorPostActivity } from '../../hooks/useAuthorPostActivity';
 import { useFeedReactionHint } from '@/hooks/useFeedReactionHint';
+import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
+import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
 import { useFeedModals } from '@/hooks/useFeedModals';
 import { useNewPostsPills } from '@/hooks/useNewPostsPills';
 
@@ -154,7 +156,14 @@ export default function FeedScreen() {
 
 	// Centralized feed modal priority system.
 	const { activeModal, whatsNewEntries, mobileConfig, deviceVersion, targetVersion, closeOnboarding, closeWhatsNew, closeAppVersion, closeAppMessage, closeFeedbackForm } = useFeedModals();
-	const { showFeedReactionHint, dismissFeedReactionHint, markFeedReactionHintUsed } = useFeedReactionHint(currentUser?.id);
+	const {
+		showFeedReactionHint,
+		dismissFeedReactionHint,
+		markFeedReactionHintUsed,
+		rememberFeedReactionHintUsed,
+		hideFeedReactionHint,
+	} = useFeedReactionHint(currentUser?.id);
+	const { run: runMediaReactionToggle, isPending: isMediaReactionPending } = useMediaReactionToggle();
 
 	const [channelFilter, setChannelFilter] = useState<ChannelFilterState>({ mode: 'all', specificIds: [] });
 	const [channelFilterOpen, setChannelFilterOpen] = useState(false);
@@ -521,14 +530,18 @@ export default function FeedScreen() {
 		const key = buildMediaReactionKey(gif.source, gif.providerId);
 		if (targetPost.mediaReactions?.[userId]?.[key]) return;
 
-		try {
-			await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: toMediaReactionChoice(gif) })).unwrap();
-			if (showFeedReactionHint) {
-				await markFeedReactionHintUsed();
+		const choice = toMediaReactionChoice(gif);
+		await runMediaReactionToggle(mediaReactionPendingKey(targetPostId, choice), async () => {
+			try {
+				await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: choice })).unwrap();
+				if (showFeedReactionHint) {
+					await markFeedReactionHintUsed();
+				}
+			} catch (err) {
+				if (isReactionInProgressRejection(err)) return;
+				addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not add your reaction. Try again.' });
 			}
-		} catch (err) {
-			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not add your reaction. Try again.' });
-		}
+		});
 	}, [
 		addToast,
 		closeFeedReactionPicker,
@@ -537,6 +550,7 @@ export default function FeedScreen() {
 		markFeedReactionHintUsed,
 		posts,
 		reactionTargetPostId,
+		runMediaReactionToggle,
 		showFeedReactionHint,
 	]);
 
@@ -562,42 +576,38 @@ export default function FeedScreen() {
 
 	// "React with this GIF" / "Remove my reaction" in a feed GIF's sheet: the same optimistic toggle
 	// (and rollback) as post detail. Hitting the 10-GIF limit says so instead.
-	// Adding marks the "Quick tip" card used, but hiding it at once would pull the list up by the
-	// card's height under the person while the sheet closes. So it is only noted here and applied
-	// when the feed loses focus (below), when nobody is looking at the list.
+	// Adding marks the "Quick tip" card used. That is saved at once (so closing the app right after
+	// doesn't bring the card back), but hiding it would pull the list up by the card's height under
+	// the person while the sheet closes. So it is hidden when the feed loses focus (below), when
+	// nobody is looking at the list.
 	const feedHintUsedPendingRef = useRef(false);
 	useFocusEffect(
 		useCallback(() => {
 			return () => {
 				if (feedHintUsedPendingRef.current) {
 					feedHintUsedPendingRef.current = false;
-					void markFeedReactionHintUsed();
+					hideFeedReactionHint();
 				}
 			};
-		}, [markFeedReactionHintUsed]),
+		}, [hideFeedReactionHint]),
 	);
 
-	// `<postId>:<klipy key>` of each GIF reaction being written. The thunk refuses a second toggle of
-	// the same GIF until the first settles, so the sheet's button shows it is working meanwhile.
-	const feedMediaTogglesInFlightRef = useRef(new Set<string>());
-	const [feedMediaTogglesInFlight, setFeedMediaTogglesInFlight] = useState<ReadonlySet<string>>(() => new Set());
-	const toggleFeedMediaReaction = useCallback(async (postId: string, gif: MediaReactionChoice) => {
-		const inFlightKey = `${postId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
-		if (feedMediaTogglesInFlightRef.current.has(inFlightKey)) return;
-		feedMediaTogglesInFlightRef.current.add(inFlightKey);
-		setFeedMediaTogglesInFlight(new Set(feedMediaTogglesInFlightRef.current));
-		try {
-			const result = await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
-			if (result.added && showFeedReactionHint) {
-				feedHintUsedPendingRef.current = true;
+	// A second press of the same GIF while its write is in flight is ignored, and the sheet's button
+	// shows it is working meanwhile (`useMediaReactionToggle`).
+	const toggleFeedMediaReaction = useCallback((postId: string, gif: MediaReactionChoice) => {
+		return runMediaReactionToggle(mediaReactionPendingKey(postId, gif), async () => {
+			try {
+				const result = await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
+				if (result.added && showFeedReactionHint) {
+					feedHintUsedPendingRef.current = true;
+					void rememberFeedReactionHintUsed();
+				}
+			} catch (err) {
+				if (isReactionInProgressRejection(err)) return;
+				addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not update your reaction. Try again.' });
 			}
-		} catch (err) {
-			addToast({ type: 'error', title: typeof err === 'string' ? err : 'Could not update your reaction. Try again.' });
-		} finally {
-			feedMediaTogglesInFlightRef.current.delete(inFlightKey);
-			setFeedMediaTogglesInFlight(new Set(feedMediaTogglesInFlightRef.current));
-		}
-	}, [addToast, dispatch, showFeedReactionHint]);
+		});
+	}, [addToast, dispatch, rememberFeedReactionHintUsed, runMediaReactionToggle, showFeedReactionHint]);
 
 	const isChannelFiltered = channelFilter.mode === 'specific' && channelFilter.specificIds.length > 0;
 	const isFilterTriggerActive = isChannelFiltered || expiringSoonMenuFilter;
@@ -1430,7 +1440,7 @@ export default function FeedScreen() {
 				ownReactions={currentUser?.id ? previewedFeedMediaReaction?.post.mediaReactions?.[currentUser.id] : undefined}
 				onClose={closeFeedMediaReaction}
 				pending={previewedFeedMediaReaction != null
-					&& feedMediaTogglesInFlight.has(`${previewedFeedMediaReaction.post.id}:${previewedFeedMediaReaction.group.key}`)}
+					&& isMediaReactionPending(mediaReactionPendingKey(previewedFeedMediaReaction.post.id, previewedFeedMediaReaction.group.key))}
 				onToggle={() => {
 					if (previewedFeedMediaReaction) {
 						void toggleFeedMediaReaction(previewedFeedMediaReaction.post.id, previewedFeedMediaReaction.group.reaction);

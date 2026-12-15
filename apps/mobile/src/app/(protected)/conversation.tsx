@@ -27,6 +27,7 @@ import { QuickReactionPopover } from '@/components/conversation/QuickReactionPop
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { findMediaReactionGroup } from '@/lib/reaction/mediaReaction';
+import { mediaReactionPendingKey } from '@/hooks/useMediaReactionToggle';
 import { hasUserReactedToPost } from '@/lib/post/post.utils';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
@@ -780,6 +781,8 @@ export default function ConversationScreen() {
         currentUserId={currentUser?.id ?? null}
         ownReactions={currentUser?.id ? previewedMediaReaction?.message.mediaReactions?.[currentUser.id] : undefined}
         onClose={messageActions.closeMediaReactionPreview}
+        pending={previewedMediaReaction != null
+          && messageActions.isMediaReactionPending(mediaReactionPendingKey(previewedMediaReaction.message.id, previewedMediaReaction.group.key))}
         onToggle={() => {
           if (previewedMediaReaction) {
             void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);
