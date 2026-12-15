@@ -249,6 +249,41 @@ export function keepMediaReactionOrder(
   return { groups: ordered, order: nextOrder };
 }
 
+/**
+ * What a GIF reaction's sheet offers the person looking at it (tapping or holding a GIF chip opens
+ * the sheet; nothing is added or removed by the tap itself):
+ * - `remove`: they reacted with this GIF ("Remove my reaction").
+ * - `add`: they didn't, and have room for another ("React with this GIF").
+ * - `limit`: they didn't, and already hold `MAX_MEDIA_REACTIONS_PER_USER` GIFs here (the limit message instead of a button).
+ * - `none`: nobody is signed in, so there is nothing to offer.
+ * `ownReactions` is that person's own submap (`mediaReactions[uid]`).
+ */
+export type MediaReactionSheetAction = 'add' | 'remove' | 'limit' | 'none';
+
+export function getMediaReactionSheetAction(
+  group: Pick<MediaReactionGroup, 'key' | 'currentUserReacted'>,
+  ownReactions: UserMediaReactions | undefined,
+  currentUserId: string | null,
+): MediaReactionSheetAction {
+  if (!currentUserId) {
+    return 'none';
+  }
+  const own = ownReactions && typeof ownReactions === 'object' ? ownReactions : {};
+  if (group.currentUserReacted || own[group.key]) {
+    return 'remove';
+  }
+  return Object.keys(own).length >= MAX_MEDIA_REACTIONS_PER_USER ? 'limit' : 'add';
+}
+
+/**
+ * The GIF chips a post card in the feed shows: the first `max` groups (already in display order),
+ * and how many more the post holds (a "+N" after them; the post opens on a tap of the footer).
+ */
+export function takeFeedMediaReactionGroups<T>(groups: readonly T[], max: number): { shown: T[]; hiddenCount: number } {
+  const limit = Math.max(0, Math.floor(max));
+  return { shown: groups.slice(0, limit), hiddenCount: Math.max(0, groups.length - limit) };
+}
+
 /** The group for `key`, or `null` (it was taken back, or isn't displayable). */
 export function findMediaReactionGroup(
   reactions: MediaReactions | undefined,

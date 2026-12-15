@@ -6,11 +6,13 @@ import {
   buildMediaReactionKey,
   findMediaReactionGroup,
   getMediaReactionGroups,
+  getMediaReactionSheetAction,
   hasUserMediaReaction,
   isDisplayableMediaReaction,
   isTrustedMediaUrl,
   keepMediaReactionOrder,
   setUserMediaReaction,
+  takeFeedMediaReactionGroups,
   toggleOwnMediaReactions,
   type MediaReactionChoice,
 } from '../mediaReaction';
@@ -264,5 +266,81 @@ describe('isDisplayableMediaReaction', () => {
     assert.equal(isDisplayableMediaReaction(null), false);
     assert.equal(isDisplayableMediaReaction('klipy:1'), false);
     assert.equal(isDisplayableMediaReaction({ kind: 'sticker' }), false);
+  });
+});
+
+describe('getMediaReactionSheetAction', () => {
+  it('offers to remove yours when you reacted with this GIF', () => {
+    let map = add(undefined, 'alex', '1', 1000);
+    map = add(map, 'sam', '1', 2000);
+    const group = findMediaReactionGroup(map, 'alex', 'klipy:1');
+    assert.ok(group);
+    assert.equal(getMediaReactionSheetAction(group, map.alex, 'alex'), 'remove');
+  });
+
+  it('offers to add yours when you have not reacted with it and have room', () => {
+    let map = add(undefined, 'sam', '1', 1000);
+    map = add(map, 'alex', '2', 2000);
+    const group = findMediaReactionGroup(map, 'alex', 'klipy:1');
+    assert.ok(group);
+    assert.equal(getMediaReactionSheetAction(group, map.alex, 'alex'), 'add');
+    // Someone who has no GIF reactions at all here has room too.
+    const forRobin = findMediaReactionGroup(map, 'robin', 'klipy:1');
+    assert.ok(forRobin);
+    assert.equal(getMediaReactionSheetAction(forRobin, undefined, 'robin'), 'add');
+  });
+
+  it('shows the limit instead of adding when you already hold the most GIFs', () => {
+    let map = add(undefined, 'sam', 'theirs', 500);
+    for (let i = 0; i < MAX_MEDIA_REACTIONS_PER_USER; i += 1) {
+      map = add(map, 'alex', `mine-${i}`, 1000 + i);
+    }
+    const theirs = findMediaReactionGroup(map, 'alex', 'klipy:theirs');
+    assert.ok(theirs);
+    assert.equal(getMediaReactionSheetAction(theirs, map.alex, 'alex'), 'limit');
+    // At the limit you can still take back one of your own.
+    const mine = findMediaReactionGroup(map, 'alex', 'klipy:mine-0');
+    assert.ok(mine);
+    assert.equal(getMediaReactionSheetAction(mine, map.alex, 'alex'), 'remove');
+  });
+
+  it('allows adding with one fewer than the limit', () => {
+    let map = add(undefined, 'sam', 'theirs', 500);
+    for (let i = 0; i < MAX_MEDIA_REACTIONS_PER_USER - 1; i += 1) {
+      map = add(map, 'alex', `mine-${i}`, 1000 + i);
+    }
+    const theirs = findMediaReactionGroup(map, 'alex', 'klipy:theirs');
+    assert.ok(theirs);
+    assert.equal(getMediaReactionSheetAction(theirs, map.alex, 'alex'), 'add');
+  });
+
+  it('offers nothing when nobody is signed in', () => {
+    const map = add(undefined, 'sam', '1', 1000);
+    const group = findMediaReactionGroup(map, null, 'klipy:1');
+    assert.ok(group);
+    assert.equal(getMediaReactionSheetAction(group, undefined, null), 'none');
+  });
+
+  it('reads your own submap even if the group was built for someone else', () => {
+    const map = add(undefined, 'alex', '1', 1000);
+    const group = findMediaReactionGroup(map, 'sam', 'klipy:1');
+    assert.ok(group);
+    assert.equal(group.currentUserReacted, false);
+    assert.equal(getMediaReactionSheetAction(group, map.alex, 'alex'), 'remove');
+  });
+});
+
+describe('takeFeedMediaReactionGroups', () => {
+  it('keeps the first ones in order and counts the rest', () => {
+    assert.deepEqual(takeFeedMediaReactionGroups(['a', 'b', 'c', 'd', 'e'], 3), { shown: ['a', 'b', 'c'], hiddenCount: 2 });
+  });
+
+  it('shows all when they fit', () => {
+    assert.deepEqual(takeFeedMediaReactionGroups(['a', 'b'], 3), { shown: ['a', 'b'], hiddenCount: 0 });
+    assert.deepEqual(takeFeedMediaReactionGroups([], 3), { shown: [], hiddenCount: 0 });
+  });
+
+  it('treats a bad max as none', () => {
+    assert.deepEqual(takeFeedMediaReactionGroups(['a'], -1), { shown: [], hiddenCount: 1 });
   });
 });
