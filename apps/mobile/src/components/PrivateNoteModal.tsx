@@ -1,10 +1,12 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { useShowError } from '@/hooks/useShowError';
+import { useMessageDraft } from '@/hooks/useMessageDraft';
+import { newPrivateNoteDraftScope } from '@/lib/drafts';
 import { sendPrivateNote } from '@/store/actions/privateNoteActions';
 import { ModalKeyboardView, useModalSheetPadding } from '@/components/ModalKeyboardView';
 
@@ -40,25 +42,46 @@ export function PrivateNoteModal({
 	const [sending, setSending] = useState(false);
 	const sheetBottomPadding = useModalSheetPadding(insets.bottom + 16);
 
+	const currentUserId = useAppSelector((state) => state.users.currentUser?.id);
+	const isDemo = useAppSelector((state) => state.demo.isActive);
+
+	// An unsent note stays on this device when the sheet closes, and comes back when it reopens.
+	const { beginSend } = useMessageDraft({
+		userId: isDemo ? null : currentUserId,
+		scope: newPrivateNoteDraftScope(postId),
+		enabled: visible,
+		text,
+		setText,
+	});
+	// Closed: empty the field (its text is already saved) so the next open shows what is saved now.
+	useEffect(() => {
+		if (!visible) setText('');
+	}, [visible]);
+
 	const handleClose = useCallback(() => {
 		onClose();
-		setText('');
 	}, [onClose]);
 
 	const handleSend = useCallback(async () => {
-		if (!text.trim() || !postAuthorId) return;
+		const trimmed = text.trim();
+		if (!trimmed || !postAuthorId) return;
 		setSending(true);
+		// Its saved draft goes now and the field empties: offline, the send below never settles, so
+		// waiting for it would write the text back as a draft and let it be sent twice. A failed
+		// send puts the text back, which saves it again.
+		beginSend();
+		setText('');
 		try {
 			await dispatch(sendPrivateNote({ postId, hostId: postAuthorId, text })).unwrap();
-			setText('');
 			onClose();
 			addToast({ type: 'success', title: 'Note sent!' });
 		} catch (err) {
-			showError({ action: 'send your note', error: err });
+			setText((current) => current || text);
+			showError({ action: 'send your note', error: err, context: { postId } });
 		} finally {
 			setSending(false);
 		}
-	}, [text, postAuthorId, postId, dispatch, onClose, addToast, showError]);
+	}, [text, postAuthorId, postId, dispatch, onClose, addToast, showError, beginSend]);
 
 	const sheetContent = (
 		<Pressable style={styles.backdrop} onPress={handleClose}>
@@ -117,6 +140,11 @@ export function PrivateNoteModal({
 							{sending ? 'Sending…' : 'Send note'}
 						</Text>
 					</Pressable>
+					{sending ? (
+						<Text style={[styles.sendingHint, { color: theme.mutedForeground }]}>
+							If you're offline, it'll send when you're back online.
+						</Text>
+					) : null}
 				</View>
 			</View>
 		</Pressable>
@@ -169,6 +197,11 @@ const styles = StyleSheet.create({
 	nudge: {
 		fontSize: 13,
 		lineHeight: 18,
+	},
+	sendingHint: {
+		fontSize: 13,
+		lineHeight: 18,
+		textAlign: 'center',
 	},
 	input: {
 		borderWidth: 1,

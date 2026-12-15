@@ -45,6 +45,7 @@ import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
 import { userFacing } from '@/lib/errors/friendlyError';
 import { rejectWithError } from '@/lib/errors/rejectWithError';
+import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 const pendingMessageReactionKeys = new Set<string>();
 
@@ -320,7 +321,7 @@ export const toggleConversationMessageReaction = createAsyncThunk(
 
     const reactionKey = `${postId}:${messageId}:${emoji}`;
     if (pendingMessageReactionKeys.has(reactionKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const previousReactions = targetMessage.reactions ?? {};
@@ -373,7 +374,7 @@ export const toggleConversationMessageMediaReaction = createAsyncThunk(
 
     const pendingKey = `${postId}:${messageId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
     if (pendingMessageMediaReactionKeys.has(pendingKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);

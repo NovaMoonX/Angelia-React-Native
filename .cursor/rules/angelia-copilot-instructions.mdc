@@ -69,7 +69,7 @@ npm run deploy:indexes
 - Always provide an explicit value (including `null`) when writing documents, so the field is always present in Firestore.
 - A map that several users write is **keyed by user id** (`mediaReactions[uid][gifKey]`), not by item with the user ids listed inside it: Firestore rules can't loop over a map, so only a per-user key lets a rule restrict each person to their own key (`request.resource.data.<field>.diff(resource.data.get('<field>', {})).affectedKeys().hasOnly([request.auth.uid])`, plus a cap per user and a bound on the number of users). Write it with a field-path update (`<field>.<uid>`), never the whole map.
 - What rules can't validate (the inside of a map entry written by another client) is checked again on display, and any trust-bypass branch meant for fixtures or sample data (built-in swatch GIFs, demo content) is gated to dev, the emulators and the demo (`areFixtureGifsAllowed`), never reachable from a production build.
-- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted).
+- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted). Reaction controls built on it follow two rules: a control that calls a guarded or in-flight thunk (one that rejects a second call for the same item) shows a pending state on **every** screen that uses it (`useMediaReactionToggle` and the sheet's `pending`; never a toast for the "already in progress" rejection), and a capped list with a "+N" always includes the viewer's own item (`takeFeedMediaReactionGroups`).
 
 ### Firestore rules (`apps/mobile/firestore.rules`)
 
@@ -562,6 +562,7 @@ const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_
 ### Stored upload jobs and error copy
 
 - A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Any composer that keeps unsent text locally (a screen, a sheet or a modal: check every one) clears the stored draft and empties its own state at Send, and puts the text back if the send fails. Never wait on the Firestore write promise to clear it: offline writes queue and don't settle, so the text would be saved back as a draft and sent twice.
 - Error copy is chosen from the error code that proves it, never from a family of codes.
 - Errors people see go through `friendlyError` / `reportError` / `useShowError` (`src/lib/errors/`), never `err.message`. A sentence written for people is marked with `userFacing(...)` or thrown as `UserFacingError`. A thunk's catch keeps the raw error reachable with `rejectWithError(err, fallback, rejectWithValue)`, not a bare `rejectWithValue(err.message)`. The debug report's Screen line (`formatRoute`) prints only the identifier allowlist of route params, never post text, media, links or invite codes. Every `scripts/test*Rules.*` script must be re-runnable against an emulator that keeps its data (delete what its create cases make first).
 

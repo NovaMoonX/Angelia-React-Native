@@ -30,6 +30,8 @@ import { usePrivateNoteThread } from '@/hooks/usePrivateNoteThread';
 import { usePrivateNoteById } from '@/hooks/usePrivateNoteById';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
+import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { isConfirmedGone, privateNoteThreadDraftScope } from '@/lib/drafts';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
 import { useShowError } from '@/hooks/useShowError';
@@ -37,7 +39,7 @@ import {
   editPrivateNoteThreadMessage,
   sendPrivateNoteReply,
 } from '@/store/actions/privateNoteThreadActions';
-import { markUserInboxReadForPost } from '@/services/firebase/firestore';
+import { getPrivateNote, markUserInboxReadForPost } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
 import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
@@ -87,6 +89,36 @@ export default function PrivateNoteThreadScreen() {
     !!note &&
     !!currentUser &&
     (currentUser.id === note.hostId || currentUser.id === note.authorId);
+
+  // Unsent text and photos stay on this device until sent, emptied or discarded.
+  const isDemo = useAppSelector((state) => state.demo.isActive);
+  const { beginSend, clearDraft, discardDraft } = useMessageDraft({
+    userId: isDemo ? null : currentUser?.id,
+    scope: postId && noteId ? privateNoteThreadDraftScope(postId, noteId) : null,
+    text: messageText,
+    setText: setMessageText,
+    images: pendingImages,
+    restoreImages: restorePendingImages,
+    paused: !!editingMessage,
+  });
+  // The note is gone, or this person isn't part of it: its draft goes too. A missing note is
+  // checked with the server first (a failed or offline fetch also looks like "no note").
+  useClearDraftsWhenPostIsGone(postId);
+  useEffect(() => {
+    if (isDemo || !currentUser) return undefined;
+    if (note && !isParticipant) {
+      void discardDraft();
+      return undefined;
+    }
+    if (!noteLoaded || note || !postId || !noteId) return undefined;
+    let cancelled = false;
+    void isConfirmedGone(() => getPrivateNote(postId, noteId)).then((gone) => {
+      if (gone && !cancelled) void discardDraft();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, discardDraft, isDemo, isParticipant, note, noteId, noteLoaded, postId]);
 
   const goBack = useCallback(() => {
     isRoutingAwayRef.current = true;
@@ -196,6 +228,8 @@ export default function PrivateNoteThreadScreen() {
       if (!ok) {
         return;
       }
+      // The draft is given up for the edit, so it isn't back when the edit ends.
+      void clearDraft();
     }
 
     setEditingMessage(message);
@@ -204,7 +238,7 @@ export default function PrivateNoteThreadScreen() {
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
-  }, [clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
+  }, [clearDraft, clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
 
   const messageActions = useMessageActions({
     context: { kind: 'privateNote', postId: postId ?? '', noteId: noteId ?? '' },
@@ -240,6 +274,8 @@ export default function PrivateNoteThreadScreen() {
 
       // The optimistic message (with its photos) is already in the list while it uploads, so
       // empty the composer now and put it back if the send fails.
+      // Its saved draft goes now; a failed send puts the text back, which saves it again.
+      beginSend();
       setMessageText('');
       clearPendingImages();
       requestAnimationFrame(() => {
@@ -271,6 +307,7 @@ export default function PrivateNoteThreadScreen() {
     pendingImages,
     postId,
     restorePendingImages,
+    beginSend,
   ]);
 
   const handleCancelEditing = useCallback(() => {

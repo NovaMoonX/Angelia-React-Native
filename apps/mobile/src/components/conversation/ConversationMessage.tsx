@@ -13,7 +13,7 @@ import { isPersistedMessage } from '@/lib/message/messageReaction.utils';
 import { getAddReactionLabel, getMessageSnippet } from '@/lib/message/quickReactions';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { ReplyQuote } from '@/lib/conversation/linearConversation';
-import type { MediaReaction, Message, MessageImage } from '@/models/types';
+import type { Message, MessageImage } from '@/models/types';
 
 interface ConversationMessageProps {
   message: Message;
@@ -39,9 +39,10 @@ interface ConversationMessageProps {
   onToggleReaction?: (emoji: string) => void;
   /** The add-reaction button beside the reaction chips; gets the button's rectangle in the window. */
   onAddReaction?: (anchor: AnchorRect | null) => void;
-  /** Tap on a GIF reaction: adds yours or takes it back (the GIF's stored reaction). Only conversation messages have GIF reactions. */
-  onToggleMediaReaction?: (reaction: MediaReaction) => void;
-  /** Long-press on a GIF reaction: the full-size preview with who reacted. */
+  /**
+   * Tap or long-press on a GIF reaction: its sheet (full size, who reacted, and the button to add
+   * or remove yours). Only conversation messages have GIF reactions.
+   */
   onOpenMediaReaction?: (key: string) => void;
   /** Unsend one photo (author only; the viewer shows the button when set). */
   onRemoveImage?: (image: MessageImage) => void;
@@ -62,7 +63,6 @@ export function ConversationMessage({
   onAvatarPress,
   onToggleReaction,
   onAddReaction,
-  onToggleMediaReaction,
   onOpenMediaReaction,
   onRemoveImage,
   onDeleteMessage,
@@ -235,7 +235,6 @@ export function ConversationMessage({
                 currentUserId={currentUserId}
                 onToggleReaction={onToggleReaction!}
                 onAddReaction={onAddReaction!}
-                onToggleMediaReaction={onToggleMediaReaction}
                 onOpenMediaReaction={onOpenMediaReaction}
                 onLongPress={onOpenActions}
                 addReactionLabel={getAddReactionLabel(message)}

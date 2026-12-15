@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
@@ -26,6 +26,10 @@ import { selectAllUsersMapById, selectEmojiSkinTone } from '@/store/slices/users
 import { selectChannelsRevision } from '@/store/slices/channelsSlice';
 import { ensurePostLeaveSuggestionsLoaded, selectPostLeaveSuggestionsEntry } from '@/store/slices/postLeaveSuggestionsSlice';
 import { usePostComments } from '@/hooks/usePostComments';
+import { useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { useDraftScopes } from '@/hooks/useDraftScopes';
+import { DraftTag, withDraftLabel } from '@/components/DraftTag';
+import { hasAnyPrivateNoteThreadDraft, hasConversationDraft, hasNewPrivateNoteDraft } from '@/lib/drafts';
 import { usePrivateNotes } from '@/hooks/usePrivateNotes';
 import { usePrivateNoteThreadsForPost } from '@/hooks/usePrivateNoteThreadsForPost';
 import { usePrivateNoteUnreadForPost } from '@/hooks/usePrivateNoteUnreadForPost';
@@ -48,6 +52,8 @@ import {
 import { EmojiPicker } from '@/components/EmojiPicker';
 import { MediaReactionRow } from '@/components/gif/MediaReactionRow';
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
+import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
 import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { buildMediaReactionKey, getMediaReactionGroups, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
@@ -80,6 +86,8 @@ export default function PostDetailScreen() {
 	const { confirm } = useActionModal();
 	const insets = useSafeAreaInsets();
 	const post = useAppSelector((state) => selectPostById(state, id || ''));
+	// Drafts for a post that is gone (including the private-note box below) go with it.
+	useClearDraftsWhenPostIsGone(id);
 	const author = useAppSelector((state) => selectPostAuthor(state, post?.authorId || ''));
 	const galleryItems = useMemo(() => toGalleryItems(post?.media ?? []), [post?.media]);
 	const channel = useAppSelector((state) => selectPostChannel(state, post?.channelId || ''));
@@ -92,6 +100,8 @@ export default function PostDetailScreen() {
 	const outgoingJoinRequests = useAppSelector((state) => state.invites.outgoing);
 	const { comments: postComments } = usePostComments({ postId: id });
 	const currentUserId = currentUser?.id ?? '';
+	const draftScopes = useDraftScopes();
+	const { width: windowWidth, fontScale } = useWindowDimensions();
 
 	// Determine host role before hook calls (hooks must be unconditional)
 	const isHost = currentUser?.id === post?.authorId;
@@ -123,6 +133,7 @@ export default function PostDetailScreen() {
 	const [emojiPickerTab, setEmojiPickerTab] = useState<'emoji' | 'gif'>('emoji');
 	// The `mediaReactions` key of the GIF reaction whose full-size preview is open.
 	const [mediaPreviewKey, setMediaPreviewKey] = useState<string | null>(null);
+	const { run: runMediaReactionToggle, isPending: isMediaReactionPending } = useMediaReactionToggle();
 	const fixtureGifsAllowed = useAreFixtureGifsAllowed();
 	const [activeCarouselIndex, setActiveCarouselIndex] = useState(0);
 	const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -515,6 +526,19 @@ export default function PostDetailScreen() {
 		? unreadHighlightBorderColor
 		: theme.mutedForeground;
 
+	// Entries that lead to a composer holding an unsent message get a "Draft" tag.
+	const hasConversationDraftTag = canAccessConversation && hasConversationDraft(draftScopes, post.id);
+	const hasNewNoteDraftTag = hasNewPrivateNoteDraft(draftScopes, post.id);
+	const hasNoteThreadDraftTag = hasAnyPrivateNoteThreadDraft(draftScopes, post.id);
+	// A tagged pill's label barely fits beside its icon and the tag on narrow phones (iPhone SE, 375pt; about 4pt
+	// spare on 390-393pt phones) or with larger text, so there the icon steps aside (an unread dot moves next to the
+	// label instead).
+	const tightPills = windowWidth < 400 || fontScale > 1;
+	const conversationPillLabel =
+		canAccessConversation && messageCount > 0
+			? `${messageCount} message${messageCount !== 1 ? 's' : ''}`
+			: 'Conversation';
+
 	const visitorSentNotesLabel = (() => {
 		const base = `Your ${sentNotes.length} note${sentNotes.length !== 1 ? 's' : ''}`;
 		if (hasUnreadPrivateNoteReplies) {
@@ -546,13 +570,16 @@ export default function PostDetailScreen() {
 		}
 	};
 
-	// Tap on a GIF reaction (or "React with this GIF" in its preview): adds yours or takes it back.
-	const handleToggleMediaReaction = async (gif: MediaReactionChoice) => {
-		try {
-			await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
-		} catch (err) {
-			showError({ action: 'update your reaction', error: err, context: { postId: post.id } });
-		}
+	// "React with this GIF" / "Remove my reaction" in a GIF's sheet (a tap on the chip opens the sheet), or a GIF picked in the picker.
+	const handleToggleMediaReaction = (gif: MediaReactionChoice) => {
+		return runMediaReactionToggle(mediaReactionPendingKey(post.id, gif), async () => {
+			try {
+				await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
+			} catch (err) {
+				if (isReactionInProgressRejection(err)) return;
+				showError({ action: 'update your reaction', error: err, context: { postId: post.id } });
+			}
+		});
 	};
 
 	// A GIF picked in the picker's GIF tab; picking one you already used keeps it.
@@ -738,8 +765,7 @@ export default function PostDetailScreen() {
 					<MediaReactionRow
 						reactions={post.mediaReactions}
 						currentUserId={currentUser.id}
-						onToggle={handleToggleMediaReaction}
-						onOpenPreview={setMediaPreviewKey}
+						onOpen={setMediaPreviewKey}
 						style={styles.mediaReactionRow}
 					/>
 				</View>
@@ -756,6 +782,7 @@ export default function PostDetailScreen() {
 									: theme.border,
 							},
 						]}
+						accessibilityLabel={withDraftLabel(visitorSentNotesLabel, hasNoteThreadDraftTag)}
 						onPress={() =>
 							router.push({
 								pathname: '/(protected)/private-notes-sender/[postId]',
@@ -773,18 +800,21 @@ export default function PostDetailScreen() {
 								<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
 							)}
 						</View>
-						<Text
-							style={[
-								styles.sentNotesBadgeText,
-								{
-									color: privateNoteHighlightActive
-										? unreadHighlightBorderColor
-										: theme.mutedForeground,
-								},
-							]}
-						>
-							{visitorSentNotesLabel}
-						</Text>
+						<View style={styles.sentNotesLabelRow}>
+							<Text
+								style={[
+									styles.sentNotesBadgeText,
+									{
+										color: privateNoteHighlightActive
+											? unreadHighlightBorderColor
+											: theme.mutedForeground,
+									},
+								]}
+							>
+								{visitorSentNotesLabel}
+							</Text>
+							{hasNoteThreadDraftTag ? <DraftTag /> : null}
+						</View>
 						<Feather
 							name='chevron-right'
 							size={14}
@@ -818,13 +848,23 @@ export default function PostDetailScreen() {
 						<Pressable
 							style={[
 								styles.secondaryAction,
+								hasNewNoteDraftTag && styles.secondaryActionWithDraft,
 								{ backgroundColor: theme.card, borderColor: theme.border },
 							]}
+							accessibilityLabel={withDraftLabel('Private Note', hasNewNoteDraftTag)}
 							onPress={() => setNoteModalVisible(true)}
 						>
 							<View style={styles.secondaryActionContent}>
-								<Feather name='mail' size={15} color={theme.mutedForeground} />
-								<Text style={[styles.secondaryActionText, { color: theme.mutedForeground }]}>Private Note</Text>
+								{tightPills && hasNewNoteDraftTag ? null : <Feather name='mail' size={15} color={theme.mutedForeground} />}
+								<View style={styles.secondaryActionLabelRow}>
+									<Text
+										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: theme.mutedForeground }]}
+										numberOfLines={1}
+									>
+										Private Note
+									</Text>
+									{hasNewNoteDraftTag ? <DraftTag dotAtLargeText /> : null}
+								</View>
 							</View>
 						</Pressable>
 					)}
@@ -833,8 +873,10 @@ export default function PostDetailScreen() {
 						<Pressable
 							style={[
 								styles.secondaryAction,
+								hasNoteThreadDraftTag && styles.secondaryActionWithDraft,
 								{ backgroundColor: theme.card, borderColor: hostPrivateNotesBorderColor },
 							]}
+							accessibilityLabel={withDraftLabel(`Private Notes (${privateNotes.length})`, hasNoteThreadDraftTag)}
 							onPress={() =>
 								router.push({
 									pathname: '/(protected)/private-notes-host/[postId]',
@@ -843,18 +885,27 @@ export default function PostDetailScreen() {
 							}
 						>
 							<View style={styles.secondaryActionContent}>
-								<View style={styles.secondaryActionIconWrap}>
-									<Feather name='mail' size={15} color={hostPrivateNotesTextColor} />
-									{hasUnreadPrivateNoteActivity && (
-										<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
-									)}
+								{tightPills && hasNoteThreadDraftTag ? (
+									hasUnreadPrivateNoteActivity && <View style={[styles.inlineUnreadDot, { backgroundColor: '#EF4444' }]} />
+								) : (
+									<View style={styles.secondaryActionIconWrap}>
+										<Feather name='mail' size={15} color={hostPrivateNotesTextColor} />
+										{hasUnreadPrivateNoteActivity && (
+											<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
+										)}
+									</View>
+								)}
+								<View style={styles.secondaryActionLabelRow}>
+									<Text
+										style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: hostPrivateNotesTextColor }]}
+										numberOfLines={1}
+									>
+										{/* Beside the tag the count fits only on the widest phones (Pro Max/Plus, 428pt+, normal text); the
+										    mockup on a 402pt phone read "Private Not… Draft". Elsewhere it's dropped while tagged. */}
+										{hasNoteThreadDraftTag && !(windowWidth >= 428 && fontScale <= 1) ? 'Private Notes' : `Private Notes (${privateNotes.length})`}
+									</Text>
+									{hasNoteThreadDraftTag ? <DraftTag dotAtLargeText /> : null}
 								</View>
-								<Text
-									style={[styles.secondaryActionText, { color: hostPrivateNotesTextColor }]}
-									numberOfLines={1}
-								>
-									{`Private Notes (${privateNotes.length})`}
-								</Text>
 							</View>
 						</Pressable>
 					)}
@@ -862,12 +913,14 @@ export default function PostDetailScreen() {
 					<Pressable
 						style={[
 							styles.secondaryAction,
+							hasConversationDraftTag && styles.secondaryActionWithDraft,
 							{
 								backgroundColor: theme.card,
 								borderColor: theme.border,
 								opacity: canAccessConversation ? 1 : 0.55,
 							},
 						]}
+						accessibilityLabel={withDraftLabel(conversationPillLabel, hasConversationDraftTag)}
 						onPress={
 							canAccessConversation
 								? () =>
@@ -880,21 +933,29 @@ export default function PostDetailScreen() {
 						disabled={!canAccessConversation}
 					>
 						<View style={styles.secondaryActionContent}>
-							<View style={styles.secondaryActionIconWrap}>
-								<Feather
-									name={canAccessConversation ? 'message-circle' : 'lock'}
-									size={15}
-									color={theme.mutedForeground}
-								/>
-								{canAccessConversation && hasUnreadConversation && (
-									<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
-								)}
+							{tightPills && hasConversationDraftTag ? (
+								hasUnreadConversation && <View style={[styles.inlineUnreadDot, { backgroundColor: '#EF4444' }]} />
+							) : (
+								<View style={styles.secondaryActionIconWrap}>
+									<Feather
+										name={canAccessConversation ? 'message-circle' : 'lock'}
+										size={15}
+										color={theme.mutedForeground}
+									/>
+									{canAccessConversation && hasUnreadConversation && (
+										<View style={[styles.unreadDot, { backgroundColor: '#EF4444' }]} />
+									)}
+								</View>
+							)}
+							<View style={styles.secondaryActionLabelRow}>
+								<Text
+									style={[styles.secondaryActionText, styles.secondaryActionLabel, { color: theme.mutedForeground }]}
+									numberOfLines={1}
+								>
+									{conversationPillLabel}
+								</Text>
+								{hasConversationDraftTag ? <DraftTag dotAtLargeText /> : null}
 							</View>
-							<Text style={[styles.secondaryActionText, { color: theme.mutedForeground }]}>
-								{canAccessConversation && messageCount > 0
-									? `${messageCount} message${messageCount !== 1 ? 's' : ''}`
-									: 'Conversation'}
-							</Text>
 						</View>
 					</Pressable>
 
@@ -928,7 +989,9 @@ export default function PostDetailScreen() {
 				visible={previewedMediaReaction != null}
 				group={previewedMediaReaction}
 				currentUserId={currentUser.id}
+				ownReactions={post.mediaReactions?.[currentUser.id]}
 				onClose={() => setMediaPreviewKey(null)}
+				pending={previewedMediaReaction != null && isMediaReactionPending(mediaReactionPendingKey(post.id, previewedMediaReaction.key))}
 				onToggle={() => {
 					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction);
 				}}
@@ -1183,6 +1246,12 @@ const styles = StyleSheet.create({
 	privateNotesBadgeLeft: {
 		position: 'relative',
 	},
+	// The unread dot beside a tagged pill's label when its icon steps aside (narrow phones).
+	inlineUnreadDot: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
+	},
 	unreadDot: {
 		position: 'absolute',
 		top: -3,
@@ -1207,8 +1276,14 @@ const styles = StyleSheet.create({
 		paddingVertical: 12,
 		paddingHorizontal: 14,
 	},
-	sentNotesBadgeText: {
+	sentNotesLabelRow: {
 		flex: 1,
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 6,
+	},
+	sentNotesBadgeText: {
+		flexShrink: 1,
 		fontSize: 14,
 		fontWeight: '500',
 	},
@@ -1227,7 +1302,12 @@ const styles = StyleSheet.create({
 		paddingVertical: 11,
 		paddingHorizontal: 12,
 	},
+	// A pill showing the "Draft" tag gives up 4pt of side padding per side so its label still fits.
+	secondaryActionWithDraft: {
+		paddingHorizontal: 8,
+	},
 	secondaryActionContent: {
+		flexShrink: 1,
 		flexDirection: 'row',
 		alignItems: 'center',
 		justifyContent: 'center',
@@ -1275,6 +1355,16 @@ const styles = StyleSheet.create({
 	secondaryActionText: {
 		fontSize: 14,
 		fontWeight: '500',
+	},
+	// A label (and the "Draft" tag after it) shrinks with an ellipsis before it can push the pill wider.
+	secondaryActionLabelRow: {
+		flexShrink: 1,
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 6,
+	},
+	secondaryActionLabel: {
+		flexShrink: 1,
 	},
 });
 

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import {
   getAuth,
   onAuthStateChanged,
@@ -17,6 +17,7 @@ import { fetchUserProfile, updateAccountProgress } from '@/store/actions/userAct
 import { ensureDailyChannelExists } from '@/store/actions/channelActions';
 import { resetAllState } from '@/store/actions/globalActions';
 import { clearAllPresentedNotifications } from '@/services/notifications';
+import { messageDrafts } from '@/lib/drafts';
 import type { User } from '@/models/types';
 import { DEBUG_DETAILS_ANSWER_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
@@ -62,6 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const dispatch = useAppDispatch();
+  // Whose unsent message drafts are on this device right now, so they can be removed at sign-out.
+  const signedInUidRef = useRef<string | null>(null);
 
   // Restore persisted demo mode flag on mount
   useEffect(() => {
@@ -76,6 +79,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(getAuth(), async (user) => {
       if (user) {
+        signedInUidRef.current = user.uid;
+        messageDrafts.allowUser(user.uid);
         try {
           const profileFetch = dispatch(fetchUserProfile(user.uid)).unwrap();
           const timeout = new Promise<never>((_, reject) =>
@@ -100,6 +105,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         dispatch(resetAllState());
+        // Signed out (by any route): the account's unsent drafts leave the device with it.
+        if (signedInUidRef.current) void messageDrafts.clearAllForUser(signedInUidRef.current);
+        signedInUidRef.current = null;
         // Signed out: the previous account's pushes and badge don't belong on screen.
         void clearAllPresentedNotifications();
       }
@@ -135,6 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const handleSignOut = useCallback(async () => {
     const uid = getAuth().currentUser?.uid;
     await firebaseSignOut(getAuth());
+    if (uid) await messageDrafts.clearAllForUser(uid);
     await AsyncStorage.multiRemove([
       DEMO_MODE_KEY,
       FEED_LAST_SEEN_TIMESTAMP_KEY,

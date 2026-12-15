@@ -959,6 +959,22 @@ export async function getPost(postId: string): Promise<Post | null> {
   return null;
 }
 
+/**
+ * One private note document, or `null` when the server confirms it doesn't exist. Like `getPost`,
+ * a failed read or a "missing" answer from this device's cache throws, so callers can tell
+ * "gone" from "couldn't tell".
+ */
+export async function getPrivateNote(postId: string, noteId: string): Promise<PrivateNote | null> {
+  const snap = await getDoc(doc(getDb(), 'posts', postId, 'privateNotes', noteId));
+  if (snap.exists) {
+    return snap.data() as PrivateNote;
+  }
+  if (decideMissingPostSnapshot({ fromCache: snap.metadata?.fromCache }) === 'unknown') {
+    throw new Error('[firestore/unavailable] Could not confirm the note while offline.');
+  }
+  return null;
+}
+
 export async function updatePost(postId: string, data: Partial<Post>): Promise<void> {
   await updateDoc(doc(getDb(), 'posts', postId), data);
 }
