@@ -24,6 +24,8 @@ const SHEET_SIDE_PADDING = 16;
  * names list needs the rest, and the button is pinned in the sheet's footer, never scrolled away.
  */
 const MAX_PREVIEW_WINDOW_SHARE = 0.4;
+/** In the limit state the sentence takes the footer's room, so the preview shrinks to keep who reacted in view. */
+const LIMIT_PREVIEW_WINDOW_SHARE = 0.25;
 
 interface MediaReactionSheetProps {
   visible: boolean;
@@ -87,7 +89,8 @@ export function MediaReactionSheet({ visible, group, currentUserId, ownReactions
 
   const maxWidth = windowWidth - SHEET_SIDE_PADDING * 2;
   const ratio = reaction.width > 0 && reaction.height > 0 ? reaction.width / reaction.height : 1;
-  const previewHeight = Math.min(windowHeight * MAX_PREVIEW_WINDOW_SHARE, maxWidth / ratio);
+  const previewShare = action === 'limit' ? LIMIT_PREVIEW_WINDOW_SHARE : MAX_PREVIEW_WINDOW_SHARE;
+  const previewHeight = Math.min(windowHeight * previewShare, maxWidth / ratio);
   const previewWidth = previewHeight * ratio;
 
   // The one control is pinned in the sheet's footer: at accessibility text sizes the body scrolls
@@ -113,7 +116,7 @@ export function MediaReactionSheet({ visible, group, currentUserId, ownReactions
   ) : undefined;
 
   return (
-    <Modal isOpen={visible} onClose={onClose} title="GIF reaction" footer={footer}>
+    <Modal isOpen={visible} onClose={onClose} title="GIF reaction" footer={footer} scrollHint>
       <View style={styles.content}>
         <View style={[styles.preview, { width: previewWidth, height: previewHeight, backgroundColor: theme.muted }]}>
           {fullUrl && failedUri !== fullUrl ? (
