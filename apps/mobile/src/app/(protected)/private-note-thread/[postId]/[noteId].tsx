@@ -90,7 +90,7 @@ export default function PrivateNoteThreadScreen() {
 
   // Unsent text and photos stay on this device until sent, emptied or discarded.
   const isDemo = useAppSelector((state) => state.demo.isActive);
-  const { beginSend, finishSend, clearDraft, discardDraft } = useMessageDraft({
+  const { beginSend, clearDraft, discardDraft } = useMessageDraft({
     userId: isDemo ? null : currentUser?.id,
     scope: postId && noteId ? privateNoteThreadDraftScope(postId, noteId) : null,
     text: messageText,
@@ -272,7 +272,7 @@ export default function PrivateNoteThreadScreen() {
 
       // The optimistic message (with its photos) is already in the list while it uploads, so
       // empty the composer now and put it back if the send fails.
-      // Its saved draft stays until the send is accepted, so a failed send keeps it.
+      // Its saved draft goes now; a failed send puts the text back, which saves it again.
       beginSend();
       setMessageText('');
       clearPendingImages();
@@ -283,11 +283,9 @@ export default function PrivateNoteThreadScreen() {
         await dispatch(
           sendPrivateNoteReply({ postId, noteId, text: trimmed, images: imagesToSend }),
         ).unwrap();
-        void finishSend(true);
       } catch (err) {
         setMessageText((current) => current || trimmed);
         restorePendingImages(imagesToSend);
-        void finishSend(false);
         throw err;
       }
     } catch (err) {
@@ -310,7 +308,6 @@ export default function PrivateNoteThreadScreen() {
     postId,
     restorePendingImages,
     beginSend,
-    finishSend,
   ]);
 
   const handleCancelEditing = useCallback(() => {

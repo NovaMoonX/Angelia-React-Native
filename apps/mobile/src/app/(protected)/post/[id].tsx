@@ -81,7 +81,7 @@ export default function PostDetailScreen() {
 	const post = useAppSelector((state) => selectPostById(state, id || ''));
 	// Drafts for a post that is gone (including the private-note box below) go with it.
 	useClearDraftsWhenPostIsGone(id);
-	const author =useAppSelector((state) => selectPostAuthor(state, post?.authorId || ''));
+	const author = useAppSelector((state) => selectPostAuthor(state, post?.authorId || ''));
 	const galleryItems = useMemo(() => toGalleryItems(post?.media ?? []), [post?.media]);
 	const channel = useAppSelector((state) => selectPostChannel(state, post?.channelId || ''));
 	const currentUser = useAppSelector((state) => state.users.currentUser);

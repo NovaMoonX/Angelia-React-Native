@@ -104,7 +104,7 @@ export default function ConversationScreen() {
   const normalizedMessages = useMemo(() => normalizeMessageList(messages), [messages]);
 
   // Unsent text, photos and the reply target stay on this device until sent, emptied or discarded.
-  const { beginSend, finishSend, clearDraft } = useMessageDraft({
+  const { beginSend, clearDraft } = useMessageDraft({
     userId: isDemo ? null : currentUser?.id,
     scope: postId ? conversationDraftScope(postId) : null,
     text: messageText,
@@ -328,7 +328,7 @@ export default function ConversationScreen() {
     const imagesToSend = editingTarget ? [] : pendingImages;
     if ((!messageText.trim() && imagesToSend.length === 0) || !postId) return;
     const text = messageText.trim();
-    // A new message's draft stays saved until the send is accepted; an edit never was a draft.
+    // A new message's draft goes now (a failed send puts the text back); an edit never was a draft.
     if (!editingTarget) beginSend();
     setMessageText('');
     clearPendingImages();
@@ -356,14 +356,12 @@ export default function ConversationScreen() {
           images: imagesToSend,
         }),
       ).unwrap();
-      void finishSend(true);
     } catch (err) {
       setMessageText(text);
       restorePendingImages(imagesToSend);
       setEditingMessage(editingTarget);
       if (!editingTarget) {
         setReplyingTo(replyingTo);
-        void finishSend(false);
       }
       const errorMessage = err instanceof Error ? err.message : String(err);
       addToast({
@@ -373,7 +371,7 @@ export default function ConversationScreen() {
           : `Failed to send: ${errorMessage}`,
       });
     }
-  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages, beginSend, finishSend]);
+  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages, beginSend]);
 
   const handleJoinConversation = useCallback(async () => {
     if (!postId || !currentUser) return;

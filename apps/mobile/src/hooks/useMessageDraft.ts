@@ -52,12 +52,10 @@ export function useMessageDraft({
 }: UseMessageDraftOptions) {
   const active = Boolean(enabled && userId && scope);
   const [hydrated, setHydrated] = useState(false);
-  const [isSending, setIsSending] = useState(false);
   // A restored reply target waits here until `messages` can say whether it still exists.
   const [pendingReplyId, setPendingReplyId] = useState<string | null>(null);
 
   const hydratedRef = useRef(false);
-  const sendingRef = useRef(false);
   const discardedRef = useRef(false);
   const pendingReplyIdRef = useRef<string | null>(null);
   const latestRef = useRef({ text, images, replyToId: replyTo?.id ?? null });
@@ -70,7 +68,7 @@ export function useMessageDraft({
   }, [hydrated]);
 
   const persist = useCallback((forUserId: string, forScope: string) => {
-    if (!hydratedRef.current || sendingRef.current || pausedRef.current || discardedRef.current) return;
+    if (!hydratedRef.current || pausedRef.current || discardedRef.current) return;
     const latest = latestRef.current;
     void messageDrafts.save(forUserId, forScope, {
       text: latest.text,
@@ -121,10 +119,10 @@ export function useMessageDraft({
   // Save shortly after typing stops.
   const replyToId = replyTo?.id ?? null;
   useEffect(() => {
-    if (!active || !hydrated || isSending || paused || !userId || !scope) return undefined;
+    if (!active || !hydrated || paused || !userId || !scope) return undefined;
     const timer = setTimeout(() => persist(userId, scope), SAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [active, hydrated, isSending, paused, userId, scope, text, images, replyToId, persist]);
+  }, [active, hydrated, paused, userId, scope, text, images, replyToId, persist]);
 
   // Save at once on leaving (unmount, a different thread, the composer closing) and when the app
   // goes to the background, so a fast Back or an update restart doesn't lose the last keystrokes.
@@ -139,17 +137,14 @@ export function useMessageDraft({
     };
   }, [active, userId, scope, persist]);
 
-  /** Call as the composer empties for a new message. Saves pause, so a failed send keeps the draft. */
+  /**
+   * Call as the composer empties for a new message: the saved draft goes at once. Waiting for the
+   * server would be wrong offline, where Firestore queues the write and never rejects it, so the
+   * sent text came back as a draft and could be sent twice. A send that does fail puts the text
+   * back in the composer, which saves it again; anything typed while it is pending saves as usual.
+   */
   const beginSend = useCallback(() => {
-    sendingRef.current = true;
-    setIsSending(true);
-  }, []);
-
-  /** Call once the send settles. Accepted: the draft goes. Failed: saving resumes with what was put back. */
-  const finishSend = useCallback(async (accepted: boolean) => {
-    if (accepted && userId && scope) await messageDrafts.clear(userId, scope);
-    sendingRef.current = false;
-    setIsSending(false);
+    if (userId && scope) void messageDrafts.clear(userId, scope);
   }, [userId, scope]);
 
   /** Removes the saved draft. The composer's own state is the screen's to reset. */
@@ -163,7 +158,7 @@ export function useMessageDraft({
     await clearDraft();
   }, [clearDraft]);
 
-  return { beginSend, finishSend, clearDraft, discardDraft };
+  return { beginSend, clearDraft, discardDraft };
 }
 
 /**

@@ -893,7 +893,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Add a photo and a GIF (no text), leave and return → both thumbnails are back; add three, delete one of the files from the phone's cache if you can (or reinstall a debug build's cache), return → the missing one is gone with no message, the others stay
 - [ ] Two different posts keep separate drafts
 - [ ] Send the message → the box empties; leave and return → no old draft comes back
-- [ ] Turn on airplane mode, send a message with text → it fails ("Failed to send"), the text is back in the box; leave and return → still there
+- [ ] Turn on airplane mode, send a message with text → it shows as pending in the list and the box empties; leave and return → the box is still empty (no draft to send twice); turn airplane mode off → it sends once
 - [ ] Type a draft, then delete all the text (and remove the photos) → leave and return → the box is empty
 - [ ] Type a draft, long-press your own older message → Edit → "Edit this message instead?" → Cancel: the draft is still in the box. Do it again and confirm, then cancel the edit and leave → return: the box is empty (the draft was given up)
 - [ ] While editing an older message, change its text and leave without saving → return: the box is empty (an edit is never kept as a draft)
@@ -901,7 +901,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 ### Private notes
 
 - [ ] Open a private note thread, type text and a photo, Back, reopen the thread → text and photo are back; a different note's thread has its own draft
-- [ ] Send the reply → it clears; a failed send (airplane mode) keeps it
+- [ ] Send the reply → it clears; offline (airplane mode) it goes out as pending and the box stays empty after leaving and returning
 - [ ] Post detail → "Private note" to the Host (as a visitor, e.g. Jamie on Alex's post): type a note, close the sheet with ✕ or by tapping outside, reopen it → the note text is still there; leave the post and come back → still there
 - [ ] Send that note → "Note sent!"; reopen the sheet → it is empty
 - [ ] "Your Notes" screen → "Send another note" shows the same draft for that post
@@ -909,7 +909,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 ### Clearing
 
 - [ ] Sign out with drafts in a conversation, a note thread and the note sheet; sign back in as the same account → all three are empty. Sign in as another account → no draft from the first one
-- [ ] As Alex, delete the post that has drafts (or have its author delete it) → the post's drafts are gone for everyone who had them (a device removes them when its owner opens that post's screen and the server confirms the post is gone; offline, or on any other error, they stay)
+- [ ] As Alex, delete your own post that has drafts → its drafts are gone from this phone at once; have another author delete a post you have drafts on → they're gone for everyone who had them (a device removes them when its owner opens that post's screen and the server confirms the post is gone; offline, or on any other error, they stay)
 - [ ] Nothing expires by time: a draft saved days ago is still there
 
 ### Edge cases
