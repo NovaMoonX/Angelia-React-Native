@@ -19,6 +19,7 @@ import { resetAllState } from '@/store/actions/globalActions';
 import { clearAllPresentedNotifications } from '@/services/notifications';
 import { messageDrafts } from '@/lib/drafts';
 import { allowRecentGifSearches, clearRecentGifSearches } from '@/lib/gif/recentSearchStorage';
+import { clearKeyboardImageFiles } from '@/lib/message/keyboardImageFiles';
 import type { User } from '@/models/types';
 import { DEBUG_DETAILS_ANSWER_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
@@ -154,6 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const handleSignOut = useCallback(async () => {
     const uid = getAuth().currentUser?.uid;
     await firebaseSignOut(getAuth());
+    await clearKeyboardImageFiles();
     if (uid) await messageDrafts.clearAllForUser(uid);
     if (uid) await clearRecentGifSearches(uid);
     await AsyncStorage.multiRemove([

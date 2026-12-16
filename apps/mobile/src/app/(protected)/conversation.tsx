@@ -50,6 +50,7 @@ import { useShowError } from '@/hooks/useShowError';
 import { useActionModal } from '@/hooks/useActionModal';
 import { usePostComments } from '@/hooks/usePostComments';
 import { useMessageActions } from '@/hooks/useMessageActions';
+import { useKeyboardImageInput } from '@/hooks/useKeyboardImageInput';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
 import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
 import { conversationDraftScope } from '@/lib/drafts';
@@ -92,6 +93,7 @@ export default function ConversationScreen() {
   const { images: pendingImages, clear: clearPendingImages, restore: restorePendingImages } = imagePicker;
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const { inputProps: keyboardImageProps } = useKeyboardImageInput(inputRef, imagePicker, !editingMessage);
   const [showMessageActionsHint, setShowMessageActionsHint] = useState(false);
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   // `token` changes on every highlight, so tapping the same quote again restarts the tint.
@@ -724,6 +726,7 @@ export default function ConversationScreen() {
               </Pressable>
               <TextInput
                 ref={inputRef}
+                {...keyboardImageProps}
                 value={messageText}
                 onChangeText={setMessageText}
                 placeholder={editingMessage ? 'Polish your message…' : 'Say something sweet…'}

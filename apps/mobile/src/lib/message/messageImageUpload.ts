@@ -91,7 +91,7 @@ export async function uploadPendingMessageImages(
     const wasReencoded = uploadUri !== image.uri;
 
     const size = await getLocalFileSize(uploadUri);
-    if (size !== null && size > MAX_MESSAGE_IMAGE_BYTES) {
+    if (size !== null && size >= MAX_MESSAGE_IMAGE_BYTES) {
       throw new MessageImageError(`Photos and GIFs need to be under ${MAX_MESSAGE_IMAGE_MB} MB.`);
     }
 

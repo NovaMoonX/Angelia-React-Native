@@ -1,6 +1,6 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/gif-recent-searches (over the air) → feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air) → feature/share-intent  
+**Branches:** feature/gif-recent-searches (over the air) → feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air) → feature/share-intent → feature/keyboard-gifs  
 **Last updated:** December 16, 2026
 
 ---
@@ -12,6 +12,7 @@
 - [ ] Rebuild the native app before the first test pass on this branch
 - [ ] **Share-to-Angelia (Feature 24) adds a native package and an iOS share extension.** Re-run `npm install`, then `npm run prebuild:clean` and rebuild both dev clients (`npm run ios`, `npm run android`). Don't commit `ios/` or `android/`. The extension needs a signing team: if Xcode complains, set the team on the `AngeliaShare` target. An older dev client still runs but won't show Angelia in the share sheet
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
+- [ ] **`feature/keyboard-gifs` adds a native module** (`modules/keyboard-image-input`, autolinked): do a fresh native build (`npm run prebuild:clean`, then `npm run android` / `npm run ios`); a JS reload or an older dev build won't show it. Feature 26 needs Gboard on the Android emulator (see its Setup)
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
 - [ ] Deploy Cloud Functions including `syncPublicChannelInvitePreview` (keeps `publicChannelInvites` previews in sync from the server) — see `apps/mobile/functions/README.md`
@@ -93,6 +94,12 @@ Use the iPhone when:
 | # | Feature | Section |
 |---|---|---|
 | 1 | The add-reaction button opens a quick row of reactions floating over the button (with "more" for the full picker), like iMessage | [Feature 11](#feature-11-emoji-reactions-skin-tones-and-scaling) |
+
+**New in `feature/keyboard-gifs`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Keyboard GIFs, stickers and pasted images attach to conversation and private-note messages | [Feature 26](#feature-26-keyboard-gifs-stickers-and-pasted-images) |
 
 **From `feature/emoji-reactions-skin-tones`:**
 
@@ -1174,6 +1181,47 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ---
 
+## Feature 26: Keyboard GIFs, Stickers, and Pasted Images
+
+**Branch:** feature/keyboard-gifs. **Devices:** Android (Gboard) first, then iPhone for paste. Native build required (see "Before You Start Testing"). Durable reference: [docs/2026/12/14/KEYBOARD_GIFS.md](../../docs/2026/12/14/KEYBOARD_GIFS.md).
+
+**Setup:** Android emulator with a Google Play image, Gboard as the keyboard (Settings → System → Keyboard → On-screen keyboard; sign in to Google Play and let Gboard update if its GIF and sticker panels are empty). Seed (`npm run seed`), sign in as Alex, open a conversation. On iPhone, copy a GIF from Safari (long-press → Copy) or a keyboard's GIF button.
+
+### Android (Gboard)
+
+- [ ] Conversation → tap the input → Gboard's emoji panel → **GIF** tab (or the GIF button in the toolbar) is **enabled** (before: greyed, "This app does not support images here") → pick a GIF → it appears as a thumbnail in the strip above the input, aligned with the input, and the text field is unchanged
+- [ ] Send it (with and without text) → the message shows the GIF, **animated**, and it opens full screen animated
+- [ ] Gboard → emoji panel → **Stickers** → pick a sticker (a transparent one) → it attaches; send → the sticker keeps its **transparent background** in the message (no black or white box)
+- [ ] Copy an image elsewhere (Chrome → long-press an image → Copy image) → long-press the input → **Paste** (or tap the clipboard chip above the keyboard) → it attaches as a photo
+- [ ] Copy plain text → paste → the text pastes into the field as before and nothing is attached
+- [ ] Private note thread (Jamie → Alex, or open one from a post you hosted) → GIF, sticker and pasted image all attach and send the same way
+- [ ] Add 5 photos/GIFs, then pick a 6th GIF from the keyboard → toast "A message can have up to 5 photos." and the strip stays at 5
+- [ ] Insert 2 GIFs in a row quickly → both land in the strip, no duplicates, no crash
+- [ ] Copy an image (Chrome → Copy image) → long-press the input → **Paste** → the image attaches **and** the floating Paste / Select toolbar closes at once (before: it stayed up, even after sending); copy text → Paste → closes as before
+- [ ] With the keyboard open, add a 6th photo from the keyboard (or paste a 6th) → the keyboard **closes** and the toast "A message can have up to 5 photos." shows at the top (before: it was hidden under the keyboard); the typed text is still in the field
+
+### Edge cases
+
+- [ ] Long-press a message → Edit → pick a GIF from the keyboard → toast "Photos can't be added while you're editing a message." and nothing attaches; cancel the edit → the GIF button works again (the keyboard closes so the toast is visible; same for the "over 15MB" skipped-photo toast)
+- [ ] Insert a GIF, remove it with its ✕, insert it again → it re-attaches
+- [ ] Turn off the network, insert a GIF and send → the message disappears, your text and the GIF come back in the composer, and a toast explains (same as a photo)
+- [ ] Open the post composer (New post) → Gboard's GIF button is **still disabled** there (known: post captions aren't covered; see Known Limitations)
+- [ ] Leave and reopen the conversation, focus the input → the GIF button is enabled again (re-attaches on each mount)
+- [ ] With a GIF attached and some text typed, leave the conversation (back) and reopen it → the text is restored from the draft (Feature 22); the keyboard GIF button still works and a new GIF attaches (attachments themselves are not part of the draft)
+- [ ] Send a message with a keyboard GIF → the draft is cleared; reopening the conversation shows an empty composer
+- [ ] Sign out and back in → no keyboard-images cache is left behind and no old draft shows
+
+### iPhone (paste)
+
+- [ ] Copy a GIF from Safari → conversation input → long-press → **Paste** appears → tap it → the GIF attaches (animated after sending)
+- [ ] Copy a photo from Photos (the clipboard holds only the image) → long-press the input → **Paste** appears (before: only AutoFill / Select) → tap it → it attaches as a photo
+- [ ] Same with an empty input and with text already typed; copy a screenshot or an image from Files → Paste appears too
+- [ ] With only text on the clipboard, Paste still pastes text, and other text inputs (search, sign-in, post caption) show Paste only for text
+- [ ] Copy text → paste → pastes as text; nothing attaches
+- [ ] Same in a private note thread
+
+---
+
 ## Known Limitations / Notes
 
 - **Share-to-Angelia:** a share held while signed out lives in memory only (lost if the app is killed first). Older app versions don't show Angelia in the share sheet. Details in the feature doc.
@@ -1188,3 +1236,4 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
 - **Account deletion** is a request: nothing is deleted until the owner runs `scripts/accountDeletion.ts` (docs/2026/12/13/ACCOUNT_DELETION.md). Older app versions don't show the option.
+- **Keyboard GIFs (Feature 26):** only the conversation and private-note composers accept them; the post caption field and other inputs still show Gboard's GIF button disabled. Needs the 1.0.11 store build (native module), not an over-the-air update. iPhone keyboards paste instead of inserting, so iPhone needs a copy then Paste.
