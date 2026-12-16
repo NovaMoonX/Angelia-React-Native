@@ -1004,7 +1004,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Forgot password with airplane mode on still says the email was sent (on purpose, it never reveals whether an email is registered), and Error reports has "send the password reset email" for a debug user
 - [ ] A Firestore `failed-precondition` (for example a missing index) reads "Try again in a moment.", not "Something else changed at the same moment"
 - [ ] Android, airplane mode: send a message in a conversation → the same "Check your connection and try again." line as on iPhone (Android reports offline as `firestore/unknown` with `UNAVAILABLE`; the report's Code line shows it for a debug user)
-- [ ] Android, keyboard open: type in the composer, then cause a failure (airplane mode and send, or the forced rule) → the error toast shows at the top of the visible screen, above the keyboard, with **Details** reachable; it does not slide off the top
+- [ ] Android, keyboard open: type in the composer, then cause a failure (airplane mode and send, or the forced rule) → the keyboard closes (the typed text stays in the box) and the error toast shows at the top with **Details** reachable (Android pans the window with the keyboard, and the toast can't follow it)
 - [ ] With VoiceOver or TalkBack on, an error toast with **Details**: swiping reaches the title, the words and Details as separate stops, and Details can be activated
 - [ ] Start a voice recording when the microphone fails (or deny it mid-way) → "Couldn't start recording" with no "Step: …" text
 
