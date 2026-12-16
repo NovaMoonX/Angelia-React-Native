@@ -797,6 +797,7 @@ This repo is organized as a mono repo under `apps/`:
 - Path references in mobile-specific instructions (e.g. `src/components/…`) are relative to `apps/mobile/`.
 
 ### apps/web/
+- **Public address: `https://angelia.moondreams.dev`.** Every link people, stores or docs see uses it (`/privacy-policy`, `/data-deletion`, `/admin`); in app code build it from `ANGELIA_WEB_BASE_URL`. The Firebase hosts (`angelia-020726.web.app`, `.firebaseapp.com`) serve the same site but are named only when describing the hosting setup itself.
 - A minimal **marketing/landing site** — only the Home page (`/`) and About page (`/about`).
 - **No authentication, no Redux, no Firebase SDK** on the public pages — they are purely static content. The one exception is the sign-in-gated `/admin` page (the debug-user list), which lazy-loads the Firebase web SDK (`src/lib/firebase.ts`, `src/lib/admin.ts`) with its route so the public pages never download it.
 - Uses **Vite + React + TypeScript + TailwindCSS v4**.

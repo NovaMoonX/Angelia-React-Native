@@ -64,15 +64,15 @@ NOTES FOR REVIEWERS
   to record a photo or video within the app.
 - Users can request account deletion in the app (Account > Delete account) or by emailing:
   angelia-support@moondreams.dev
-- Data deletion page: https://angelia-020726.web.app/data-deletion
-- Privacy policy: https://angelia-020726.web.app/privacy-policy
+- Data deletion page: https://angelia.moondreams.dev/data-deletion
+- Privacy policy: https://angelia.moondreams.dev/privacy-policy
 - Account deletion in the app: Account tab > "Delete account" (a request that we carry out within 14 days).
 
 --------------------------------------------------------------------------------
 PRIVACY
 --------------------------------------------------------------------------------
-- Privacy policy: https://angelia-020726.web.app/privacy-policy
-- Data deletion page: https://angelia-020726.web.app/data-deletion
+- Privacy policy: https://angelia.moondreams.dev/privacy-policy
+- Data deletion page: https://angelia.moondreams.dev/data-deletion
 - Third-party services, the App Store "App Privacy" answers and the Google Play
   "Data safety" answers to copy into the store forms are kept up to date in
   docs/store/PRIVACY_AND_DATA_DISCLOSURES.md. Re-submit the store forms whenever

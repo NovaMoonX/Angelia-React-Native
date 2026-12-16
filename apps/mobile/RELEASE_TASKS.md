@@ -22,7 +22,7 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
   4. Tick this item with the date, and note the date under "Last reviewed" in `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md`.
   5. ~~Answer the five open questions~~ Answered 2026-12-13 (Decisions in the disclosures file).
 
-- [ ] **Account deletion in the app: update the Play answer, once the update is live.** Play Console → Angelia → Policy and programs → App content → Data safety → Manage → "Data deletion": say users can request deletion **in the app and on the web**, with the URL `https://angelia-020726.web.app/data-deletion` (it now says so). No data type changes; Apple needs nothing beyond the update (the Delete account row is in the app). Tick this with the date.
+- [ ] **Account deletion in the app: update the Play answer, once the update is live.** Play Console → Angelia → Policy and programs → App content → Data safety → Manage → "Data deletion": say users can request deletion **in the app and on the web**, with the URL `https://angelia.moondreams.dev/data-deletion` (it now says so). No data type changes; Apple needs nothing beyond the update (the Delete account row is in the app). Tick this with the date.
 
 ## One-time production tasks
 
@@ -39,7 +39,7 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 
 ## Debug users (feature/debug-users-friendly-errors)
 
-- [ ] **After the merge deploys the website and the `debugProfiles` rules, add the debug users.** Open `https://angelia-020726.web.app/admin`, sign in with the admin account (`nova@moondreams.dev`, the same email and password as in the app; its email must be verified), and add each tester's email under **Debug users**. Each sees **Details** on errors after their next app open. If the page says it can't change the list, the signed-in account isn't the admin (see [the feature doc](../../docs/2026/12/15/DEBUG_USERS_AND_FRIENDLY_ERRORS.md)). Tick this with the date.
+- [ ] **After the merge deploys the website and the `debugProfiles` rules, add the debug users.** Open `https://angelia.moondreams.dev/admin`, sign in with the admin account (`nova@moondreams.dev`, the same email and password as in the app; its email must be verified), and add each tester's email under **Debug users**. Each sees **Details** on errors after their next app open. If the page says it can't change the list, the signed-in account isn't the admin (see [the feature doc](../../docs/2026/12/15/DEBUG_USERS_AND_FRIENDLY_ERRORS.md)). Tick this with the date.
 
 ## Account deletion (feature/account-deletion-request)
 
