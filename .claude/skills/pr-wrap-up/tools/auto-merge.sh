@@ -8,7 +8,9 @@
 #   - The PR is open, targets main, has no conflicts and no failing checks.
 #   - Every changed file is an upkeep file: release notes, the testing guides, the release task list, dated docs
 #     under docs/YYYY/, and the process docs (agents, skills, design and code rules, CLAUDE.md), Markdown only.
-#     Never code, scripts (this one included), workflows, rules, Functions, config, the website or store answers.
+#     Also the store listing notes and store answers (APP_STORE_LISTING.txt, docs/store/*.md): repo records the owner
+#     copies into the consoles, so merging them changes no store (owner, 2026-12-16, on #133: "133 shouldn't have
+#     waited on me"). Never code, scripts (this one included), workflows, rules, Functions, config or the website.
 #   - Merging ships nothing: if a changed file would start the Mobile release workflow, there is no `ota` merge
 #     since the last update or release, and no rules, indexes or Functions change since the last backend deploy
 #     (read from the REMOTE tags: a plain fetch keeps a moved tag stale, which hid this once on 2026-12-14).
@@ -37,7 +39,7 @@ files=$(gh pr diff "$pr" --name-only) || exit 1
 
 if [ "$mode" = upkeep ]; then
   # 1. Upkeep files only
-  allowed='^(apps/mobile/BETA_UPDATE_NOTES\.txt|apps/mobile/(TESTING|NOTIFICATION_TESTING|RELEASE_TASKS)\.md|docs/20[0-9]{2}/.*\.md|apps/mobile/docs/.*\.md|\.claude/(agents|skills)/.*\.md|\.github/copilot-instructions\.md|\.cursor/rules/.*\.(md|mdc)|CLAUDE\.md)$'
+  allowed='^(APP_STORE_LISTING\.txt|docs/store/.*\.md|apps/mobile/BETA_UPDATE_NOTES\.txt|apps/mobile/(TESTING|NOTIFICATION_TESTING|RELEASE_TASKS)\.md|docs/20[0-9]{2}/.*\.md|apps/mobile/docs/.*\.md|\.claude/(agents|skills)/.*\.md|\.github/copilot-instructions\.md|\.cursor/rules/.*\.(md|mdc)|CLAUDE\.md)$'
   others=$(grep -vE "$allowed" <<<"$files" || true)
   [ -z "$others" ] || refuse "these aren't upkeep files, so it needs the owner's go:"$'\n'"$others"
 else
