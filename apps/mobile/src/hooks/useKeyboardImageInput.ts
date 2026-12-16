@@ -47,7 +47,11 @@ export function useKeyboardImageInput(
       }
       const { target: current, enabled: isEnabled, addToast: toast } = latest.current;
       if (!isEnabled) {
-        toast({ type: 'info', title: "Photos can't be added while you're editing a message." });
+        toast({
+          type: 'info',
+          title: "Photos can't be added while you're editing a message.",
+          dismissKeyboard: true,
+        });
         return;
       }
       const room = current.getRoom();
@@ -59,11 +63,16 @@ export function useKeyboardImageInput(
       current.addPending(plan.accepted);
 
       if (plan.skippedForRoom > 0 || (room <= 0 && event.images.length > 0)) {
-        toast({ type: 'info', title: `A message can have up to ${MAX_MESSAGE_IMAGES} photos.` });
+        toast({
+          type: 'info',
+          title: `A message can have up to ${MAX_MESSAGE_IMAGES} photos.`,
+          dismissKeyboard: true,
+        });
       }
       if (plan.tooLarge > 0) {
         toast({
           type: 'warning',
+          dismissKeyboard: true,
           title:
             plan.tooLarge === 1
               ? `1 photo skipped: over ${MAX_MESSAGE_IMAGE_MB}MB`

@@ -1065,10 +1065,12 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Private note thread (Jamie → Alex, or open one from a post you hosted) → GIF, sticker and pasted image all attach and send the same way
 - [ ] Add 5 photos/GIFs, then pick a 6th GIF from the keyboard → toast "A message can have up to 5 photos." and the strip stays at 5
 - [ ] Insert 2 GIFs in a row quickly → both land in the strip, no duplicates, no crash
+- [ ] Copy an image (Chrome → Copy image) → long-press the input → **Paste** → the image attaches **and** the floating Paste / Select toolbar closes at once (before: it stayed up, even after sending); copy text → Paste → closes as before
+- [ ] With the keyboard open, add a 6th photo from the keyboard (or paste a 6th) → the keyboard **closes** and the toast "A message can have up to 5 photos." shows at the top (before: it was hidden under the keyboard); the typed text is still in the field
 
 ### Edge cases
 
-- [ ] Long-press a message → Edit → pick a GIF from the keyboard → toast "Photos can't be added while you're editing a message." and nothing attaches; cancel the edit → the GIF button works again
+- [ ] Long-press a message → Edit → pick a GIF from the keyboard → toast "Photos can't be added while you're editing a message." and nothing attaches; cancel the edit → the GIF button works again (the keyboard closes so the toast is visible; same for the "over 15MB" skipped-photo toast)
 - [ ] Insert a GIF, remove it with its ✕, insert it again → it re-attaches
 - [ ] Turn off the network, insert a GIF and send → the message disappears, your text and the GIF come back in the composer, and a toast explains (same as a photo)
 - [ ] Open the post composer (New post) → Gboard's GIF button is **still disabled** there (known: post captions aren't covered; see Known Limitations)
@@ -1080,7 +1082,9 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 ### iPhone (paste)
 
 - [ ] Copy a GIF from Safari → conversation input → long-press → **Paste** appears → tap it → the GIF attaches (animated after sending)
-- [ ] Copy a photo from Photos → paste → it attaches as a photo
+- [ ] Copy a photo from Photos (the clipboard holds only the image) → long-press the input → **Paste** appears (before: only AutoFill / Select) → tap it → it attaches as a photo
+- [ ] Same with an empty input and with text already typed; copy a screenshot or an image from Files → Paste appears too
+- [ ] With only text on the clipboard, Paste still pastes text, and other text inputs (search, sign-in, post caption) show Paste only for text
 - [ ] Copy text → paste → pastes as text; nothing attaches
 - [ ] Same in a private note thread
 

@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
@@ -60,6 +63,7 @@ class KeyboardImageInputModule : Module() {
         ADVERTISED_MIME_TYPES,
         ImageReceiver(context, viewTag, maxBytes.toLong()),
       )
+      trackActionModes(view)
       // The keyboard reads the accepted types when it starts talking to the field; if it already is
       // (the field was focused before we attached), start that again.
       if (view.hasFocus()) {
@@ -95,6 +99,9 @@ class KeyboardImageInputModule : Module() {
         },
       )
       val images: ContentInfoCompat = split.first ?: return payload
+      // A text paste closes the Paste / selection toolbar because the text changes; an image changes
+      // no text, so the toolbar would stay up. Close it ourselves.
+      finishActionModes(view)
 
       val targets = mutableListOf<Pair<Uri, String>>()
       val clip = images.clip
@@ -150,6 +157,58 @@ class KeyboardImageInputModule : Module() {
 
       // Whatever wasn't an image (text pasted next to one, say) goes on to the default handling.
       return split.second
+    }
+  }
+
+  /**
+   * Remembers the text action mode (the floating Paste / selection toolbar) the EditText opens, so
+   * it can be closed after an image paste. TextView has no public call to end it, and React Native
+   * already sets its own callbacks on both kinds, so wrap those: everything is passed through.
+   * Safe to call again (an earlier wrapper is kept).
+   */
+  private fun trackActionModes(view: EditText) {
+    if (view.customSelectionActionModeCallback !is ActionModeTracker) {
+      view.customSelectionActionModeCallback = ActionModeTracker(view.customSelectionActionModeCallback)
+    }
+    if (view.customInsertionActionModeCallback !is ActionModeTracker) {
+      view.customInsertionActionModeCallback = ActionModeTracker(view.customInsertionActionModeCallback)
+    }
+  }
+
+  private fun finishActionModes(view: View) {
+    if (view !is EditText) {
+      return
+    }
+    (view.customSelectionActionModeCallback as? ActionModeTracker)?.finish()
+    (view.customInsertionActionModeCallback as? ActionModeTracker)?.finish()
+  }
+
+  /** Passes every call to `delegate` (when there is one) and keeps the mode that is open. */
+  private class ActionModeTracker(private val delegate: ActionMode.Callback?) : ActionMode.Callback {
+    private var mode: ActionMode? = null
+
+    fun finish() {
+      mode?.finish()
+      mode = null
+    }
+
+    override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+      val created = delegate?.onCreateActionMode(mode, menu) ?: true
+      this.mode = if (created) mode else null
+      return created
+    }
+
+    override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean =
+      delegate?.onPrepareActionMode(mode, menu) ?: false
+
+    override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean =
+      delegate?.onActionItemClicked(mode, item) ?: false
+
+    override fun onDestroyActionMode(mode: ActionMode) {
+      delegate?.onDestroyActionMode(mode)
+      if (this.mode === mode) {
+        this.mode = null
+      }
     }
   }
 

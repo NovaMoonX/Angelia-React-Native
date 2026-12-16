@@ -22,6 +22,11 @@ interface ToastOptions {
   autoDismissMs?: number;
   /** The debug report behind an error toast (`useShowError`); debug users get a "Details" link that opens it. */
   reportId?: string;
+  /**
+   * Close the keyboard on Android so this toast isn't panned off screen (see `addToast`). Errors always do;
+   * set it on an info or warning the person must see while the keyboard is up.
+   */
+  dismissKeyboard?: boolean;
 }
 
 interface ToastItem extends ToastOptions {
@@ -350,7 +355,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     // carries a toast pinned near the top off screen, and the layout tree can't see that pan (measureInWindow
     // reads the same y before and after on RN 0.83), so the toast can't be moved to follow it. An error must be
     // seen: close the keyboard so the window settles and the toast shows. The typed text stays in its field.
-    if (Platform.OS === 'android' && options.type === 'error' && Keyboard.isVisible()) {
+    // An info or warning does the same only when its caller opts in with `dismissKeyboard`.
+    if (
+      Platform.OS === 'android' &&
+      (options.type === 'error' || options.dismissKeyboard) &&
+      Keyboard.isVisible()
+    ) {
       Keyboard.dismiss();
     }
     counterRef.current += 1;
