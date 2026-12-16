@@ -23,27 +23,37 @@ import { ConversationMessage } from '@/components/conversation/ConversationMessa
 import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { ConversationEmptyState } from '@/components/conversation/ConversationEmptyState';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
+import { QuickReactionPopover } from '@/components/conversation/QuickReactionPopover';
+import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { findMediaReactionGroup } from '@/lib/reaction/mediaReaction';
+import { mediaReactionPendingKey } from '@/hooks/useMediaReactionToggle';
+import { hasUserReactedToPost } from '@/lib/post/post.utils';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { selectPostById, selectPostAuthor, selectPostChannel } from '@/store/slices/postsSlice';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { UserProfileModal } from '@/components/UserProfileModal';
+import { VersionLine } from '@/components/VersionLine';
 import { selectMessages, setMessages } from '@/store/slices/conversationSlice';
 import { joinConversation } from '@/store/actions/postActions';
 import { markUserInboxReadForPost, subscribeToMessages } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { normalizeMessageList } from '@/lib/conversation/threadLineage';
-import { isMessageContinuation } from '@/lib/conversation/messageGrouping';
+import { buildConversationRows, type LinearConversationRow } from '@/lib/conversation/linearConversation';
 import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useActionModal } from '@/hooks/useActionModal';
 import { usePostComments } from '@/hooks/usePostComments';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useKeyboardImageInput } from '@/hooks/useKeyboardImageInput';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
+import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { conversationDraftScope } from '@/lib/drafts';
 import { getTierTheme } from '@/lib/conversation/tierTheme';
 import { getColorPair } from '@/lib/channel/channel.utils';
 import { getPostAuthorName, getPostExpiryInfo } from '@/lib/post/post.utils';
@@ -56,24 +66,18 @@ import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import type { Message } from '@/models/types';
 import { editMessage, sendMessage } from '@/store/actions/conversationActions';
 
-type ThreadedConversationRow = {
-  message: Message;
-  depth: number;
-  ancestorIds: string[];
-  rowIndex: number;
-  continuationDepths: number[];
-};
-
 export default function ConversationScreen() {
-  const { postId, from } = useLocalSearchParams<{ postId: string; from?: string }>();
+  // `messageId`: a reply's push or inbox row opens the conversation scrolled to that message.
+  const { postId, from, messageId } = useLocalSearchParams<{ postId: string; from?: string; messageId?: string }>();
   const dispatch = useAppDispatch();
   const router = useRouter();
   const navigation = useNavigation();
   const { theme } = useTheme();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const insets = useSafeAreaInsets();
-  const listRef = useRef<FlashListRef<ThreadedConversationRow>>(null);
+  const listRef = useRef<FlashListRef<LinearConversationRow>>(null);
   const inputRef = useRef<TextInput>(null);
   const isDemo = useAppSelector((state) => state.demo.isActive);
 
@@ -92,10 +96,34 @@ export default function ConversationScreen() {
   const { inputProps: keyboardImageProps } = useKeyboardImageInput(inputRef, imagePicker, !editingMessage);
   const [showMessageActionsHint, setShowMessageActionsHint] = useState(false);
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
-  const [replyDepthWarning, setReplyDepthWarning] = useState<string | null>(null);
+  // `token` changes on every highlight, so tapping the same quote again restarts the tint.
+  const [highlight, setHighlight] = useState<{ id: string; token: number } | null>(null);
+  // FlashList has drawn its first rows (it can't scroll to an index before that).
+  const [listReady, setListReady] = useState(false);
+  // The first snapshot has arrived, so a message missing from the list is gone, not still loading.
+  const [messagesLoaded, setMessagesLoaded] = useState(isDemo);
   const profileUser = profileUserId ? usersMap[profileUserId] ?? null : null;
   const isRoutingToPostRef = useRef(false);
+  // Bumped by each scroll request, on postId change and on unmount: an older request stops there.
+  const scrollRequestRef = useRef(0);
   const normalizedMessages = useMemo(() => normalizeMessageList(messages), [messages]);
+
+  // Unsent text, photos and the reply target stay on this device until sent, emptied or discarded.
+  const { beginSend, clearDraft } = useMessageDraft({
+    userId: isDemo ? null : currentUser?.id,
+    scope: postId ? conversationDraftScope(postId) : null,
+    text: messageText,
+    setText: setMessageText,
+    images: pendingImages,
+    restoreImages: restorePendingImages,
+    replyTo: replyingTo,
+    setReplyTo: setReplyingTo,
+    messages: normalizedMessages,
+    messagesLoaded,
+    paused: !!editingMessage,
+  });
+  // Confirmed with the server that the post is gone: its drafts go too.
+  useClearDraftsWhenPostIsGone(postId);
 
   const goToPostDetails = useCallback(() => {
     if (!postId) {
@@ -128,7 +156,7 @@ export default function ConversationScreen() {
 
   // Access control
   const isHost = post?.authorId === currentUser?.id;
-  const hasReacted = post?.reactions.some((r) => r.userId === currentUser?.id) ?? false;
+  const hasReacted = post && currentUser ? hasUserReactedToPost(post, currentUser.id) : false;
   const canAccessConversation = hasReacted || isHost;
   const isInConversation = post?.conversationEnrollees.includes(currentUser?.id ?? '') ?? false;
 
@@ -138,10 +166,19 @@ export default function ConversationScreen() {
     inboxItemsRef.current = inboxItems;
   }, [inboxItems]);
 
+  // A different conversation on the same screen: its first snapshot hasn't arrived, and nothing
+  // from the previous one (highlight, scroll in flight) carries over.
+  useEffect(() => {
+    setMessagesLoaded(isDemo);
+    setHighlight(null);
+    scrollRequestRef.current += 1;
+  }, [postId, isDemo]);
+
   useEffect(() => {
     if (!postId || isDemo) return;
     const unsub = subscribeToMessages(postId, (msgs) => {
       dispatch(setMessages({ postId, messages: msgs }));
+      setMessagesLoaded(true);
     });
     return unsub;
   }, [postId, dispatch, isDemo]);
@@ -173,128 +210,135 @@ export default function ConversationScreen() {
     });
   }, []);
 
-  const messageDepthById = useMemo(() => {
-    const byId = new Map<string, Message>();
-    normalizedMessages.forEach((message) => {
-      byId.set(message.id, message);
-    });
+  // One linear list in time order; a reply carries a quote of the message it answers.
+  const rows = useMemo(() => buildConversationRows(normalizedMessages), [normalizedMessages]);
+  const rowIndexById = useMemo(() => new Map(rows.map((row, index) => [row.message.id, index])), [rows]);
+  // Read at tap time, so the row renderer doesn't change (and every row re-render) on each snapshot.
+  const rowIndexByIdRef = useRef(rowIndexById);
+  rowIndexByIdRef.current = rowIndexById;
 
-    const depthCache = new Map<string, number>();
-
-    const resolveDepth = (message: Message): number => {
-      if (depthCache.has(message.id)) {
-        return depthCache.get(message.id) ?? 0;
-      }
-      if (message.parentId == null) {
-        depthCache.set(message.id, 0);
-        return 0;
-      }
-
-      const parent = byId.get(message.parentId);
-      if (!parent) {
-        depthCache.set(message.id, 0);
-        return 0;
-      }
-
-      const depth = resolveDepth(parent) + 1;
-      depthCache.set(message.id, depth);
-      return depth;
-    };
-
-    const result: Record<string, number> = {};
-    normalizedMessages.forEach((message) => {
-      result[message.id] = resolveDepth(message);
-    });
-    return result;
-  }, [normalizedMessages]);
-
-  const messageIdsWithReplies = useMemo(() => {
-    const ids = new Set<string>();
-    normalizedMessages.forEach((message) => {
-      if (message.parentId != null) {
-        ids.add(message.parentId);
-      }
-    });
-    return ids;
-  }, [normalizedMessages]);
-
-  // Build threaded display to 2 levels: root -> reply -> reply-to-reply.
-  const threadedMessages = useMemo(() => {
-    const childrenByParent = new Map<string | null, Message[]>();
-
-    normalizedMessages.forEach((message) => {
-      const key = message.parentId ?? null;
-      const siblings = childrenByParent.get(key) ?? [];
-      siblings.push(message);
-      childrenByParent.set(key, siblings);
-    });
-
-    childrenByParent.forEach((siblings) => {
-      siblings.sort((a, b) => {
-        if (a.timestamp === b.timestamp) {
-          return a.id.localeCompare(b.id);
-        }
-        return a.timestamp - b.timestamp;
-      });
-    });
-
-    const rows: Array<Pick<ThreadedConversationRow, 'message' | 'depth' | 'ancestorIds' | 'rowIndex'>> = [];
-    // Row index of each message's last direct reply. An ancestor's line only needs to keep
-    // running through a row if one of its own replies is still below it; running it down to a
-    // deeper descendant leaves a line that ends without reaching any avatar.
-    const lastChildIndexByMessageId = new Map<string, number>();
-
-    const walk = (parentId: string | null, depth: number, ancestorIds: string[]) => {
-      const children = childrenByParent.get(parentId) ?? [];
-
-      children.forEach((child) => {
-        const rowIndex = rows.length;
-        rows.push({
-          message: child,
-          depth,
-          ancestorIds: [...ancestorIds],
-          rowIndex,
-        });
-        if (parentId != null) {
-          lastChildIndexByMessageId.set(parentId, rowIndex);
-        }
-
-        walk(child.id, depth + 1, [...ancestorIds, child.id]);
-      });
-    };
-
-    walk(null, 0, []);
-
-    return rows.map((row) => {
-      const continuationDepths = row.ancestorIds.flatMap((ancestorId, ancestorDepth) => {
-        const lastChildIndex = lastChildIndexByMessageId.get(ancestorId);
-        return lastChildIndex != null && row.rowIndex < lastChildIndex ? [ancestorDepth] : [];
-      });
-
-      return {
-        ...row,
-        continuationDepths,
-      };
-    });
-  }, [normalizedMessages]);
-
-  // Auto-scroll to bottom on new messages
+  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const highlightTokenRef = useRef(0);
   useEffect(() => {
-    if (threadedMessages.length > 0) {
+    return () => {
+      scrollRequestRef.current += 1;
+      if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
+      if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+    };
+  }, []);
+
+  // The list unmounts when there are no rows, and its first draw happens again once it returns.
+  useEffect(() => {
+    if (rows.length === 0) setListReady(false);
+  }, [rows.length]);
+  const handleListLoad = useCallback(() => setListReady(true), []);
+
+  // Every message of the post is in the list (the subscription has no page limit), so a quote's
+  // original is either a row or gone. If it isn't a row, or the list can't scroll to it, say so:
+  // a tap never does nothing.
+  const scrollToMessage = useCallback(async (targetId: string) => {
+    const index = rowIndexByIdRef.current.get(targetId);
+    if (index == null) {
+      addToast({ type: 'warning', title: "Couldn't find that message" });
+      return;
+    }
+    Keyboard.dismiss();
+    const requestId = ++scrollRequestRef.current;
+    if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
+    setHighlight(null);
+
+    const scrollTo = (viewPosition?: number) =>
+      listRef.current?.scrollToIndex({ index, animated: true, viewPosition });
+    let scrolled = true;
+    try {
+      await scrollTo(0.35);
+    } catch {
+      // The row wasn't measured yet: try once more, without the position math that needs it.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      try {
+        await scrollTo();
+      } catch {
+        scrolled = false;
+      }
+    }
+
+    // The scroll has settled (the promise resolves after the animation). A newer request, a
+    // different conversation or leaving the screen supersedes this one.
+    if (requestId !== scrollRequestRef.current) return;
+    if (!scrolled) {
+      addToast({ type: 'warning', title: "Couldn't find that message" });
+      return;
+    }
+    highlightTokenRef.current += 1;
+    setHighlight({ id: targetId, token: highlightTokenRef.current });
+    highlightTimeoutRef.current = setTimeout(() => setHighlight(null), HIGHLIGHT_DURATION_MS);
+  }, [addToast]);
+
+  // A push or inbox row for a reply opens the conversation at that reply. Until it's found (or the
+  // first snapshot says it's gone) the list doesn't jump to the bottom.
+  const pendingTargetIdRef = useRef<string | null>(messageId ?? null);
+  const [pendingTargetCount, setPendingTargetCount] = useState(0);
+  useEffect(() => {
+    pendingTargetIdRef.current = messageId ?? null;
+    setPendingTargetCount((count) => count + 1);
+  }, [messageId, postId]);
+
+  // Auto-scroll to bottom on new messages (declared first: it must see a target the effect below
+  // is about to handle in the same pass, and leave the scrolling to it).
+  useEffect(() => {
+    if (rows.length > 0 && !pendingTargetIdRef.current) {
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
     }
-  }, [threadedMessages.length]);
+  }, [rows.length]);
+
+  useEffect(() => {
+    const targetId = pendingTargetIdRef.current;
+    if (!targetId) return;
+    if (rowIndexById.has(targetId)) {
+      // On first open, wait for the list's first draw: before it nothing is measured to scroll to.
+      if (!listReady) return;
+      pendingTargetIdRef.current = null;
+      scrollTimeoutRef.current = setTimeout(() => void scrollToMessage(targetId), 150);
+      return;
+    }
+    if (!messagesLoaded) return;
+    if (rowIndexById.size === 0) {
+      pendingTargetIdRef.current = null;
+      return;
+    }
+    if (!listReady) return;
+    pendingTargetIdRef.current = null;
+    scrollTimeoutRef.current = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+  }, [rowIndexById, messagesLoaded, pendingTargetCount, scrollToMessage, listReady]);
+
+  // A GIF you add to the last message grows its row below the fold (behind the composer): bring it into view.
+  const lastMessageOwnGifCount = useMemo(() => {
+    const lastMessage = rows[rows.length - 1]?.message;
+    const own = currentUser?.id ? lastMessage?.mediaReactions?.[currentUser.id] : undefined;
+    return own ? Object.keys(own).length : 0;
+  }, [rows, currentUser?.id]);
+  const previousOwnGifCountRef = useRef<{ messageId: string | null; count: number }>({ messageId: null, count: 0 });
+  useEffect(() => {
+    const lastMessageId = rows[rows.length - 1]?.message.id ?? null;
+    const previous = previousOwnGifCountRef.current;
+    previousOwnGifCountRef.current = { messageId: lastMessageId, count: lastMessageOwnGifCount };
+    if (lastMessageId != null && previous.messageId === lastMessageId && lastMessageOwnGifCount > previous.count) {
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+    }
+  }, [lastMessageOwnGifCount, rows]);
 
   const handleSend = useCallback(async () => {
     const editingTarget = editingMessage;
     const imagesToSend = editingTarget ? [] : pendingImages;
     if ((!messageText.trim() && imagesToSend.length === 0) || !postId) return;
     const text = messageText.trim();
+    // A new message's draft goes now (a failed send puts the text back); an edit never was a draft.
+    if (!editingTarget) beginSend();
     setMessageText('');
     clearPendingImages();
     setReplyingTo(null);
     setEditingMessage(null);
-    setReplyDepthWarning(null);
 
     try {
       if (editingTarget) {
@@ -324,15 +368,13 @@ export default function ConversationScreen() {
       if (!editingTarget) {
         setReplyingTo(replyingTo);
       }
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      addToast({
-        type: 'error',
-        title: editingTarget
-          ? `Failed to update: ${errorMessage}`
-          : `Failed to send: ${errorMessage}`,
+      showError({
+        action: editingTarget ? 'update your message' : 'send your message',
+        error: err,
+        context: { postId, messageId: editingTarget?.id ?? null, replyToId: replyingTo?.id ?? null },
       });
     }
-  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages]);
+  }, [messageText, postId, editingMessage, dispatch, addToast, showError, replyingTo, pendingImages, clearPendingImages, restorePendingImages, beginSend]);
 
   const handleJoinConversation = useCallback(async () => {
     if (!postId || !currentUser) return;
@@ -341,10 +383,10 @@ export default function ConversationScreen() {
       await dispatch(
         joinConversation({ postId, userId: currentUser.id }),
       ).unwrap();
-    } catch {
-      addToast({ type: 'error', title: 'Failed to join conversation' });
+    } catch (err) {
+      showError({ action: 'join the conversation', error: err, context: { postId } });
     }
-  }, [postId, currentUser, dispatch, addToast]);
+  }, [postId, currentUser, dispatch, showError]);
 
   const dismissMessageActionsHint = useCallback(() => {
     setShowMessageActionsHint(false);
@@ -352,18 +394,10 @@ export default function ConversationScreen() {
   }, []);
 
   const handleReply = useCallback((message: Message) => {
-    const messageDepth = messageDepthById[message.id] ?? 0;
-    if (messageDepth >= 2) {
-      setReplyingTo(null)
-      setReplyDepthWarning("You can't reply to message this deep in the thread.");
-      return;
-    }
-
     void Haptics.selectionAsync().catch(() => {});
-    setReplyDepthWarning(null);
     setReplyingTo(message);
     setEditingMessage(null);
-  }, [messageDepthById]);
+  }, []);
 
   const handleCancelEditing = useCallback(() => {
     setEditingMessage(null);
@@ -386,10 +420,11 @@ export default function ConversationScreen() {
         destructive: true,
       });
       if (!ok) return;
+      // The draft is given up for the edit, so it isn't back when the edit ends.
+      void clearDraft();
     }
 
     setReplyingTo(null);
-    setReplyDepthWarning(null);
     setEditingMessage(message);
     setMessageText(message.text);
     clearPendingImages();
@@ -398,10 +433,10 @@ export default function ConversationScreen() {
     });
 
     void Haptics.selectionAsync().catch(() => {});
-  }, [confirm, currentUser, editingMessage, messageText, pendingImages, clearPendingImages]);
+  }, [confirm, currentUser, editingMessage, messageText, pendingImages, clearPendingImages, clearDraft]);
 
   const messageActions = useMessageActions({
-    context: { kind: 'conversation', postId: postId ?? '', canReply: true },
+    context: { kind: 'conversation', postId: postId ?? '' },
     currentUserId: currentUser?.id,
     onReply: (message) => {
       dismissMessageActionsHint();
@@ -411,61 +446,71 @@ export default function ConversationScreen() {
       dismissMessageActionsHint();
       void handleStartEdit(message);
     },
-    canReplyToMessage: (message) => (messageDepthById[message.id] ?? 0) < 2,
   });
 
+  const fixtureGifsAllowed = useAreFixtureGifsAllowed();
+  // The GIF reaction whose preview is open, read from the live message so it stays current.
+  const previewedMediaReaction = useMemo(() => {
+    if (!messageActions.mediaPreview) {
+      return null;
+    }
+    const message = rows.find((row) => row.message.id === messageActions.mediaPreview?.messageId)?.message;
+    const group = message
+      ? findMediaReactionGroup(message.mediaReactions, currentUser?.id ?? null, messageActions.mediaPreview.key, fixtureGifsAllowed)
+      : null;
+    return message && group ? { message, group } : null;
+  }, [messageActions.mediaPreview, rows, currentUser?.id, fixtureGifsAllowed]);
+
+  // Row handlers read the latest actions at call time; keeping them out of renderMessage's
+  // dependencies stops every row re-rendering whenever the screen does.
+  const messageActionsRef = useRef(messageActions);
+  messageActionsRef.current = messageActions;
+
+  const showDeletedOriginal = useCallback(() => {
+    Keyboard.dismiss();
+    addToast({ type: 'info', title: 'The original message was deleted' });
+  }, [addToast]);
+
   const renderMessage = useCallback(
-    ({ item, index }: { item: ThreadedConversationRow; index: number }) => {
-      const depth = messageDepthById[item.message.id] ?? 0;
-      const previous = index > 0 ? threadedMessages[index - 1]?.message : null;
-      const hasReplies = messageIdsWithReplies.has(item.message.id);
-      // A burst groups only top-level messages with no thread lines around them: a reply or a
-      // message with replies keeps its avatar, which its lines connect to.
-      const continues = (prev: Message | null | undefined, current: Message | null | undefined) => {
-        return (
-          prev != null &&
-          current != null &&
-          (messageDepthById[current.id] ?? 0) === 0 &&
-          !messageIdsWithReplies.has(current.id) &&
-          !messageIdsWithReplies.has(prev.id) &&
-          isMessageContinuation(prev, current)
-        );
-      };
-      const isContinuation = continues(previous, item.message);
-      const next = threadedMessages[index + 1]?.message;
-      const isFollowedByContinuation = continues(item.message, next);
+    ({ item }: { item: LinearConversationRow }) => {
+      const quote = item.quote;
       return (
         <ConversationMessage
           message={item.message}
-          isThreaded={depth > 0}
-          hasReplies={hasReplies}
-          isContinuation={isContinuation}
-          isFollowedByContinuation={isFollowedByContinuation}
-          continuationDepths={item.continuationDepths}
-          depth={depth}
+          isContinuation={item.isContinuation}
+          quote={quote}
+          onPressQuote={
+            quote?.kind === 'message'
+              ? () => void scrollToMessage(quote.messageId)
+              : quote?.kind === 'deleted'
+                ? showDeletedOriginal
+                : undefined
+          }
+          highlightToken={highlight?.id === item.message.id ? highlight.token : 0}
           currentUserId={currentUser?.id ?? null}
           onSinglePress={() => {
             Keyboard.dismiss();
           }}
-          onOpenActions={() => messageActions.openActions(item.message)}
+          onOpenActions={() => messageActionsRef.current.openActions(item.message)}
           onAvatarPress={() => setProfileUserId(item.message.authorId)}
           onToggleReaction={(emoji) => {
-            void messageActions.toggleReaction(item.message, emoji);
+            void messageActionsRef.current.toggleReaction(item.message, emoji);
           }}
-          onOpenReactionPicker={() => messageActions.openReactionPicker(item.message)}
+          onAddReaction={(anchor) => messageActionsRef.current.openQuickReactions(item.message, anchor)}
+          onOpenMediaReaction={(key) => messageActionsRef.current.openMediaReactionPreview(item.message, key)}
           onRemoveImage={(image) => {
-            void messageActions.removeImage(item.message, image, { confirmed: true });
+            void messageActionsRef.current.removeImage(item.message, image, { confirmed: true });
           }}
           onDeleteMessage={() => {
-            void messageActions.handleDelete(item.message, undefined, { confirmed: true });
+            void messageActionsRef.current.handleDelete(item.message, undefined, { confirmed: true });
           }}
         />
       );
     },
-    [currentUser?.id, messageActions, messageIdsWithReplies, messageDepthById, threadedMessages],
+    [currentUser?.id, highlight, scrollToMessage, showDeletedOriginal],
   );
 
-  const keyExtractor = useCallback((item: ThreadedConversationRow) => item.message.id, []);
+  const keyExtractor = useCallback((item: LinearConversationRow) => item.message.id, []);
 
   // Derive the reply author name
   const replyAuthor = useAppSelector((state) =>
@@ -486,6 +531,7 @@ export default function ConversationScreen() {
         <Button variant="outline" onPress={() => router.replace('/(protected)/feed')}>
           Back to Feed
         </Button>
+        <VersionLine />
       </View>
     );
   }
@@ -566,14 +612,15 @@ export default function ConversationScreen() {
       >
         {/* Message list area */}
         <View style={styles.listContainer}>
-          {threadedMessages.length === 0 ? (
+          {rows.length === 0 ? (
             <ConversationEmptyState isHost={isHost} />
           ) : (
             <FlashList
               ref={listRef}
-              data={threadedMessages}
+              data={rows}
               renderItem={renderMessage}
               keyExtractor={keyExtractor}
+              onLoad={handleListLoad}
               keyboardShouldPersistTaps='handled'
               keyboardDismissMode='none'
               contentContainerStyle={{ paddingBottom: 8 }}
@@ -606,7 +653,7 @@ export default function ConversationScreen() {
             ]}
           >
             {/* Hidden while photos are picked: the strip and input already take the space. */}
-            {showMessageActionsHint && threadedMessages.length > 0 && !replyingTo && !editingMessage && pendingImages.length === 0 && (
+            {showMessageActionsHint && rows.length > 0 && !replyingTo && !editingMessage && pendingImages.length === 0 && (
               <View style={[styles.replyHint, { backgroundColor: theme.muted, borderColor: theme.border }]}>
                 {/* No leading ⋯ icon: the text already says "tap ⋯". */}
                 <Text style={[styles.replyHintText, { color: theme.mutedForeground }]}>
@@ -647,15 +694,6 @@ export default function ConversationScreen() {
                 <Pressable onPress={handleCancelEditing}>
                   <Feather name="x" size={16} color={theme.mutedForeground} />
                 </Pressable>
-              </View>
-            )}
-
-            {replyDepthWarning && (
-              <View style={[styles.replyDepthWarning, { backgroundColor: theme.muted, borderColor: theme.border }]}> 
-                <Feather name="alert-circle" size={13} color={theme.mutedForeground} />
-                <Text style={[styles.replyDepthWarningText, { color: theme.mutedForeground }]}>
-                  {replyDepthWarning}
-                </Text>
               </View>
             )}
 
@@ -736,13 +774,46 @@ export default function ConversationScreen() {
             messageActions.openReactionPicker(messageActions.actionMessage);
           }
         }}
+        onOpenGifPicker={() => {
+          if (messageActions.actionMessage) {
+            messageActions.openGifPicker(messageActions.actionMessage);
+          }
+        }}
+      />
+
+      <QuickReactionPopover
+        visible={messageActions.quickReactionMessage != null}
+        message={messageActions.quickReactionMessage}
+        anchor={messageActions.quickReactionAnchor}
+        currentUserId={currentUser?.id ?? null}
+        onClose={messageActions.closeQuickReactions}
+        onSelectReaction={messageActions.handleSelectQuickReaction}
+        onOpenReactionPicker={messageActions.openFullPickerFromQuickReactions}
+        onOpenGifPicker={messageActions.openGifPickerFromQuickReactions}
       />
 
       <EmojiPicker
         visible={messageActions.emojiPickerMessage != null}
         variant="compact"
         onSelect={(emoji) => messageActions.handleSelectReaction(emoji)}
+        onSelectGif={messageActions.handleSelectGif}
+        initialTab={messageActions.reactionPickerTab}
         onClose={messageActions.closeReactionPicker}
+      />
+
+      <MediaReactionSheet
+        visible={previewedMediaReaction != null}
+        group={previewedMediaReaction?.group ?? null}
+        currentUserId={currentUser?.id ?? null}
+        ownReactions={currentUser?.id ? previewedMediaReaction?.message.mediaReactions?.[currentUser.id] : undefined}
+        onClose={messageActions.closeMediaReactionPreview}
+        pending={previewedMediaReaction != null
+          && messageActions.isMediaReactionPending(mediaReactionPendingKey(previewedMediaReaction.message.id, previewedMediaReaction.group.key))}
+        onToggle={() => {
+          if (previewedMediaReaction) {
+            void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);
+          }
+        }}
       />
 
       <UserProfileModal
@@ -754,6 +825,8 @@ export default function ConversationScreen() {
   );
 }
 
+/** How long a message stays highlighted after a quote or a push leads to it. */
+const HIGHLIGHT_DURATION_MS = 2200;
 const INPUT_BUTTON_SIZE = COMPOSER.buttonSize;
 const IMAGE_BUTTON_WIDTH = COMPOSER.imageButtonWidth;
 const INPUT_ROW_GAP = COMPOSER.rowGap;
@@ -867,20 +940,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   replyHintText: {
-    flex: 1,
-    fontSize: 12,
-  },
-  replyDepthWarning: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginBottom: 8,
-  },
-  replyDepthWarningText: {
     flex: 1,
     fontSize: 12,
   },

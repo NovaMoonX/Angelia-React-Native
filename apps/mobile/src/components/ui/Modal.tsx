@@ -17,9 +17,15 @@ interface ModalProps {
   title: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /**
+   * For a sheet whose body can run short above a pinned footer (large text on a small phone): shows the
+   * scroll indicator and a hairline over the footer, so people can tell there's more and text never
+   * slides under the footer unmarked.
+   */
+  scrollHint?: boolean;
 }
 
-export function Modal({ isOpen, onClose, title, children, footer }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, footer, scrollHint = false }: ModalProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const sheetBottomPadding = useModalSheetPadding(insets.bottom + 16);
@@ -49,12 +55,18 @@ export function Modal({ isOpen, onClose, title, children, footer }: ModalProps) 
                 styles.bodyContent,
                 !footer && { paddingBottom: sheetBottomPadding },
               ]}
-              showsVerticalScrollIndicator={false}
+              showsVerticalScrollIndicator={scrollHint}
             >
               {children}
             </ScrollView>
             {footer ? (
-              <View style={[styles.footer, { paddingBottom: sheetBottomPadding }]}>
+              <View
+                style={[
+                  styles.footer,
+                  { paddingBottom: sheetBottomPadding },
+                  scrollHint && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border, paddingTop: 12 },
+                ]}
+              >
                 {footer}
               </View>
             ) : null}

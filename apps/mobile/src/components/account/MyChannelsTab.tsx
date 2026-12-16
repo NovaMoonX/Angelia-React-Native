@@ -6,6 +6,7 @@ import { ChannelCard } from '@/components/ChannelCard';
 import { ChannelFormModal } from '@/components/ChannelFormModal';
 import { ChannelModal } from '@/components/ChannelModal';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
@@ -30,6 +31,7 @@ import type { Channel } from '@/models/types';
 export function MyChannelsTab() {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const { theme } = useTheme();
 
@@ -132,8 +134,8 @@ export function MyChannelsTab() {
           addToast({ type: 'success', title: "You created your first Circle! 🎉 Time to invite people." });
         }, 5000);
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to create circle' });
+    } catch (err) {
+      showError({ action: 'create your Circle', error: err });
     }
   };
 
@@ -149,8 +151,8 @@ export function MyChannelsTab() {
       addToast({ type: 'success', title: 'Circle updated!' });
       setChannelFormOpen(false);
       setEditingChannel(undefined);
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update circle' });
+    } catch (err) {
+      showError({ action: 'update your Circle', error: err });
     }
   };
 
@@ -164,8 +166,8 @@ export function MyChannelsTab() {
     try {
       await dispatch(deleteCustomChannel(channelId)).unwrap();
       addToast({ type: 'success', title: 'Circle deleted' });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to delete circle' });
+    } catch (err) {
+      showError({ action: 'delete your Circle', error: err, context: { channelId } });
     }
   };
 
@@ -180,8 +182,8 @@ export function MyChannelsTab() {
     try {
       await dispatch(disconnectUser(subscriberId)).unwrap();
       addToast({ type: 'success', title: 'Disconnected' });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to disconnect' });
+    } catch (err) {
+      showError({ action: 'disconnect', error: err, context: { otherUserId: subscriberId } });
     } finally {
       setRemovingSubscriberId(null);
     }
@@ -201,8 +203,8 @@ export function MyChannelsTab() {
         removeChannelSubscriber({ channelId: selectedChannel.id, subscriberId })
       ).unwrap();
       addToast({ type: 'success', title: 'Member removed' });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to remove member' });
+    } catch (err) {
+      showError({ action: 'remove that member', error: err, context: { subscriberId } });
     } finally {
       setRemovingSubscriberId(null);
     }
@@ -232,10 +234,7 @@ export function MyChannelsTab() {
       });
       addToast({ type: 'success', title: `Invite sent to ${firstName}!` });
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to send invite',
-      });
+      showError({ action: 'send your invite', error: err });
     } finally {
       setInvitingCandidateId(null);
     }
@@ -387,8 +386,8 @@ export function MyChannelsTab() {
                   try {
                     await dispatch(refreshChannelInviteCode(selectedChannel.id)).unwrap();
                     addToast({ type: 'success', title: 'Invite code refreshed' });
-                  } catch {
-                    addToast({ type: 'error', title: 'Failed to refresh invite' });
+                  } catch (err) {
+                    showError({ action: 'refresh the invite', error: err, context: { channelId: selectedChannel.id } });
                   }
                 }
               : undefined

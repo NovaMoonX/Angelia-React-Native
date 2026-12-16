@@ -31,6 +31,9 @@ import {
 import { deleteMessageImages } from '@/services/firebase/storage';
 import { deleteKeyboardImageFiles } from '@/lib/message/keyboardImageFiles';
 import { isDemoActive } from './globalActions';
+import { userFacing } from '@/lib/errors/friendlyError';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
+import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 const pendingPrivateNoteReactionKeys = new Set<string>();
 
@@ -64,7 +67,7 @@ export const sendPrivateNoteReply = createAsyncThunk(
     const isParticipant =
       currentUser.id === note.hostId || currentUser.id === note.authorId;
     if (!isParticipant) {
-      return rejectWithValue('Not allowed to reply in this thread');
+      return rejectWithValue(userFacing("You can't reply in this conversation."));
     }
 
     const message: Message = {
@@ -130,7 +133,7 @@ export const sendPrivateNoteReply = createAsyncThunk(
     } catch (err) {
       dispatch(removePrivateNoteThreadMessageOptimistic({ postId, noteId, messageId: message.id }));
       void deleteMessageImages(uploadedImages);
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to send reply');
+      return rejectWithError(err, 'Failed to send reply', rejectWithValue);
     }
   },
 );
@@ -154,7 +157,7 @@ export const editPrivateNoteThreadMessage = createAsyncThunk(
 
     const trimmedText = text.trim();
     if (!trimmedText) {
-      return rejectWithValue('Message text cannot be empty');
+      return rejectWithValue(userFacing('Add a few words before sending.'));
     }
 
     const existingMessages = selectPrivateNoteThreadMessages(state, postId, noteId);
@@ -163,7 +166,7 @@ export const editPrivateNoteThreadMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== currentUser.id) {
-      return rejectWithValue('You can only edit your own messages');
+      return rejectWithValue(userFacing('You can only edit your own messages.'));
     }
 
     const previousText = targetMessage.text;
@@ -178,7 +181,7 @@ export const editPrivateNoteThreadMessage = createAsyncThunk(
       return { postId, noteId, messageId, text: trimmedText };
     } catch (err) {
       dispatch(updatePrivateNoteThreadMessageTextOptimistic({ postId, noteId, messageId, text: previousText }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to edit message');
+      return rejectWithError(err, 'Failed to edit message', rejectWithValue);
     }
   },
 );
@@ -208,7 +211,7 @@ export const togglePrivateNoteThreadMessageReaction = createAsyncThunk(
 
     const reactionKey = `${postId}:${noteId}:${messageId}:${emoji}`;
     if (pendingPrivateNoteReactionKeys.has(reactionKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const previousReactions = targetMessage.reactions ?? {};
@@ -237,7 +240,7 @@ export const togglePrivateNoteThreadMessageReaction = createAsyncThunk(
         messageId,
         reactions: previousReactions,
       }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+      return rejectWithError(err, 'Failed to update reaction', rejectWithValue);
     } finally {
       pendingPrivateNoteReactionKeys.delete(reactionKey);
     }
@@ -262,7 +265,7 @@ export const deletePrivateNoteThreadMessageAction = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== currentUser.id) {
-      return rejectWithValue('You can only delete your own messages');
+      return rejectWithValue(userFacing('You can only delete your own messages.'));
     }
 
     dispatch(removePrivateNoteThreadMessageOptimistic({ postId, noteId, messageId }));
@@ -278,7 +281,7 @@ export const deletePrivateNoteThreadMessageAction = createAsyncThunk(
       return { postId, noteId, messageId };
     } catch (err) {
       dispatch(setPrivateNoteThreadMessages({ postId, noteId, messages: existingMessages }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to delete message');
+      return rejectWithError(err, 'Failed to delete message', rejectWithValue);
     }
   },
 );
@@ -305,7 +308,7 @@ export const removePrivateNoteThreadMessageImage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== currentUser.id) {
-      return rejectWithValue('You can only unsend your own photos');
+      return rejectWithValue(userFacing('You can only unsend your own photos.'));
     }
 
     const previousImages = targetMessage.images ?? [];
@@ -331,7 +334,7 @@ export const removePrivateNoteThreadMessageImage = createAsyncThunk(
       return { postId, noteId, messageId, storagePath };
     } catch (err) {
       dispatch(updatePrivateNoteThreadMessageImagesOptimistic({ postId, noteId, messageId, images: previousImages }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to unsend photo');
+      return rejectWithError(err, 'Failed to unsend photo', rejectWithValue);
     }
   },
 );

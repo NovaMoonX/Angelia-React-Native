@@ -28,6 +28,7 @@ on:
     paths:
       - 'apps/mobile/**'
       - '!apps/mobile/**/*.md'
+      - '!apps/mobile/BETA_UPDATE_NOTES.txt'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -305,6 +306,24 @@ jobs:
           [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
           node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
 
+      # The app config points at the Firebase app files, which aren't in git (EAS's build servers get them from
+      # its environment variables). Both are gitignored, so writing them doesn't put them in an upload. They are
+      # written before anything reads the app config on this runner: the native fingerprint (the ota check below,
+      # and the runtime version `eas update` stamps on an update) hashes them, so without them an `ota` run
+      # computes a fingerprint no store build has. `eas build` also reads the config here before uploading.
+      - name: Write the Firebase app config files
+        if: ${{ steps.mode.outputs.mode == 'build' || steps.mode.outputs.mode == 'ota' }}
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
+            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
+            exit 1
+          }
+          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
+
       # An `ota` PR can only ship if an installed store build runs the same native code: the fingerprint of this
       # commit must match a finished production build on both platforms. If it doesn't (native code changed, or
       # the comparison itself failed), the run fails here rather than publishing an update no device would take.
@@ -361,22 +380,6 @@ jobs:
           echo "✓ eas.json and app.config.js resolve for the production profile"
           npm run release:check-access -- ci
 
-      # `eas build` reads the app config on this runner before uploading, and the config points at the
-      # Firebase app files, which aren't in git (EAS's build servers get them from its environment variables).
-      # Both are gitignored, so writing them here doesn't put them in the upload.
-      - name: Write the Firebase app config files
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
-        env:
-          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
-          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
-        run: |
-          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
-            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
-            exit 1
-          }
-          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
-          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
-
       - name: Build iOS and Android
         id: build
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
@@ -415,7 +418,7 @@ jobs:
 
       # Same version, same native code, and a merge said `ota`: no build. Devices on the production channel download
       # this on a launch and run it from the next one. The bundle is built with EXPO_PUBLIC_OTA_LABEL=<N>, so Account
-      # shows "Version <version> · Update <N>". (Don't create that name in the EAS environment variables.)
+      # shows "Version <version>+<N>". (Don't create that name in the EAS environment variables.)
       # The tag mobile-v<version>-ota.<N> is created and pushed BEFORE the publish, because the tags are the record
       # of which numbers are taken: if the push failed after a successful publish, the next update would reuse N.
       # A failed publish deletes the tag again (locally and on origin) so the number is free for the next run.
@@ -434,7 +437,7 @@ jobs:
           sha7="${GITHUB_SHA::7}"
           subject="${OTA_TITLE:-$(git log -1 --format=%s)}"
           if [ -n "$OTA_REFS" ]; then ref="$OTA_REFS, $sha7"; else ref="$sha7"; fi
-          message="$VERSION update $NUMBER: $subject ($ref)"
+          message="$VERSION+$NUMBER: $subject ($ref)"
 
           rc=0; git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1 || rc=$?
           if [ "$rc" = "0" ]; then
@@ -548,7 +551,7 @@ jobs:
             if [ -n "$MODE" ]; then
               case "$MODE" in
                 build) verb="a release: build and store submission, then the version gate and the mobile-v$VERSION tag" ;;
-                ota) verb="an over-the-air update (no build)"; if [ -n "$NUMBER" ]; then verb="$verb: $VERSION update $NUMBER"; fi ;;
+                ota) verb="an over-the-air update (no build)"; if [ -n "$NUMBER" ]; then verb="$verb: $VERSION+$NUMBER"; fi ;;
                 *) verb="**Pooled for the next release (no build, no update).** Backend changes (rules, indexes, Functions) were still deployed; the JavaScript waits for a version bump, or for a PR labeled ota" ;;
               esac
               if [ "$DRY_RUN" = "true" ]; then echo "- Decision: would do $verb, because $REASON"; else echo "- Decision: $verb, because $REASON"; fi

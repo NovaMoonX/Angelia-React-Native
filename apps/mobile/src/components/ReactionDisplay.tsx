@@ -51,7 +51,8 @@ export function ReactionDisplay({
         style={[
           styles.label,
           {
-            color: currentUserReacted ? theme.primary : theme.foreground,
+            // Neutral text on the tint: the accent is the border and fill (`primary` on its 20% tint is 2.79:1).
+            color: theme.foreground,
             fontWeight: currentUserReacted ? '700' : '500',
           },
         ]}

@@ -20,17 +20,21 @@ describe('planKeyboardImages', () => {
     assert.equal(plan.skippedForRoom + plan.tooLarge + plan.failed, 0);
   });
 
-  it('marks PNG and WebP stickers to keep their format (transparency)', () => {
+  it('passes PNG, WebP and JPEG through unmarked (compressImage decides what to re-encode)', () => {
     const plan = planKeyboardImages(
-      [file({ mimeType: 'image/png', uri: 'file:///a.png' }), file({ mimeType: 'image/webp', uri: 'file:///b.webp' })],
+      [
+        file({ mimeType: 'image/png', uri: 'file:///a.png' }),
+        file({ mimeType: 'image/webp', uri: 'file:///b.webp' }),
+        file({ mimeType: 'image/jpeg', uri: 'file:///c.jpg' }),
+      ],
       { room: 5 },
     );
-    assert.deepEqual(plan.accepted.map((image) => image.preserveFormat), [true, true]);
-  });
-
-  it('lets JPEGs be compressed like picked photos', () => {
-    const plan = planKeyboardImages([file({ mimeType: 'image/jpeg', uri: 'file:///a.jpg' })], { room: 5 });
-    assert.equal(plan.accepted[0].preserveFormat, undefined);
+    assert.deepEqual(plan.accepted.map((image) => image.mimeType), ['image/png', 'image/webp', 'image/jpeg']);
+    assert.deepEqual(plan.accepted.map((image) => Object.keys(image).sort()), [
+      ['fileName', 'height', 'mimeType', 'uri', 'width'],
+      ['fileName', 'height', 'mimeType', 'uri', 'width'],
+      ['fileName', 'height', 'mimeType', 'uri', 'width'],
+    ]);
   });
 
   it('normalises the mime type case', () => {

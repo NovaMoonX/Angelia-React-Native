@@ -242,77 +242,61 @@ service cloud.firestore {
       allow create: if isAuthorOnCreate();
 
       // Only the author can update their post (cannot change authorId)
+      // GIF reactions (`mediaReactions`) are changed only by the dedicated rule below, so an edit
+      // can't rewrite them.
       allow update: if isAuthor()
-        && request.resource.data.authorId == resource.data.authorId;
-
-      // Channel members (non-author) may add or remove their own reaction.
-      // Only the reactions field may change; everything else must stay the same.
-      allow update: if isSignedIn()
-        && isChannelMember(resource.data.channelId)
         && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.conversationEnrollees == resource.data.conversationEnrollees
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt;
+        && optionalFieldUnchanged('mediaReactions');
 
-      // Connected users (non-channel-member) may add or remove their own reaction
-      // on posts in their connection's daily channel.
-      // Only the reactions field may change; everything else must stay the same.
-      allow update: if isConnectedToAuthorDailyChannel()
-        && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.conversationEnrollees == resource.data.conversationEnrollees
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt;
+      // Rule evaluation budget. Firestore stops a request that evaluates more than 1000 expressions
+      // ("maximum of 1000 expressions to evaluate has been reached") and denies it, and it tries every
+      // `allow update` in order until one passes. A Daily Circle subscriber who is also connected to the
+      // Host passes both membership checks, so long field-by-field equality chains here used up the
+      // budget before the last rule (GIF reactions) could return true. So every rule below that is not
+      // the author's starts with one cheap `affectedKeys().hasOnly([...])` guard, which fails fast when
+      // the request touches other fields, and only then checks membership (the costly get()/exists()).
+      // affectedKeys covers fields added, removed and changed, so it is at least as strict as comparing
+      // each field. New update rules follow the same shape.
+      function onlyChangesPostFields(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+      // A member of the post's Circle, or (for a Daily Circle post) someone connected to its Host.
+      function isMemberOrConnectedToAuthor() {
+        return isSignedIn()
+          && (isChannelMember(resource.data.channelId) || isConnectedToAuthorDailyChannel());
+      }
 
-      // Channel members who have reacted may join the conversation
-      // (append themselves to conversationEnrollees) without being the post author.
-      // Only the conversationEnrollees field may change; everything else must stay the same.
-      allow update: if isSignedIn()
-        && isChannelMember(resource.data.channelId)
-        && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.reactions == resource.data.reactions
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt
+      // A member (or, on a Daily Circle post, a connection) may add or remove their own emoji reaction.
+      // Only the reactions field may change.
+      allow update: if onlyChangesPostFields(['reactions'])
+        && isMemberOrConnectedToAuthor();
+
+      // A member (or connection) may join the conversation: append themselves to
+      // conversationEnrollees. Only that field may change.
+      allow update: if onlyChangesPostFields(['conversationEnrollees'])
+        && isMemberOrConnectedToAuthor()
         && request.resource.data.conversationEnrollees is list
         && request.resource.data.conversationEnrollees.size() == resource.data.conversationEnrollees.size() + 1
         && request.resource.data.conversationEnrollees.toSet().hasAll(resource.data.conversationEnrollees.toSet())
         && request.resource.data.conversationEnrollees.hasAny([request.auth.uid]);
 
-      // Connected users (non-channel-member) may join the conversation on posts
-      // in their connection's daily channel (append themselves to conversationEnrollees).
-      // Only the conversationEnrollees field may change; everything else must stay the same.
-      allow update: if isConnectedToAuthorDailyChannel()
-        && request.resource.data.authorId == resource.data.authorId
-        && request.resource.data.channelId == resource.data.channelId
-        && request.resource.data.text == resource.data.text
-        && optionalFieldUnchanged('media')
-        && request.resource.data.timestamp == resource.data.timestamp
-        && optionalFieldUnchanged('lastEditedAt')
-        && request.resource.data.reactions == resource.data.reactions
-        && request.resource.data.status == resource.data.status
-        && optionalFieldUnchanged('tier')
-        && request.resource.data.markedForDeletionAt == resource.data.markedForDeletionAt
-        && request.resource.data.conversationEnrollees is list
-        && request.resource.data.conversationEnrollees.size() == resource.data.conversationEnrollees.size() + 1
-        && request.resource.data.conversationEnrollees.toSet().hasAll(resource.data.conversationEnrollees.toSet())
-        && request.resource.data.conversationEnrollees.hasAny([request.auth.uid]);
+      // GIF reactions: a member (or a connection, on a Daily Circle post) who could react may change
+      // `mediaReactions` and nothing else. The field is keyed by user id (`mediaReactions[uid][gifKey]`),
+      // so a writer may touch only their own key: nobody can rewrite or erase another person's GIFs.
+      // Each person holds at most 10 GIFs and at most 100 people can hold any. Rules can't loop over
+      // a map, so what an entry says is not checked here; the app shows only entries with KLIPY URLs.
+      function isOwnMediaReactionsChange() {
+        let incoming = request.resource.data.get('mediaReactions', null);
+        let own = incoming is map ? incoming.get(request.auth.uid, {}) : null;
+        return incoming is map
+          && incoming.size() <= 100
+          && own is map
+          && own.size() <= 10
+          && incoming.diff(resource.data.get('mediaReactions', {})).affectedKeys().hasOnly([request.auth.uid]);
+      }
+      allow update: if onlyChangesPostFields(['mediaReactions'])
+        && isMemberOrConnectedToAuthor()
+        && isOwnMediaReactionsChange();
 
       // Only the author can delete their post
       allow delete: if isAuthor();
@@ -354,6 +338,7 @@ service cloud.firestore {
           && optionalFieldUnchanged('rootId')
           && optionalFieldUnchanged('grandparentId')
           && optionalFieldUnchanged('images')
+          && optionalFieldUnchanged('mediaReactions')
           && request.resource.data.reactions == resource.data.reactions;
 
         // Message authors may unsend photos/GIFs: `images` may only shrink to a strict subset of
@@ -370,6 +355,7 @@ service cloud.firestore {
           && optionalFieldUnchanged('rootId')
           && optionalFieldUnchanged('grandparentId')
           && request.resource.data.reactions == resource.data.reactions
+          && optionalFieldUnchanged('mediaReactions')
           && resource.data.get('images', null) is list
           && request.resource.data.get('images', null) is list
           && request.resource.data.images.size() < resource.data.images.size()
@@ -377,18 +363,19 @@ service cloud.firestore {
           // A photo-only message keeps at least one photo (delete the message instead).
           && (request.resource.data.text != '' || request.resource.data.images.size() > 0);
 
-        // Conversation participants may toggle reactions on a message.
-        allow update: if isSignedIn()
+        // Conversation participants may toggle reactions on a message. Only `reactions` may change.
+        // The cheap affectedKeys guard goes first so the membership lookups below run only for a
+        // request that really is a reaction (see the evaluation budget note on the post rules).
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && isSignedIn()
+          && canReadConversationMessage();
+
+        // GIF reactions on a message: a conversation participant may change only their own key of
+        // `mediaReactions` (see the post rule above).
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mediaReactions'])
+          && isSignedIn()
           && canReadConversationMessage()
-          && request.resource.data.id == resource.data.id
-          && request.resource.data.authorId == resource.data.authorId
-          && request.resource.data.text == resource.data.text
-          && request.resource.data.timestamp == resource.data.timestamp
-          && request.resource.data.parentId == resource.data.parentId
-          && optionalFieldUnchanged('isSystem')
-          && optionalFieldUnchanged('rootId')
-          && optionalFieldUnchanged('grandparentId')
-          && optionalFieldUnchanged('images');
+          && isOwnMediaReactionsChange();
 
         allow delete: if isSignedIn()
           && request.auth.uid == resource.data.authorId
@@ -468,6 +455,7 @@ service cloud.firestore {
             && request.resource.data.parentId == resource.data.parentId
             && optionalFieldUnchanged('isSystem')
             && optionalFieldUnchanged('images')
+            && optionalFieldUnchanged('mediaReactions')
             && request.resource.data.reactions == resource.data.reactions;
 
           // The author may unsend photos/GIFs: `images` may only shrink to a strict subset.
@@ -480,6 +468,7 @@ service cloud.firestore {
             && request.resource.data.timestamp == resource.data.timestamp
             && request.resource.data.parentId == resource.data.parentId
             && optionalFieldUnchanged('isSystem')
+            && optionalFieldUnchanged('mediaReactions')
             && request.resource.data.reactions == resource.data.reactions
             && resource.data.get('images', null) is list
             && request.resource.data.get('images', null) is list
@@ -488,15 +477,11 @@ service cloud.firestore {
           // A photo-only message keeps at least one photo (delete the message instead).
           && (request.resource.data.text != '' || request.resource.data.images.size() > 0);
 
-          allow update: if isSignedIn()
-            && isPrivateNoteParticipant()
-            && request.resource.data.id == resource.data.id
-            && request.resource.data.authorId == resource.data.authorId
-            && request.resource.data.text == resource.data.text
-            && request.resource.data.timestamp == resource.data.timestamp
-            && request.resource.data.parentId == resource.data.parentId
-            && optionalFieldUnchanged('isSystem')
-            && optionalFieldUnchanged('images');
+          // A participant (the Host or the note's author) may toggle reactions: only `reactions` may
+          // change. The affectedKeys guard goes first so the get() lookups run only for a reaction.
+          allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+            && isSignedIn()
+            && isPrivateNoteParticipant();
 
           allow delete: if isSignedIn()
             && request.auth.uid == resource.data.authorId
@@ -685,6 +670,76 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.requesterId == request.auth.uid;
       allow read, update, delete: if false;
+    }
+
+    // Account deletion requests — one per person, keyed by their uid. The person asks for deletion
+    // (create), may take it back while it is still 'requested', and may ask again after cancelling.
+    // 'processing' and 'deleted' are written only by the Admin SDK (scripts/accountDeletion.ts), which
+    // bypasses these rules, so nobody can cancel once deletion has started. Never deletable by clients.
+    match /accountDeletionRequests/{userId} {
+      function isRequestFieldsShape() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['status', 'requestedAt', 'platform', 'appVersion', 'cancelledAt', 'processedAt'])
+          // The client's clock, but not by more than 24 hours either way: wide enough for a phone
+          // with a wrong clock (a tighter bound would lock those people out of ever asking), and
+          // still too narrow to backdate the 14-day clock by weeks or set it in the future.
+          && data.requestedAt is int
+          && data.requestedAt > request.time.toMillis() - 86400000
+          && data.requestedAt < request.time.toMillis() + 86400000
+          && data.platform in ['ios', 'android']
+          && data.appVersion is string
+          && data.appVersion.size() < 32
+          && data.cancelledAt == null
+          && data.processedAt == null;
+      }
+
+      allow read: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && isRequestFieldsShape()
+        && request.resource.data.status == 'requested';
+
+      // Cancel: only 'requested' -> 'cancelled', touching nothing but status and cancelledAt.
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && resource.data.status == 'requested'
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.cancelledAt is int
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']);
+
+      // Ask again after cancelling: 'cancelled' -> 'requested' with a fresh request.
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && resource.data.status == 'cancelled'
+        && isRequestFieldsShape()
+        && request.resource.data.status == 'requested';
+
+      allow delete: if false;
+    }
+
+    // The admin: this email, signed in and verified, or the `admin` custom claim. Mirrors ADMIN_EMAIL in
+    // src/lib/debugProfiles/debugProfiles.ts and apps/web/src/lib/admin.ts; change all three together.
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('admin', false) == true
+        || (request.auth.token.get('email', '') == 'nova@moondreams.dev'
+          && request.auth.token.get('email_verified', false) == true)
+      );
+    }
+
+    // Debug users: emails whose owners see the full report behind an error (src/lib/debugProfiles).
+    // Only the admin lists, adds and removes them (the website's /admin page). A signed-in person may read
+    // only their own entry, and only with a verified email, so nobody learns who else is listed.
+    match /debugProfiles/{emailLower} {
+      allow read: if isAdmin();
+      allow get: if isSignedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && emailLower == request.auth.token.get('email', '').lower();
+      allow create, update: if isAdmin()
+        && emailLower == emailLower.lower()
+        && request.resource.data.keys().hasOnly(['email', 'addedAt', 'addedBy'])
+        && request.resource.data.email == emailLower
+        && request.resource.data.addedAt is int
+        && request.resource.data.addedBy == request.auth.uid;
+      allow delete: if isAdmin();
     }
 
     // Default: deny all reads and writes not explicitly allowed above.

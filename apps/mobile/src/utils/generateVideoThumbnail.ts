@@ -78,3 +78,50 @@ export async function generateVideoThumbnailFileUri(
     player.release();
   }
 }
+
+export interface LocalVideoInfo {
+  /** `file://` JPEG, or null when the video couldn't be opened. */
+  thumbnailUri: string | null;
+  /** Length in seconds as the player reads it, or null when it couldn't say. */
+  durationSeconds: number | null;
+}
+
+/** A video that never reaches readyToPlay is treated as unreadable after this long. */
+const READ_VIDEO_TIMEOUT_MS = 20000;
+
+/**
+ * Opens a local video once and returns its thumbnail and length. Used where the picker or
+ * recorder may not report a duration (some Android originals), so a clip that can't be opened
+ * is caught before it is attached.
+ */
+export async function readLocalVideo(uri: string): Promise<LocalVideoInfo> {
+  if (!uri) return { thumbnailUri: null, durationSeconds: null };
+  const player = createVideoPlayer(uri);
+  try {
+    await Promise.race([
+      waitForPlayerReady(player),
+      new Promise<void>((_, reject) => {
+        setTimeout(() => reject(new Error('Video took too long to open')), READ_VIDEO_TIMEOUT_MS);
+      }),
+    ]);
+    const durationSeconds = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : null;
+    let thumbnailUri: string | null = null;
+    try {
+      const thumbnails = await player.generateThumbnailsAsync(0, { maxWidth: 640 });
+      const thumbnail = thumbnails[0];
+      if (thumbnail) {
+        const ctx = ImageManipulator.manipulate(thumbnail);
+        const imageRef = await ctx.renderAsync();
+        const result = await imageRef.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
+        thumbnailUri = result.uri;
+      }
+    } catch {
+      thumbnailUri = null;
+    }
+    return { thumbnailUri, durationSeconds };
+  } catch {
+    return { thumbnailUri: null, durationSeconds: null };
+  } finally {
+    player.release();
+  }
+}

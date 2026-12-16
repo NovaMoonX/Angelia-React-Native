@@ -16,9 +16,6 @@ const ACCEPTED_MIME_TYPES = new Set([
   'image/heif',
 ]);
 
-/** Types whose JPEG re-encode would lose something (GIF animation is handled by `isGifMimeType`). */
-const TRANSPARENT_MIME_TYPES = new Set(['image/png', 'image/webp']);
-
 export interface KeyboardImagesPlan {
   /** What goes into the composer, in the order received, at most `room`. */
   accepted: PendingMessageImage[];
@@ -34,9 +31,8 @@ export interface KeyboardImagesPlan {
  * Turns what the native module reported into composer attachments, the same shape the photo
  * picker produces: limits first (type, size, then how many fit), nothing silently dropped.
  *
- * Stickers and other PNG/WebP files are marked `preserveFormat` so the send thunk uploads them as
- * they are: re-encoding as JPEG would turn their transparent background black. GIFs are never
- * re-encoded either way.
+ * Nothing is marked for the upload: `compressImage` keeps GIFs, animated WebP and anything with
+ * transparency (stickers) as they are and only re-encodes opaque stills.
  */
 export function planKeyboardImages(
   files: KeyboardImageFile[],
@@ -70,7 +66,6 @@ export function planKeyboardImages(
       height: hasSize ? file.height : FALLBACK_DIMENSION,
       mimeType,
       fileName: null,
-      ...(TRANSPARENT_MIME_TYPES.has(mimeType) ? { preserveFormat: true } : {}),
     });
   }
 

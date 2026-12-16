@@ -4,9 +4,10 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { VersionLine } from '@/components/VersionLine';
 import { Card } from '@/components/ui/Card';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { navigateBackFromEntry } from '@/lib/navigation/entryNavigation.utils';
@@ -18,7 +19,7 @@ export default function ConnectionRequestScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -45,9 +46,9 @@ export default function ConnectionRequestScreen() {
     setResult(optimisticResult);
     try {
       await dispatch(respondToConnectionRequest({ requestId: request.id, accept })).unwrap();
-    } catch {
+    } catch (err) {
       setResult(null);
-      addToast({ type: 'error', title: 'Something went wrong. Try again!' });
+      showError({ action: 'respond to that request', error: err, context: { requestId: request.id } });
     } finally {
       setLoading(false);
     }
@@ -126,6 +127,7 @@ export default function ConnectionRequestScreen() {
               View Notifications
             </Button>
           </View>
+          <VersionLine />
         </View>
       </>
     );

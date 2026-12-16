@@ -310,7 +310,9 @@ the Circle you want to test.
 ### Scenario H — Comment Reply (someone replied to your conversation message)
 
 You should receive this when another member replies directly to one of your
-messages in a post conversation. Tapping routes to that post's conversation.
+messages in a post conversation. Tapping routes to that post's conversation,
+scrolled to the reply (`messageId`; leave it out, as older app versions do, and it
+opens at the bottom).
 
 ```json
 {
@@ -324,6 +326,7 @@ messages in a post conversation. Tapping routes to that post's conversation.
   "createdAt": 1713484800000,
   "postId": "YOUR_POST_ID",
   "parentMessageId": "YOUR_MESSAGE_ID",
+  "messageId": "ID_OF_THE_REPLY_MESSAGE",
   "senderFirstName": "Taylor",
   "senderLastName": "Test",
   "messagePreview": "Totally agree with this point"
@@ -363,9 +366,14 @@ you own.
   "postId": "YOUR_POST_ID",
   "reactorFirstName": "Riley",
   "reactorLastName": "Test",
-  "emoji": "🔥"
+  "emoji": "🔥",
+  "mediaKind": null
 }
 ```
+
+**GIF variant:** the same document with `"emoji": "🖼️"` and `"mediaKind": "gif"`. The push body reads
+"Riley reacted with a GIF" and the inbox item keeps `emoji: "🖼️"` (so version 1.0.10 still shows it).
+Documents without `mediaKind` (from older app versions) are read as emoji reactions.
 
 > **Cooldown behavior:** reaction pushes are throttled for 10 minutes per
 > `targetUserId + actorId + postId`. If you create another `post_reaction`
@@ -414,6 +422,25 @@ you own.
 After the Cloud Function runs (usually within 1–2 seconds), the document will
 be **automatically deleted** from the `notifications` collection. If the doc
 persists, check the Cloud Function logs in Firebase Console → Functions → Logs.
+
+---
+
+## Badge and clearing pushes from the tray
+
+What to expect after any scenario above:
+
+| What | When |
+|---|---|
+| **iOS badge** | Every push sets `aps.badge` to the recipient's unread inbox count (`userInbox/{uid}/items` with `readAt == null`, at least 1). While Angelia runs it re-sets the badge to the unread items it shows (bell + Post activity) whenever that changes and on every return to the foreground. It waits until the inbox, posts and circles have loaded, so a launch doesn't zero it. The server's count can be higher than the app's (ghost unread items it doesn't show) until the app next runs. Signing out clears it. Android sends no number: the launcher's dot follows the tray. |
+| **A push leaves the tray** | When you open what it's about in the app (post, conversation, private note, request), when its inbox item is read anywhere (this phone, another device, "Mark all seen"), on opening the bell or Post activity (pushes for the items that screen is showing), and on sign-out. An item read before the push arrived doesn't clear it (an inbox item is reused and reset to unread by each new event on the same thing). |
+| **Can't be done** | Swiping a push away in Notification Center doesn't tell the app, so the item stays unread in the bell and in the badge until it's opened or marked seen. Reading on another device clears this phone's tray the next time Angelia is open here. |
+
+**Check a payload:** the Functions emulator log or `messaging.sendEachForMulticast` input should show
+`apns.payload.aps.badge: <n>` and `android.notification.tag: "angelia:type=<type>&postId=…&n=<notification id>"`.
+The tag is how the app finds an Android push the FCM SDK posted in the background, which doesn't expose its data.
+
+**iOS simulator:** `xcrun simctl push booted com.angelia.app .maestro/push/stale-badge.apns` sets the badge to 7
+(a stale value); bring Angelia to the foreground and back to the home screen → the badge shows the real unread count.
 
 ---
 

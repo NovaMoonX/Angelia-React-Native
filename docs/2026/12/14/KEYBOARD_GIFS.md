@@ -1,6 +1,6 @@
 # Keyboard GIFs, stickers and pasted images in messages
 
-Branch: `feature/keyboard-gifs`. Testing: [apps/mobile/TESTING.md → Feature 15](../../../../apps/mobile/TESTING.md#feature-15-keyboard-gifs-stickers-and-pasted-images). Builds on [Photos and GIFs in Messages](../02/MESSAGE_IMAGES.md). **Native change: ships in the next store build (1.0.11), not over the air.**
+Branch: `feature/keyboard-gifs`. Testing: [apps/mobile/TESTING.md → Feature 26](../../../../apps/mobile/TESTING.md#feature-26-keyboard-gifs-stickers-and-pasted-images). Builds on [Photos and GIFs in Messages](../02/MESSAGE_IMAGES.md). **Native change: ships in the next store build (1.0.11), not over the air.**
 
 ## The report
 
@@ -51,7 +51,7 @@ The native side only accepts `content://` URIs and trusts the type the owning pr
 | `src/hooks/useKeyboardImageInput.ts` | Attach, receive, limits, toasts |
 | `src/lib/message/keyboardImages.ts` (+ `__tests__/keyboardImages.test.ts`) | Native result to `PendingMessageImage`, limits |
 | `src/hooks/useMessageImagePicker.ts` | `addPending`, `getRoom` |
-| `src/lib/message/messageImageUpload.ts`, `PendingMessageImage.preserveFormat` | PNG/WebP stickers upload without the JPEG re-encode |
+| `src/lib/message/messageImageUpload.ts` | Uses `compressImage`'s result (file and type); it keeps GIFs and transparent stickers as they are, so keyboard images need no special flag |
 | `src/app/(protected)/conversation.tsx`, `private-note-thread/[postId]/[noteId].tsx` | Composer wiring (`useKeyboardImageInput`, `onLayout` on the `TextInput`) |
 
 ## Post composer (recommendation, not built)
@@ -68,4 +68,4 @@ Store build only (native module). No Firestore, Storage or Functions changes. Th
 
 ## Not verified yet
 
-Written without running a device build (no simulators or emulators were available). It needs a device check on Gboard (GIF, sticker, image), the private-note thread, and iPhone paste: see Feature 15 in `TESTING.md`.
+Written without running a device build (no simulators or emulators were available). It needs a device check on Gboard (GIF, sticker, image), the private-note thread, and iPhone paste: see Feature 26 in `TESTING.md`.

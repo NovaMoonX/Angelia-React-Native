@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { generateChannelInviteLink } from '@/lib/channel/channel.utils';
 import { completeTask } from '@/store/actions/taskActions';
@@ -70,6 +71,7 @@ export default function TasksScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -83,13 +85,13 @@ export default function TasksScreen() {
       try {
         await dispatch(completeTask(task.id)).unwrap();
         addToast({ type: 'success', title: 'Task done! ✅' });
-      } catch {
-        addToast({ type: 'error', title: 'Could not complete task. Try again.' });
+      } catch (err) {
+        showError({ action: 'complete that task', error: err, context: { taskId: task.id } });
       } finally {
         setLoadingId(null);
       }
     },
-    [dispatch, addToast],
+    [dispatch, addToast, showError],
   );
 
   const handleShareInvite = useCallback(
@@ -106,13 +108,18 @@ export default function TasksScreen() {
           message: `Join my "${channel.name}" Circle on Angelia! 🎉\n\n${inviteLink}\n\nInvite code: ${channel.inviteCode}`,
           title: `Join ${channel.name} on Angelia`,
         });
-        // Mark done after a successful share attempt
-        await dispatch(completeTask(task.id)).unwrap();
       } catch {
         // User cancelled share — no-op
+        return;
+      }
+      // Mark done after a successful share attempt; this one failing is not a cancel, so say so.
+      try {
+        await dispatch(completeTask(task.id)).unwrap();
+      } catch (err) {
+        showError({ action: 'mark that task done', error: err, context: { taskId: task.id } });
       }
     },
-    [channels, dispatch, addToast],
+    [channels, dispatch, addToast, showError],
   );
 
   /** Handles the primary CTA for non-invite tasks (navigates to the relevant screen). */

@@ -37,8 +37,16 @@ export default function DataDeletion() {
         {/* Delete account */}
         <Section title='How to Request Account Deletion'>
           <p>
-            To request full deletion of your Angelia account and all associated data, send an email
-            to:
+            <strong>In the app:</strong> open <strong>Account</strong>, tap{' '}
+            <strong>Delete account</strong>, read what will be deleted, and confirm. Your request is
+            saved and shown in Account, and you can cancel it there until we start. Angelia keeps
+            working as usual in the meantime. We will delete your account and everything in it
+            within <strong>14 days</strong> of your request. We&apos;ll email you to confirm before
+            anything is deleted.
+          </p>
+          <p>
+            <strong>By email:</strong> if you can&apos;t open the app, or no longer have it, send an
+            email to:
           </p>
           <div className='rounded-lg border border-foreground/10 bg-foreground/[0.03] p-4 space-y-1'>
             <p className='font-medium text-foreground'>Email</p>
@@ -52,8 +60,8 @@ export default function DataDeletion() {
             </p>
             <p className='text-sm text-foreground/60'>
               Subject: <strong>Account Deletion Request</strong> — include the email address
-              associated with your Angelia account. We will process your request within{' '}
-              <strong>30 days</strong>.
+              associated with your Angelia account. We will confirm it&apos;s you, then delete your
+              account within <strong>14 days</strong>.
             </p>
           </div>
         </Section>
@@ -62,13 +70,16 @@ export default function DataDeletion() {
         <Section title='What Data Is Deleted'>
           <p>
             When your account is deleted, the following data is <strong>permanently removed</strong>{' '}
-            from our systems within <strong>30 days</strong>:
+            from our systems within <strong>14 days</strong> of your request:
           </p>
           <ul className='list-disc list-inside space-y-1'>
             <li>Your profile (name, email address, profile photo, bio)</li>
-            <li>All posts and media (photos, videos) you have shared in any Circle</li>
-            <li>All private messages and conversations</li>
-            <li>Your Circle memberships and any Circles you hosted</li>
+            <li>All posts and media (photos, videos, voice recordings) you have shared in any Circle</li>
+            <li>Your messages, private notes and reactions, including those on other people&apos;s posts</li>
+            <li>
+              Your Circle memberships, and any Circles you host (a deleted Circle takes with it
+              what its members posted there)
+            </li>
             <li>Connection relationships with other users</li>
             <li>Push notification tokens linked to your account</li>
             <li>Any feedback or support submissions</li>
@@ -122,7 +133,7 @@ export default function DataDeletion() {
           </ul>
           <p>
             We do <strong>not</strong> retain your name, email, profile content, or any
-            identifiable information after the 30-day deletion window has passed.
+            identifiable information after the 14-day deletion window has passed.
           </p>
         </Section>
 

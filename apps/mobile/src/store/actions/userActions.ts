@@ -13,6 +13,7 @@ import { setCurrentUser, updateCurrentUser, updateCurrentUserStatus } from '@/st
 import type { EmojiSkinTone, NewUser, UpdateUserProfileData, UserStatus, User } from '@/models/types';
 import type { RootState } from '@/store';
 import { isDemoActive } from './globalActions';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 export const fetchUserProfile = createAsyncThunk(
   'auth/fetchUserProfile',
@@ -72,7 +73,7 @@ export const saveProfile = createAsyncThunk(
       dispatch(updateCurrentUser(stateUpdate));
       return data;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -97,7 +98,7 @@ export const saveStatus = createAsyncThunk(
       dispatch(updateCurrentUserStatus(status));
       return status;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -127,7 +128,7 @@ export const saveEmojiSkinTone = createAsyncThunk(
       return emojiSkinTone;
     } catch (err) {
       dispatch(updateCurrentUser({ emojiSkinTone: previous }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -158,7 +159,7 @@ export const saveLastSeenWhatsNewVersion = createAsyncThunk(
       return version;
     } catch (err) {
       dispatch(updateCurrentUser({ lastSeenWhatsNewVersion: previous }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -183,7 +184,7 @@ export const clearStatus = createAsyncThunk(
       dispatch(updateCurrentUserStatus(null));
       return null;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -221,7 +222,7 @@ export const uploadAndSaveAvatar = createAsyncThunk(
       dispatch(updateCurrentUser({ avatarUrl: downloadUrl }));
       return downloadUrl;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );

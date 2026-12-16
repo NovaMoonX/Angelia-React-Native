@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
@@ -16,8 +16,12 @@ import { Textarea } from '@/components/ui/Textarea';
 import { NowStatusModal } from '@/components/NowStatusModal';
 import { WhatsNewHistoryModal } from '@/components/account/WhatsNewHistoryModal';
 import { AppVersionFooter } from '@/components/account/AppVersionFooter';
+import { AccountDeletionStatusCard } from '@/components/account/AccountDeletionStatusCard';
+import { useAccountDeletionRequest } from '@/hooks/useAccountDeletionRequest';
 import { useAuth } from '@/hooks/useAuth';
+import { useCanSeeDebugDetails } from '@/hooks/useCanSeeDebugDetails';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { exitDemoMode } from '@/store/actions/demoActions';
@@ -28,12 +32,20 @@ import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
 import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
 import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { formatExactExpiry } from '@/lib/timeUtils';
+import { openPrivacyPolicy } from '@/lib/privacyPolicy';
 
-export function AccountTab() {
+interface AccountTabProps {
+  /** Called when a new deletion request appears (none or cancelled, then requested), so the screen can scroll its new status card into view. */
+  onDeletionRequested?: () => void;
+}
+
+export function AccountTab({ onDeletionRequested }: AccountTabProps) {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { signOut, exitDemo } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
+  const canSeeDebugDetails = useCanSeeDebugDetails();
   const { theme } = useTheme();
 
   const isDemo = useAppSelector((state) => state.demo.isActive);
@@ -52,6 +64,20 @@ export function AccountTab() {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
 
   const feedbackFormUrl = mobileAppConfig?.feedbackForm.url ?? BETA_FEEDBACK_FORM_URL;
+  const { request: deletionRequest, loaded: deletionLoaded, pendingSync: deletionPendingSync } = useAccountDeletionRequest(isDemo ? null : currentUser?.id ?? null);
+  const hasActiveDeletionRequest = deletionRequest?.status === 'requested' || deletionRequest?.status === 'processing';
+
+  // The request is sent from the Delete screen, so Account is still scrolled where it was left and the new card would be cut off.
+  const deletionStatus = deletionRequest?.status ?? null;
+  const previousDeletionStatus = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!deletionLoaded) return;
+    const previous = previousDeletionStatus.current;
+    previousDeletionStatus.current = deletionStatus;
+    // `undefined` is the first answer: a request that was already there on arrival needs no scroll.
+    if (previous === undefined) return;
+    if (deletionStatus === 'requested' && (previous === null || previous === 'cancelled')) onDeletionRequested?.();
+  }, [deletionLoaded, deletionStatus, onDeletionRequested]);
 
   if (!currentUser) return null;
 
@@ -126,8 +152,8 @@ export function AccountTab() {
           }, 5000);
         }
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update profile' });
+    } catch (err) {
+      showError({ action: 'update your profile', error: err });
     }
   };
 
@@ -141,8 +167,8 @@ export function AccountTab() {
         await signOut();
         router.replace('/');
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to sign out' });
+    } catch (err) {
+      showError({ action: 'sign you out', error: err });
     }
   };
 
@@ -159,8 +185,8 @@ export function AccountTab() {
           addToast({ type: 'success', title: "You set your first status! 🎉 Your people can see it." });
         }, 5000);
       }
-    } catch {
-      addToast({ type: 'error', title: 'Failed to set status' });
+    } catch (err) {
+      showError({ action: 'set your status', error: err });
     }
   };
 
@@ -169,8 +195,8 @@ export function AccountTab() {
       await dispatch(clearStatus()).unwrap();
       addToast({ type: 'success', title: 'Status cleared' });
       setStatusModalOpen(false);
-    } catch {
-      addToast({ type: 'error', title: 'Failed to clear status' });
+    } catch (err) {
+      showError({ action: 'clear your status', error: err });
     }
   };
 
@@ -187,11 +213,20 @@ export function AccountTab() {
     }
   };
 
+  const handleOpenPrivacyPolicy = async () => {
+    const result = await openPrivacyPolicy();
+    if (result === 'copied') {
+      addToast({ type: 'success', title: 'Could not open link, so we copied it for you.' });
+    } else if (result === 'failed') {
+      addToast({ type: 'error', title: 'Could not open or copy the privacy policy link right now.' });
+    }
+  };
+
   const handleChooseSkinTone = async (tone: EmojiSkinTone | null) => {
     try {
       await dispatch(saveEmojiSkinTone(tone)).unwrap();
-    } catch {
-      addToast({ type: 'error', title: "Couldn't save your skin tone. Try again?" });
+    } catch (err) {
+      showError({ action: 'save your skin tone', error: err });
     }
   };
 
@@ -201,6 +236,11 @@ export function AccountTab() {
 
   return (
     <>
+      {/* First thing on the tab: it is the only way to cancel and it holds the 14-day clock. Not in demo mode: a demo isn't a real account. */}
+      {isDemo || !hasActiveDeletionRequest || !deletionRequest ? null : (
+        <AccountDeletionStatusCard uid={currentUser.id} request={deletionRequest} pendingSync={deletionPendingSync} style={styles.deletionStatusCard} />
+      )}
+
       <Card style={styles.profileCard}>
         <View style={styles.profileHeader}>
           <View style={styles.avatarWrapper}>
@@ -381,24 +421,66 @@ export function AccountTab() {
             </View>
           </Button>
         )}
-        <Button variant="destructive" textStyle={{ flex: 1 }} style={styles.bottomButton} onPress={handleSignOut}>
+        {/* Neutral outline, so "leave" reads apart from the orange actions above; red is kept for deleting the account. */}
+        <Button
+          variant="outline"
+          textStyle={{ flex: 1, color: theme.foreground }}
+          style={{ ...styles.bottomButton, borderColor: theme.border }}
+          onPress={handleSignOut}
+        >
           Sign Out
         </Button>
       </View>
 
-      {/* A light row rather than a fourth full button: opened rarely. The version sits just below
-          (AppVersionFooter), handy for beta feedback. */}
+      {/* Light rows rather than more full buttons: opened rarely. */}
+      <Pressable
+        onPress={() => { void handleOpenPrivacyPolicy(); }}
+        accessibilityRole="link"
+        accessibilityLabel="Privacy policy"
+        style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>Privacy policy</Text>
+        <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
+      </Pressable>
+      {/* Debug users only: the errors shown since the app opened, each with its copyable report. */}
+      {canSeeDebugDetails ? (
+        <Pressable
+          onPress={() => {
+            router.push('/(protected)/error-reports');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Error reports"
+          style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>Error reports</Text>
+          <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
+        </Pressable>
+      ) : null}
+      {/* The version sits just below What's new (AppVersionFooter), handy for beta feedback. */}
       <Pressable
         onPress={() => setWhatsNewOpen(true)}
         accessibilityRole="button"
         accessibilityLabel="What's new"
-        style={({ pressed }) => [styles.whatsNewRow, { opacity: pressed ? 0.6 : 1 }]}
+        style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
       >
-        <Text style={[styles.whatsNewRowText, { color: theme.mutedForeground }]}>What's new</Text>
+        <Text style={[styles.footerRowText, { color: theme.mutedForeground }]}>What's new</Text>
         <Feather name="chevron-right" size={14} color={theme.mutedForeground} />
       </Pressable>
-      {/* Tucked under the What's new row so the two read as one footer. */}
-      <AppVersionFooter style={{ marginTop: -10, paddingTop: 0 }} />
+      {/* Starts where the What's new row ends, so its long-press area never sits on that row's tap area. */}
+      <AppVersionFooter style={{ marginTop: 0, paddingTop: 0 }} />
+
+      {/* Not in demo mode: a demo isn't a real account. Once requested, the row gives way to the status card at the top. */}
+      {isDemo || hasActiveDeletionRequest ? null : (
+        <Pressable
+          onPress={() => router.push('/(protected)/delete-account')}
+          accessibilityRole="button"
+          accessibilityLabel="Delete account"
+          style={({ pressed }) => [styles.footerRow, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={[styles.footerRowText, { color: theme.destructive }]}>Delete account</Text>
+          <Feather name="chevron-right" size={14} color={theme.destructive} />
+        </Pressable>
+      )}
 
       <WhatsNewHistoryModal visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
 
@@ -414,18 +496,18 @@ export function AccountTab() {
 }
 
 const styles = StyleSheet.create({
-  // 44pt tap height for the stacked Account buttons (they rendered 39pt).
+  // 44pt (iOS) / 48dp (Android) tap height for the stacked Account buttons (they rendered 39pt).
   bottomButton: {
-    minHeight: 44,
+    minHeight: Platform.select({ android: 48, default: 44 }),
   },
-  whatsNewRow: {
-    minHeight: 44,
+  footerRow: {
+    minHeight: Platform.select({ android: 48, default: 44 }),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
   },
-  whatsNewRowText: {
+  footerRowText: {
     fontSize: 13,
     lineHeight: 18,
   },
@@ -459,6 +541,9 @@ const styles = StyleSheet.create({
   skinToneEmoji: {
     fontSize: 24,
     transform: [{ translateX: 24 * SKIN_TONE_SAMPLE_OFFSET }],
+  },
+  deletionStatusCard: {
+    marginBottom: 16,
   },
   profileCard: {
     padding: 20,

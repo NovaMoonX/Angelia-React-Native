@@ -14,6 +14,7 @@ import {
 import { AudioAttachmentPlayer } from '@/components/AudioAttachmentPlayer';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { MAX_FILES, AUDIO_TITLE_MAX_LENGTH, AUDIO_CAPTION_MAX_LENGTH } from '@/models/constants';
 import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
@@ -21,19 +22,6 @@ import type { MediaFile } from '@/components/PostCreateMediaUploader';
 const MAX_RECORDING_SECONDS = 180;
 const COUNTDOWN_WARNING_SECONDS = 15;
 
-function formatRecordingError(error: unknown): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim();
-  }
-  if (typeof error === 'string' && error.trim()) {
-    return error.trim();
-  }
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return 'Unknown error';
-  }
-}
 
 function decodeMediaParam(value: string): MediaFile[] {
   try {
@@ -58,6 +46,7 @@ export default function AudioRecordScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const { addToast } = useToast();
+  const showError = useShowError();
 
   const params = useLocalSearchParams<{
     editPostId?: string;
@@ -174,14 +163,9 @@ export default function AudioRecordScreen() {
       startStep = 'begin-recording';
       await recorder.record();
     } catch (error) {
-      const errorMessage = formatRecordingError(error);
       await setRecordingAudioMode(false, 'start-failed');
-      addToast({
-        type: 'error',
-        title: 'Could not start recording',
-        description: `Step: ${startStep}. ${errorMessage}`,
-        autoDismissMs: 7000,
-      });
+      // The step it failed at goes in the debug report, not the toast.
+      showError({ action: 'start recording', error, context: { step: startStep } });
     }
   };
 
@@ -193,7 +177,12 @@ export default function AudioRecordScreen() {
       const status = recorder.getStatus();
       const nextUri = status.url ?? recorder.uri;
       if (!nextUri) {
-        addToast({ type: 'error', title: 'Recording failed. Please try again.' });
+        // The recorder gives no error here, only no file: say so in the report.
+        showError({
+          action: 'save that recording',
+          error: new Error('The recorder stopped without giving a file'),
+          context: { step: stopStep },
+        });
         return;
       }
       const nextDuration = Math.max(1, Math.min(MAX_RECORDING_SECONDS, currentDurationSeconds));
@@ -217,13 +206,7 @@ export default function AudioRecordScreen() {
         addToast({ type: 'info', title: 'Recording capped at 3 minutes ⏱️' });
       }
     } catch (error) {
-      const errorMessage = formatRecordingError(error);
-      addToast({
-        type: 'error',
-        title: 'Could not stop recording',
-        description: `Step: ${stopStep}. ${errorMessage}`,
-        autoDismissMs: 7000,
-      });
+      showError({ action: 'stop recording', error, context: { step: stopStep } });
     } finally {
       await setRecordingAudioMode(false, 'stop-recording');
     }

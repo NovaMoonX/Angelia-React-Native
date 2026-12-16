@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { Input } from './Input';
 import { Label } from './Label';
 import { useTheme } from '@/hooks/useTheme';
+import { ErrorDetailsLink } from '@/components/errors/ErrorDetailsLink';
 
 const PASSWORD_CRITERIA = [
   { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
@@ -63,14 +64,14 @@ const criteriaStyles = StyleSheet.create({
 export type AuthFormOnEmailSubmit = (params: {
   data: { email: string; password: string };
   action: 'login' | 'signup';
-}) => Promise<{ error?: { message: string } }>;
+}) => Promise<{ error?: { message: string; reportId?: string } }>;
 
 interface AuthFormProps {
   methods: ('email' | 'google')[];
   action: 'both';
   onActionChange: (newMode: 'login' | 'sign up') => void;
   onEmailSubmit: AuthFormOnEmailSubmit;
-  onGoogleSignIn?: () => Promise<{ error?: { message: string } }>;
+  onGoogleSignIn?: () => Promise<{ error?: { message: string; reportId?: string } }>;
   onForgotPassword?: (email: string) => Promise<void>;
   defaultMethod?: 'email';
   initialMode?: 'login' | 'signup';
@@ -83,7 +84,13 @@ export function AuthForm({ methods, action, onActionChange, onEmailSubmit, onGoo
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  /** The debug report behind a failed sign-in, for "Details" (development builds; nobody is signed in yet). */
+  const [errorReportId, setErrorReportId] = useState<string | null>(null);
+  const setError = (message: string, reportId: string | null = null) => {
+    setErrorText(message);
+    setErrorReportId(reportId);
+  };
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -140,7 +147,7 @@ export function AuthForm({ methods, action, onActionChange, onEmailSubmit, onGoo
     setIsSubmitting(false);
 
     if (result.error) {
-      setError(result.error.message);
+      setError(result.error.message, result.error.reportId ?? null);
     }
   };
 
@@ -151,7 +158,7 @@ export function AuthForm({ methods, action, onActionChange, onEmailSubmit, onGoo
     const result = await onGoogleSignIn();
     setIsGoogleLoading(false);
     if (result.error) {
-      setError(result.error.message);
+      setError(result.error.message, result.error.reportId ?? null);
     }
   };
 
@@ -266,6 +273,7 @@ export function AuthForm({ methods, action, onActionChange, onEmailSubmit, onGoo
         {error ? (
           <Text style={styles.error}>{error}</Text>
         ) : null}
+        {error ? <ErrorDetailsLink reportId={errorReportId} style={styles.errorDetails} /> : null}
       </View>
     );
   }
@@ -362,6 +370,7 @@ export function AuthForm({ methods, action, onActionChange, onEmailSubmit, onGoo
         {error ? (
           <Text style={styles.error}>{error}</Text>
         ) : null}
+        {error ? <ErrorDetailsLink reportId={errorReportId} style={styles.errorDetails} /> : null}
 
         <Button
           onPress={handleSubmit}
@@ -406,6 +415,11 @@ const styles = StyleSheet.create({
     color: '#DC2626',
     fontSize: 13,
     textAlign: 'center',
+  },
+  // The form's gap is 16 and the link has 4pt of padding; the link belongs to the red line above it, so
+  // pull it up to sit ~12pt below.
+  errorDetails: {
+    marginTop: -8,
   },
   toggleRow: {
     flexDirection: 'row',

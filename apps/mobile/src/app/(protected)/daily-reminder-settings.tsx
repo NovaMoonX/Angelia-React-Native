@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { saveNotificationSettings } from '@/store/actions/notificationActions';
@@ -37,6 +38,7 @@ export default function DailyReminderSettingsScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -73,20 +75,20 @@ export default function DailyReminderSettingsScreen() {
       await dispatch(
         saveNotificationSettings({ dailyPrompt: { enabled: !midDayEnabled } }),
       ).unwrap();
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update notification settings' });
+    } catch (err) {
+      showError({ action: 'update your reminders', error: err });
     }
-  }, [dispatch, midDayEnabled, addToast]);
+  }, [dispatch, midDayEnabled, addToast, showError]);
 
   const handleToggleWindDown = useCallback(async () => {
     try {
       await dispatch(
         saveNotificationSettings({ windDownPrompt: { enabled: !windDownEnabled } }),
       ).unwrap();
-    } catch {
-      addToast({ type: 'error', title: 'Failed to update notification settings' });
+    } catch (err) {
+      showError({ action: 'update your reminders', error: err });
     }
-  }, [dispatch, windDownEnabled, addToast]);
+  }, [dispatch, windDownEnabled, addToast, showError]);
 
   /** Shared logic for saving a time change and showing feedback. */
   const saveTimeChange = useCallback(
@@ -100,11 +102,11 @@ export default function DailyReminderSettingsScreen() {
           saveNotificationSettings({ [key]: { hour: h, minute: m, enabled: true } }),
         ).unwrap();
         addToast({ type: 'success', title: activeTarget === 'midday' ? 'Mid-day time updated' : 'Wind-down time updated' });
-      } catch {
-        addToast({ type: 'error', title: 'Failed to update reminder time' });
+      } catch (err) {
+        showError({ action: 'update your reminder time', error: err });
       }
     },
-    [dispatch, addToast, activeTarget, midDayHour, midDayMinute, windDownHour, windDownMinute],
+    [dispatch, addToast, showError, activeTarget, midDayHour, midDayMinute, windDownHour, windDownMinute],
   );
 
   /** Android: time picker calls this directly with the new date. */

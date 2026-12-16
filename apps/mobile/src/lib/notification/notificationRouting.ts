@@ -116,10 +116,12 @@ export function resolveRemoteNotificationTarget(
   case 'conversation_message':
   case 'comment_reply': {
     const postId = data?.postId;
+    // A reply's push carries its message id (older pushes don't): open the conversation at it.
+    const messageId = type === 'comment_reply' ? data?.messageId : undefined;
     return postId
       ? {
         pathname: '/(protected)/conversation',
-        params: withNotificationsEntry({ postId }),
+        params: withNotificationsEntry(messageId ? { postId, messageId } : { postId }),
         dismissFilter: { type, postId },
       }
       : inbox();

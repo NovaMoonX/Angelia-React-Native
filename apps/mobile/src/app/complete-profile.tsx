@@ -27,6 +27,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Textarea } from '@/components/ui/Textarea';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
+import { reportError } from '@/lib/errors/reportError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { createUserProfile, updateAccountProgress } from '@/store/actions/userActions';
@@ -302,6 +304,7 @@ export default function CompleteProfileScreen() {
   const router = useRouter();
   const { firebaseUser, sendVerificationEmail, signOut } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
@@ -413,10 +416,10 @@ export default function CompleteProfileScreen() {
     try {
       await signOut();
       router.replace('/auth');
-    } catch {
-      addToast({ type: 'error', title: 'Could not sign out. Please try again.' });
+    } catch (err) {
+      showError({ action: 'sign you out', error: err });
     }
-  }, [signOut, router, addToast]);
+  }, [signOut, router, addToast, showError]);
 
   // ── Avatar photo picker (Step 1) ─────────────────────────────────────────
 
@@ -597,8 +600,9 @@ export default function CompleteProfileScreen() {
       if (avatarPhotoUri) {
         try {
           uploadedAvatarUrl = await uploadUserAvatar(firebaseUser.uid, avatarPhotoUri);
-        } catch {
-          // Non-fatal: fall back to preset avatar, but let the user know
+        } catch (avatarError) {
+          // Non-fatal: fall back to preset avatar, but let the user know (the raw error waits in the report)
+          reportError({ action: 'upload your photo', error: avatarError });
           addToast({ type: 'warning', title: "Couldn't upload your photo — we'll use the emoji avatar for now. You can change it later in settings." });
         }
       }
@@ -713,10 +717,7 @@ export default function CompleteProfileScreen() {
         router.replace('/verify-email');
       }
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Something went wrong — please try again.',
-      });
+      showError({ action: 'finish setting up your profile', error: err });
     } finally {
       setLoading(false);
       setLoadingMessage('');

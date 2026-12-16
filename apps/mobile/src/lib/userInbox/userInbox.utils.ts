@@ -106,7 +106,9 @@ export function getUserInboxItemLabel(item: UserInboxItem): string {
   case 'private_note_reply':
     return `${formatInboxPersonName(item.senderFirstName, item.senderLastName)} replied in a private note`;
   case 'post_reaction':
-    return `${formatInboxPersonName(item.reactorFirstName, item.reactorLastName)} reacted to your post`;
+    return item.mediaKind === 'gif'
+      ? `${formatInboxPersonName(item.reactorFirstName, item.reactorLastName)} reacted to your post with a GIF`
+      : `${formatInboxPersonName(item.reactorFirstName, item.reactorLastName)} reacted to your post`;
   case 'conversation_message':
     return `${formatInboxPersonName(item.senderFirstName, item.senderLastName)} sent a message on your post`;
   case 'private_note':
@@ -235,7 +237,12 @@ export async function openUserInboxItem(
     void dismissNotificationsByData({ type: 'comment_reply', postId: item.postId }).catch(() => {});
     router.push({
       pathname: '/(protected)/conversation',
-      params: { postId: item.postId, ...entryParams },
+      params: {
+        postId: item.postId,
+        // Open at the reply itself (items from older versions have no id: open at the bottom).
+        ...(item.messageId ? { messageId: item.messageId } : {}),
+        ...entryParams,
+      },
     });
     break;
   case 'new_post':
