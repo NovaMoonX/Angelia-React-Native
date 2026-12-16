@@ -815,7 +815,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ### Privacy policy
 
-- [ ] Account → "Privacy policy" opens https://angelia-020726.web.app/privacy-policy in the in-app browser; closing it returns to Account
+- [ ] Account → "Privacy policy" opens https://angelia.moondreams.dev/privacy-policy in the in-app browser; closing it returns to Account
 - [ ] Sign-in screen (signed out) → "Privacy policy" link under "Try Demo Mode" opens the same page; it clears the keyboard and the home bar
 - [ ] Airplane mode → tapping the link doesn't crash (the browser shows its own error, or a toast says the link was copied)
 
