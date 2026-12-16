@@ -305,7 +305,7 @@ function DebugUsersSection({ user }: { user: User }) {
               }}
             />
           </div>
-          <Button type='submit' size='sm' loading={isSaving} disabled={!email.trim()}>
+          <Button type='submit' size='sm' className='h-[34px]' loading={isSaving} disabled={!email.trim()}>
             Add
           </Button>
         </div>

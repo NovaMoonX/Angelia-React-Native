@@ -345,57 +345,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const counterRef = useRef(0);
   const canSeeDetails = useCanSeeDebugDetails();
 
-  // Android pans the whole window up when the keyboard opens (`softwareKeyboardLayoutMode: 'pan'`), which
-  // carries a toast pinned near the top off screen. Measure how far the window has panned and move the toasts
-  // down by that much, so they stay where they were: in view, above the keyboard.
-  const containerRef = useRef<View>(null);
-  const restingTopRef = useRef<number | null>(null);
-  const panShiftRef = useRef(0);
-  const [panShift, setPanShift] = useState(0);
-
-  const syncPanShift = useCallback(() => {
-    containerRef.current?.measureInWindow((_x, y) => {
-      if (restingTopRef.current == null) {
-        // Measured with the keyboard down: where the container sits when nothing is panned.
-        restingTopRef.current = y - panShiftRef.current;
-        return;
-      }
-      const next = Math.max(0, Math.round(restingTopRef.current + panShiftRef.current - y));
-      if (next !== panShiftRef.current) {
-        panShiftRef.current = next;
-        setPanShift(next);
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS !== 'android') {
-      return;
-    }
-    syncPanShift();
-    const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
-      // The pan settles just after the keyboard finishes opening.
-      setTimeout(syncPanShift, 120);
-    });
-    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
-      panShiftRef.current = 0;
-      setPanShift(0);
-    });
-    return () => {
-      showSubscription.remove();
-      hideSubscription.remove();
-    };
-  }, [syncPanShift]);
-
   const addToast = useCallback((options: ToastOptions) => {
+    // Android pans the whole window up when the keyboard opens (`softwareKeyboardLayoutMode: 'pan'`), which
+    // carries a toast pinned near the top off screen, and the layout tree can't see that pan (measureInWindow
+    // reads the same y before and after on RN 0.83), so the toast can't be moved to follow it. An error must be
+    // seen: close the keyboard so the window settles and the toast shows. The typed text stays in its field.
+    if (Platform.OS === 'android' && options.type === 'error' && Keyboard.isVisible()) {
+      Keyboard.dismiss();
+    }
     counterRef.current += 1;
     const id = `toast-${counterRef.current}`;
     setToasts((prev) => [...prev, { ...options, id }]);
-    if (Platform.OS === 'android') {
-      // A toast raised with the keyboard already open: re-measure the pan once it is laid out.
-      setTimeout(syncPanShift, 50);
-    }
-  }, [syncPanShift]);
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -405,9 +366,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ addToast }}>
       {children}
       <View
-        ref={containerRef}
-        collapsable={false}
-        style={[styles.toastContainer, panShift > 0 && { transform: [{ translateY: panShift }] }]}
+        style={styles.toastContainer}
         pointerEvents="box-none"
       >
         {toasts.map((item) => (
