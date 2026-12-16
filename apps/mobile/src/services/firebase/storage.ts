@@ -73,6 +73,16 @@ export async function uploadPostMedia(
     throw new Error('You need to be signed in before uploading media.');
   }
 
+  // A file the phone no longer has can't be uploaded by either path below. Say so plainly (the
+  // upload queue gives up on this error instead of retrying) rather than letting the native
+  // fallback fail with its own error.
+  // (Only local files: other kinds of URI are left to the paths below.)
+  const isLocalFile = fileUri.startsWith('file://') || fileUri.startsWith('/');
+  const fileCheck = isLocalFile ? await getInfoAsync(fileUri).catch(() => null) : null;
+  if (fileCheck && !fileCheck.exists) {
+    throw new Error(`[storage/file-not-found] The file to upload is no longer on this phone: ${fileName}`);
+  }
+
   const storagePath = `posts/${postId}/${fileName}`;
   const storageRef = ref(getStorage(), storagePath);
   let lastProgress = 0;

@@ -107,6 +107,33 @@ describe('sharedFilesToMediaFiles', () => {
     assert.equal(result.unsupportedCount, 0);
   });
 
+  it('counts an unresolved Android content URI (path falls back to it, no type) as one that could not be opened, whatever its extension', () => {
+    const result = sharedFilesToMediaFiles(
+      [
+        file({ path: 'content://com.example.bogus.provider/missing/item42', mimeType: null, fileName: null }),
+        file({ path: 'content://com.example.bogus.provider/missing/1.jpg', mimeType: '', fileName: null }),
+        file({ path: 'content://com.example.bogus.provider/missing/2.mp4', mimeType: null, fileName: '2.mp4' }),
+      ],
+      { now: NOW },
+    );
+    assert.equal(result.media.length, 0);
+    assert.equal(result.unreadableCount, 3);
+    assert.equal(result.unsupportedCount, 0);
+  });
+
+  it('keeps a readable Android item: one with a type, or one with a file path', () => {
+    const result = sharedFilesToMediaFiles(
+      [
+        file({ path: 'content://media/external/images/media/12', mimeType: 'image/jpeg', fileName: 'IMG_12.jpg' }),
+        file({ path: '/data/user/0/app/cache/b.jpg', mimeType: null, fileName: 'b.jpg' }),
+        file({ path: 'file:///data/user/0/app/cache/c.jpg', mimeType: '', fileName: 'c.jpg' }),
+      ],
+      { now: NOW },
+    );
+    assert.equal(result.media.length, 3);
+    assert.equal(result.unreadableCount, 0);
+  });
+
   it('counts a photo or video with no file to open as one that could not be opened', () => {
     const result = sharedFilesToMediaFiles([file({ path: null }), file({ path: null, mimeType: 'video/mp4' })], { now: NOW });
     assert.equal(result.media.length, 0);

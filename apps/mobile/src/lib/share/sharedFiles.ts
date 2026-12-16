@@ -157,6 +157,9 @@ export function checkSharedVideo(facts: {
   });
 }
 
+/** How long a share toast with a title and a description stays up: three lines take longer than the usual 4 s to read. */
+export const SHARE_NOTICE_MS = 7000;
+
 /** A toast for videos that were left out: what is wrong when there is one, the limits when there are several. */
 export function skippedVideosNotice(skipped: SkippedVideo[]): { title: string; description: string } | null {
   if (skipped.length === 0) return null;
@@ -193,12 +196,19 @@ export function sharedFilesToMediaFiles(
 
   files.forEach((file, index) => {
     const kind = getSharedKind(file);
+    const declaredType = (file.mimeType ?? '').trim();
     if (!file.path) {
       // Android can hand over an item it couldn't resolve to a file (no path, often no type either):
       // that is "couldn't open", not a type Angelia doesn't take.
-      const mime = (file.mimeType ?? '').trim();
-      if (kind || mime === '') unreadableCount += 1;
+      if (kind || declaredType === '') unreadableCount += 1;
       else unsupportedCount += 1;
+      return;
+    }
+    if (declaredType === '' && file.path.startsWith('content://')) {
+      // expo-share-intent falls back to the content URI as the path when the file couldn't be
+      // resolved, and the source then reports no type. Whatever the name's extension says, there is
+      // nothing readable behind it. (A readable item always comes with a type, or a file path.)
+      unreadableCount += 1;
       return;
     }
     if (!kind) {

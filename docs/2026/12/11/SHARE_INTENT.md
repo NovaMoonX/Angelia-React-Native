@@ -109,7 +109,7 @@ Older app versions have no share extension or intent filter, so they simply don'
 - If the upload fails before it reaches the upload queue, the shared composer is already gone, so "Go back and try again" doesn't bring the shared files back (they are deleted on iOS; on Android the originals are untouched).
 - iOS: a file left in the share container because the app was killed before the post was posted or discarded is removed by the launch sweep once it is over a day old (it needs a share to have been seen on this install, to know where the container is).
 - iOS: shared videos are not converted to H.264 1080p like gallery picks, so a 4K clip that is under a minute can still be over 150 MB. It is refused with advice to pick it from the gallery in Angelia, where it is made smaller (the owner decides whether to transcode shared videos instead).
-- Android: an item the source can't hand over (no file, no type) is reported as "Couldn't open N of the items you shared." rather than as an unsupported type.
+- Android: an item the source can't hand over (no file, or only a `content://` URI that nothing could resolve, with no type: expo-share-intent falls back to the URI as the path) is reported as "Couldn't open N of the items you shared." rather than as an unsupported type.
 - Dev clients built before this branch ignore the share sheet (the native module isn't there); the app still runs.
 
 ## Manual tests

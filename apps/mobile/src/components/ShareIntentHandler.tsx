@@ -18,7 +18,13 @@ import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
 import { createCaptureSequence } from '@/lib/share/captureSequence';
 import { rememberShareContainer, sweepShareContainer } from '@/lib/share/shareContainerSweep';
 import { readQueuedUploadMediaUris } from '@/store/actions/postActions';
-import { skippedVideosNotice, toLocalUri, unreadableItemsNotice } from '@/lib/share/sharedFiles';
+import { SHARE_NOTICE_MS, skippedVideosNotice, toLocalUri, unreadableItemsNotice } from '@/lib/share/sharedFiles';
+
+/** Shown if getting the shared files ready (compressing photos, opening videos) takes longer than a moment. */
+const PREPARING_TOAST_TITLE = 'Getting your photos and videos ready…';
+const PREPARING_TOAST_DELAY_MS = 1000;
+/** A safety net only: the toast is taken away as soon as the files are ready or fail. */
+const PREPARING_TOAST_MAX_MS = 120_000;
 
 /** Screens where the app is signing in, starting up or uploading: a shared post waits until they are done. */
 const SETTLING_PATHS = new Set([
@@ -44,7 +50,7 @@ export function ShareIntentHandler() {
   const router = useRouter();
   const pathname = usePathname();
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const { addToast, dismissToast } = useToast();
   const { firebaseUser, loading } = useAuth();
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const pendingId = useAppSelector((state) => state.shareIntent.pendingId);
@@ -95,8 +101,18 @@ export function ShareIntentHandler() {
     // So the launch sweep can find the container later (the files are in it, the app has no other way to know where).
     void rememberShareContainer(files.flatMap((file) => { return file.path ? [toLocalUri(file.path)] : []; }));
     const capture = captureSequenceRef.current.next();
+    // Preparing several photos can take a while: after a second, say so, and take it away when done.
+    let preparingToastId: string | null = null;
+    const preparingTimer = setTimeout(() => {
+      preparingToastId = addToast({ type: 'info', title: PREPARING_TOAST_TITLE, autoDismissMs: PREPARING_TOAST_MAX_MS });
+    }, PREPARING_TOAST_DELAY_MS);
+    const stopPreparingToast = () => {
+      clearTimeout(preparingTimer);
+      if (preparingToastId) dismissToast(preparingToastId);
+    };
     void prepareSharedSession(files)
       .then((session) => {
+        stopPreparingToast();
         if (!captureSequenceRef.current.isLatest(capture)) {
           // A newer share arrived while this one was being prepared (it may even have finished
           // first), so this one must not replace it. Let go of the copies it holds.
@@ -121,7 +137,7 @@ export function ShareIntentHandler() {
           addToast({ type: 'warning', title: `${session.tooLargeCount} photo(s) skipped — over ${MAX_FILE_SIZE_MB}MB` });
         }
         if (videoNotice) {
-          addToast({ type: 'warning', ...videoNotice });
+          addToast({ type: 'warning', autoDismissMs: SHARE_NOTICE_MS, ...videoNotice });
         }
         if (unreadableNotice) {
           addToast({ type: 'warning', ...unreadableNotice });
@@ -131,10 +147,11 @@ export function ShareIntentHandler() {
         }
       })
       .catch(() => {
+        stopPreparingToast();
         if (!captureSequenceRef.current.isLatest(capture)) return;
         addToast({ type: 'error', title: "Couldn't open what you shared. Please try again." });
       });
-  }, [hasShareIntent, shareIntent, dispatch, addToast]);
+  }, [hasShareIntent, shareIntent, dispatch, addToast, dismissToast]);
 
   // Open
   const isSignedIn =
