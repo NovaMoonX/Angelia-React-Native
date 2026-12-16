@@ -1,0 +1,45 @@
+name: Delete preview channels of closed PRs
+# Hosting allows a limited number of preview channels per site. Each PR's channel lives 7 days, so they piled up
+# until new previews failed with "channel quota reached" (#138, 2026-12-16). This deletes the channel of every PR
+# that is no longer open: when a PR closes, every day, and by hand.
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  cleanup:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Delete channels whose PR is closed
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          ids=$(npx -y firebase-tools@14 hosting:channel:list --project angelia-020726 --json | jq -r '.result.channels[].name | split("/") | last')
+          deleted=0
+          for id in $ids; do
+            [[ "$id" =~ ^pr([0-9]+)- ]] || continue
+            state=$(gh pr view "${BASH_REMATCH[1]}" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
+            if [ "$state" != OPEN ]; then
+              npx -y firebase-tools@14 hosting:channel:delete "$id" --project angelia-020726 --force
+              deleted=$((deleted + 1))
+            fi
+          done
+          echo "Deleted $deleted preview channel(s) of closed PRs."
+          rm -f "$RUNNER_TEMP/sa.json"
