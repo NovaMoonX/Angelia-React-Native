@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/Avatar';
@@ -22,7 +22,10 @@ import { isStatusActive } from '@/components/NowStatusBadge';
 import { MediaGalleryViewer, type GalleryItem } from '@/components/media/MediaGalleryViewer';
 import { isGifMimeType, isGifUrl } from '@/lib/media/gif';
 import { PostCountdownOverlay } from '@/components/PostCountdownOverlay';
-import { useAppSelector } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { shareSessionEnded } from '@/store/slices/shareIntentSlice';
+import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
+import { SHARE_NOTICE_MS, skippedVideosNotice, unreadableItemsNotice } from '@/lib/share/sharedFiles';
 import { selectPostById } from '@/store/slices/postsSlice';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
@@ -35,6 +38,7 @@ import {
 import { KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import {
   MAX_FILES,
+  MAX_FILE_SIZE_MB,
   POST_TIERS,
   POST_CREATE_DRAFT_KEY,
   POST_CREATE_HINTS_DISMISSED_KEY,
@@ -139,7 +143,11 @@ export default function PostCreateScreen() {
     existingTier?: string;
     existingPendingStatus?: string;
     notificationPrompt?: string;
+    /** Set when this composer was opened from the system share sheet: a separate session, see below. */
+    shareId?: string;
   }>();
+  const navigation = useNavigation();
+  const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { theme } = useTheme();
   const { confirm } = useActionModal();
@@ -160,7 +168,16 @@ export default function PostCreateScreen() {
 
   const dailyChannelId = dailyChannel?.id ?? '';
 
-  const draftStorageKey = !isEditMode && currentUser?.id ? POST_CREATE_DRAFT_KEY(currentUser.id) : null;
+  // A post started from the share sheet is its own session. It never reads, writes or clears the saved
+  // draft (draftStorageKey stays null, which switches off hydration, auto-save and clearing below), so
+  // the post someone was already writing, open or saved, is exactly as they left it.
+  // docs/2026/12/11/SHARE_INTENT.md
+  const shareId = !isEditMode ? params.shareId : undefined;
+  const isShareMode = Boolean(shareId);
+  const shareSession = useAppSelector((state) => (shareId ? state.shareIntent.sessions[shareId] : undefined));
+  // Only the first render counts: the session is ended when this post is posted or discarded.
+  const initialShareSessionRef = useRef(shareSession);
+  const draftStorageKey = !isEditMode && !isShareMode && currentUser?.id ? POST_CREATE_DRAFT_KEY(currentUser.id) : null;
   const hintsStorageKey = !isEditMode && currentUser?.id ? POST_CREATE_HINTS_DISMISSED_KEY(currentUser.id) : null;
   const didHydrateDraftRef = useRef(false);
   const didHydrateHintsRef = useRef(false);
@@ -181,6 +198,13 @@ export default function PostCreateScreen() {
       }
     }
 
+    // The files from the share sheet. After a round trip to the camera or gallery the files travel in
+    // the params above instead, so this only applies to the composer as it first opens.
+    const sharedMedia = initialShareSessionRef.current?.media;
+    if (sharedMedia && !hasIncomingNavigationState) {
+      return normalizeIncomingMedia(sharedMedia);
+    }
+
     if (!isEditMode || !editingPost?.media) {
       return [];
     }
@@ -197,7 +221,7 @@ export default function PostCreateScreen() {
       };
     });
     return normalizeIncomingMedia(mapped);
-  }, [editingPost?.media, isEditMode, params.capturedMedia]);
+  }, [editingPost?.media, hasIncomingNavigationState, isEditMode, params.capturedMedia]);
 
   const initialPendingStatus = useMemo<UserStatus | null>(() => {
     if (!params.existingPendingStatus) return null;
@@ -408,6 +432,35 @@ export default function PostCreateScreen() {
       });
   }, [draftStorageKey, hasIncomingNavigationState]);
 
+  // Tell the person once what was left out of the files they shared.
+  const didNoteShareLimitsRef = useRef(false);
+  useEffect(() => {
+    const session = initialShareSessionRef.current;
+    if (!session || hasIncomingNavigationState || didNoteShareLimitsRef.current) return;
+    didNoteShareLimitsRef.current = true;
+    if (session.overLimitCount > 0) {
+      addToast({
+        type: 'warning',
+        title: `Maximum ${MAX_FILES} files per post — added the first ${MAX_FILES}`,
+      });
+    }
+    if (session.tooLargeCount > 0) {
+      addToast({
+        type: 'warning',
+        title: `${session.tooLargeCount} photo(s) skipped — over ${MAX_FILE_SIZE_MB}MB`,
+      });
+    }
+    const videoNotice = skippedVideosNotice(session.skippedVideos);
+    if (videoNotice) {
+      addToast({ type: 'warning', autoDismissMs: SHARE_NOTICE_MS, ...videoNotice });
+    }
+    const unreadableNotice = unreadableItemsNotice(session.unreadableCount);
+    if (unreadableNotice) {
+      addToast({ type: 'warning', ...unreadableNotice });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (!draftStorageKey || !didHydrateDraftRef.current) return;
 
@@ -463,6 +516,46 @@ export default function PostCreateScreen() {
     setSelectedChannel(dailyChannelId || sortedUserChannels[0]?.id || '');
   }, [dailyChannelId, editingPost, initialMedia, isEditMode, sortedUserChannels]);
 
+  // Set once this post is being left on purpose (discarded, posted, or off to the camera), so the
+  // "discard?" prompt for a back swipe or the Android back button doesn't fire for it too.
+  const allowLeaveRef = useRef(false);
+  const hasContentRef = useRef(false);
+  // `keepUris` are the files going on to be posted: the upload queue deletes those once it is done
+  // with them (it needs them until then). Everything else the share left behind goes now.
+  const leaveShareSession = useCallback((keepUris: string[] = []) => {
+    allowLeaveRef.current = true;
+    if (shareId) {
+      const held = initialShareSessionRef.current?.heldUris ?? [];
+      void deleteSharedFiles(held.filter((uri) => { return !keepUris.includes(uri); }));
+      dispatch(shareSessionEnded(shareId));
+    }
+  }, [dispatch, shareId]);
+
+  // A post from the share sheet isn't auto-saved, so backing out of it (swipe, Android back) would
+  // lose the files without a word: ask first, like Cancel does. Replacing it (camera, gallery, posting)
+  // is not a back action and isn't asked about.
+  useEffect(() => {
+    if (!isShareMode) return;
+    return navigation.addListener('beforeRemove', (event) => {
+      const actionType = event.data.action.type;
+      if (allowLeaveRef.current || (actionType !== 'GO_BACK' && actionType !== 'POP')) return;
+      if (!hasContentRef.current) {
+        leaveShareSession();
+        return;
+      }
+      event.preventDefault();
+      void confirm({
+        title: 'Discard this post?',
+        message: 'The photos and videos you shared will not be posted. Any post you were already writing is kept.',
+        destructive: true,
+      }).then((ok) => {
+        if (!ok) return;
+        leaveShareSession();
+        navigation.dispatch(event.data.action);
+      });
+    });
+  }, [confirm, isShareMode, leaveShareSession, navigation]);
+
   const handleResetDraft = useCallback(async () => {
     const ok = await confirm({
       title: 'Reset this draft?',
@@ -482,15 +575,39 @@ export default function PostCreateScreen() {
       selectedTier !== 'everyday';
 
     if (hasContent) {
-      const ok = await confirm({
-        title: 'Discard this draft?',
-        message: 'Your current post draft will be removed.',
-        destructive: true,
-      });
+      // A shared post is its own session: discarding it never touches the post being written before it.
+      const ok = await confirm(
+        isShareMode
+          ? {
+              title: 'Discard this post?',
+              message: 'The photos and videos you shared will not be posted. Any post you were already writing is kept.',
+              destructive: true,
+            }
+          : {
+              title: 'Discard this draft?',
+              message: 'Your current post draft will be removed.',
+              destructive: true,
+            },
+      );
       if (!ok) return;
     }
 
+    // A share can open on top while the prompt is up: the router acts on the focused route, so
+    // leaving from here would take the shared post away instead.
+    if (!navigation.isFocused()) return;
+
     await clearLocalDraft();
+    if (isShareMode) {
+      // Back to what was open before the share (the post being written, or the feed). Discarding
+      // ends only this session; the saved draft is not touched.
+      leaveShareSession();
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(protected)/feed');
+      }
+      return;
+    }
     if (isEditMode && params.editPostId) {
       router.replace({ pathname: '/(protected)/post/[id]', params: { id: params.editPostId } });
       return;
@@ -500,7 +617,10 @@ export default function PostCreateScreen() {
     clearLocalDraft,
     confirm,
     isEditMode,
+    isShareMode,
+    leaveShareSession,
     media.length,
+    navigation,
     params.editPostId,
     pendingStatus,
     router,
@@ -521,10 +641,19 @@ export default function PostCreateScreen() {
   };
 
   const executePost = () => {
+    // The router acts on the focused route. A composer with something on top (a post opened from the
+    // share sheet) must not post: it would replace the screen that is showing, and drop its files.
+    if (!navigation.isFocused()) return;
+    // Done with this shared post; uploading takes the files from the params.
+    if (isShareMode) {
+      leaveShareSession(media.map((item) => { return item.uri; }));
+    }
     router.replace({
       pathname: '/(protected)/post/uploading',
       params: {
         mode: isEditMode ? 'edit' : 'create',
+        // Tells the upload screen to leave the saved draft alone and to return to what was open before.
+        fromShare: isShareMode ? '1' : undefined,
         postId: params.editPostId,
         channelId: selectedChannel,
         text,
@@ -543,6 +672,19 @@ export default function PostCreateScreen() {
     setCountdownVisible(false);
     setCountdownSeconds(5);
   };
+
+  // Something opened on top of this composer (a post from the share sheet): stop the countdown so it
+  // can't finish behind it and post from the wrong screen.
+  useEffect(() => {
+    return navigation.addListener('blur', () => {
+      if (countdownIntervalRef.current) {
+        clearInterval(countdownIntervalRef.current);
+        countdownIntervalRef.current = null;
+      }
+      setCountdownVisible(false);
+      setCountdownSeconds(3);
+    });
+  }, [navigation]);
 
   const handlePostNow = () => {
     if (countdownIntervalRef.current) {
@@ -609,6 +751,9 @@ export default function PostCreateScreen() {
     pendingStatus != null ||
     selectedTier !== 'everyday' ||
     selectedChannel !== defaultChannelSelection;
+
+  hasContentRef.current =
+    text.trim().length > 0 || media.length > 0 || pendingStatus != null || selectedTier !== 'everyday';
 
   const removeMedia = (index: number) => {
     setMedia((prev) => prev.filter((_, i) => i !== index));
@@ -1068,6 +1213,7 @@ export default function PostCreateScreen() {
                   existingChannel: selectedChannel,
                   existingTier: selectedTier,
                   existingPendingStatus: pendingStatus ? JSON.stringify(pendingStatus) : '',
+                  shareId,
                 },
               });
             }}
@@ -1088,6 +1234,7 @@ export default function PostCreateScreen() {
                   existingChannel: selectedChannel,
                   existingTier: selectedTier,
                   existingPendingStatus: pendingStatus ? JSON.stringify(pendingStatus) : '',
+                  shareId,
                 },
               })
             }
@@ -1108,6 +1255,7 @@ export default function PostCreateScreen() {
                   existingChannel: selectedChannel,
                   existingTier: selectedTier,
                   existingPendingStatus: pendingStatus ? JSON.stringify(pendingStatus) : '',
+                  shareId,
                 },
               })
             }

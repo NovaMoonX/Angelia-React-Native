@@ -98,6 +98,33 @@ describe('checkVideo', () => {
     );
   });
 
+  it('a shared video that is too big on iPhone is told to be picked from the gallery, not shortened', () => {
+    const problem = checkVideo({
+      durationSeconds: 50,
+      sizeBytes: 162 * MB,
+      thumbnailOk: true,
+      platform: 'ios',
+      fromShareSheet: true,
+    });
+    assert.equal(problem?.kind, 'too_large');
+    assert.equal(
+      problem?.message,
+      `This video is too big to share (162${NBSP}MB, limit 150${NBSP}MB). Open Angelia and pick it from your gallery instead; Angelia makes it smaller there.`,
+    );
+    assert.doesNotMatch(problem?.message ?? '', /shorter clip/);
+  });
+
+  it('a shared video that is too big on Android keeps "Try a shorter clip" (the gallery does not shrink it there)', () => {
+    const problem = checkVideo({
+      durationSeconds: 50,
+      sizeBytes: 162 * MB,
+      thumbnailOk: true,
+      platform: 'android',
+      fromShareSheet: true,
+    });
+    assert.match(problem?.message ?? '', /Try a shorter clip\.$/);
+  });
+
   it('applies the same size limit everywhere', () => {
     assert.equal(checkVideo({ durationSeconds: 50, sizeBytes: 100 * MB, thumbnailOk: true }), null);
     assert.equal(checkVideo({ durationSeconds: 50, sizeBytes: 150 * MB, thumbnailOk: true }), null);

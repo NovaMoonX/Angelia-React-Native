@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useBackReturnsToSharedComposer } from '@/hooks/useBackReturnsToSharedComposer';
 import { Feather } from '@expo/vector-icons';
 import {
   getRecordingPermissionsAsync,
@@ -55,6 +56,7 @@ export default function AudioRecordScreen() {
     existingChannel?: string;
     existingTier?: string;
     existingPendingStatus?: string;
+    shareId?: string;
   }>();
 
   const existingFiles = useMemo<MediaFile[]>(() => {
@@ -105,6 +107,7 @@ export default function AudioRecordScreen() {
         existingChannel: params.existingChannel,
         existingTier: params.existingTier,
         existingPendingStatus: params.existingPendingStatus,
+        shareId: params.shareId,
       },
     });
   };
@@ -225,6 +228,8 @@ export default function AudioRecordScreen() {
     }
     returnToComposer(mergedMedia);
   };
+
+  useBackReturnsToSharedComposer(params.shareId, handleCloseScreen);
 
   const handleRemoveClip = (index: number) => {
     setRecordedClips((prev) => {

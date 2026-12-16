@@ -77,6 +77,7 @@ apps/mobile/scripts/*
 !apps/mobile/scripts/checkReleaseAccess.ts
 !apps/mobile/scripts/checkWhatsNew.ts
 !apps/mobile/scripts/rollbackAppVersion.ts
+!apps/mobile/scripts/setupShareExtension.sh
 !apps/mobile/scripts/distributeTestFlight.ts
 # Account deletion: the admin script and its emulator checks. They hold no keys (Application Default Credentials in production).
 !apps/mobile/scripts/accountDeletion.ts

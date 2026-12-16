@@ -5,7 +5,7 @@
 # --dry-run runs every check and stops before changing anything.
 #
 # Upkeep mode refuses, and merges nothing, unless ALL of these hold:
-#   - The PR is open, targets main, has no conflicts and no failing checks.
+#   - The PR is open, targets main, has no conflicts, no failing checks and none still running.
 #   - Every changed file is an upkeep file: release notes, the testing guides, the release task list, dated docs
 #     under docs/YYYY/, and the process docs (agents, skills, design and code rules, CLAUDE.md), Markdown only.
 #     Also the store listing notes and store answers (APP_STORE_LISTING.txt, docs/store/*.md): repo records the owner
@@ -65,6 +65,10 @@ st=UNKNOWN; for _ in $(seq 1 12); do st=$(gh pr view "$pr" --json mergeable --jq
 [ "$st" = MERGEABLE ] || refuse "GitHub says it is $st"
 bad=$(gh pr view "$pr" --json statusCheckRollup --jq '[.statusCheckRollup[] | select((.conclusion // .state) as $c | $c == "FAILURE" or $c == "ERROR" or $c == "TIMED_OUT" or $c == "CANCELLED" or $c == "ACTION_REQUIRED") | .name] | join(", ")')
 [ -z "$bad" ] || refuse "checks failing: $bad"
+# A check still running has an empty conclusion, which the line above reads as "not failing": #138's preview
+# check was still pending when a dry run said it would merge (2026-12-16). Refuse until every check has finished.
+running=$(gh pr view "$pr" --json statusCheckRollup --jq '[.statusCheckRollup[] | select((.status // "COMPLETED") != "COMPLETED" or ((.state // "") | IN("PENDING", "EXPECTED"))) | .name] | join(", ")')
+[ -z "$running" ] || refuse "checks still running: $running (wait for them: watch-runs.sh $pr)"
 
 # 3. Merging ships nothing (upkeep only)
 if [ "$mode" = upkeep ] && { grep -E '^apps/mobile/' <<<"$files" | grep -vE '\.md$|^apps/mobile/BETA_UPDATE_NOTES\.txt$' | grep -q . ||
