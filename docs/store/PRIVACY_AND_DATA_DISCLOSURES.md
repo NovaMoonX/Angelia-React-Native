@@ -1,6 +1,6 @@
 # Privacy and data disclosures
 
-The one place that says what personal data Angelia sends where, and the answers to paste into the store privacy forms. Kept in step with the [privacy policy page](../../apps/web/src/screens/PrivacyPolicy.tsx) (live at https://angelia-020726.web.app/privacy-policy) and [`APP_STORE_LISTING.txt`](../../APP_STORE_LISTING.txt).
+The one place that says what personal data Angelia sends where, and the answers to paste into the store privacy forms. Kept in step with the [privacy policy page](../../apps/web/src/screens/PrivacyPolicy.tsx) (live at https://angelia.moondreams.dev/privacy-policy) and [`APP_STORE_LISTING.txt`](../../APP_STORE_LISTING.txt).
 
 **Last reviewed: 2026-12-13** (against `main` plus `origin/feature/gif-reactions`, which adds KLIPY and is not released yet; owner's answers to the open questions recorded under Decisions).
 
@@ -60,7 +60,7 @@ App Store Connect > the app > **App Privacy**. Answer "Yes, we collect data from
 
 Everything else (Health and Fitness, Financial Info, Location, Sensitive Info, Contacts, Browsing History, Purchases, Usage Data, Diagnostics): **Not collected**. **Tracking: No** for every type (no ads, no data brokers; nothing is combined with other companies' data).
 
-Also in App Store Connect: **Privacy Policy URL** `https://angelia-020726.web.app/privacy-policy`.
+Also in App Store Connect: **Privacy Policy URL** `https://angelia.moondreams.dev/privacy-policy`.
 
 ## Google Play: "Data safety" answers
 
@@ -68,8 +68,8 @@ Play Console > the app > **App content** > **Data safety**.
 
 - Does the app collect or share the required data types: **Yes**.
 - Is all data encrypted in transit: **Yes** (HTTPS/TLS for Firebase, Expo and KLIPY).
-- Can users request that data be deleted: **Yes**. In the app (Account > Delete account; we delete within 14 days, from `feature/account-deletion-request`), and on the web at https://angelia-020726.web.app/data-deletion (also by email, `angelia-support@moondreams.dev`). Use the web page as the "delete account" URL in Play's "Data deletion" questions, and say the app has an in-app path.
-- Privacy policy URL: `https://angelia-020726.web.app/privacy-policy`.
+- Can users request that data be deleted: **Yes**. In the app (Account > Delete account; we delete within 14 days, from `feature/account-deletion-request`), and on the web at https://angelia.moondreams.dev/data-deletion (also by email, `angelia-support@moondreams.dev`). Use the web page as the "delete account" URL in Play's "Data deletion" questions, and say the app has an in-app path.
+- Privacy policy URL: `https://angelia.moondreams.dev/privacy-policy`.
 
 | Play category > type | Collected | Shared | Required or optional | Purpose |
 |---|---|---|---|---|

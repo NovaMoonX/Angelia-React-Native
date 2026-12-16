@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -10,12 +11,15 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { GifImage } from '@/components/gif/GifImage';
+import { RecentSearchesList } from '@/components/gif/RecentSearchesList';
+import { useRecentGifSearches } from '@/hooks/useRecentGifSearches';
 import { useKlipyLimitedUntil } from '@/hooks/useResolvedGifs';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppSelector } from '@/store/hooks';
 import { GIFS_LIMITED_TITLE } from '@/lib/gif/klipyLimiter';
 import { KlipyLimitedError, fetchGifs, getGifProvider, reportGifShared } from '@/lib/gif/klipyClient';
 import { isFixtureGif } from '@/lib/gif/klipyFixtures';
+import { normalizeRecentSearch } from '@/lib/gif/recentSearches';
 import { isGifPlaceholder, type GifListItem, type GifResult, type KlipyListKind } from '@/lib/gif/klipy';
 
 /** Left and right inset of the panel's content, the same as the emoji picker's search box. */
@@ -53,6 +57,8 @@ const EMPTY_LIST: ListState = { items: [], page: 0, hasNext: false, loading: tru
  * says GIFs aren't set up; the demo and the emulators use a small built-in list. While KLIPY's
  * request limit is on (see `klipyLimiter.ts`) it sends nothing: with nothing loaded it says GIFs are
  * taking a break, and what is already loaded stays usable. Pages load only on scrolling near the end.
+ * While the search box is focused and empty, the person's recent searches (kept on this device)
+ * replace the grid; a search is kept when it is submitted, picked from this list, or when a GIF is picked from its results.
  */
 export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   const { theme } = useTheme();
@@ -66,6 +72,11 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   const [mode, setMode] = useState<BrowseMode>('trending');
   const [list, setList] = useState<ListState>(EMPTY_LIST);
   const [gridWidth, setGridWidth] = useState(0);
+  const [gridHeight, setGridHeight] = useState(0);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<TextInput>(null);
+  // Demo mode keeps nothing on the device: its recent searches last only while the picker is open.
+  const recentSearches = useRecentGifSearches(isDemo ? null : uid);
   // Bumped on every new list so a slow answer to an old search can't replace a newer one.
   const requestRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -80,6 +91,24 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
     }, SEARCH_DEBOUNCE_MS);
     return () => { clearTimeout(handle); };
   }, [search]);
+
+  // Android's back key hides the keyboard without blurring the box: treat a hidden keyboard as the
+  // box losing focus, so the recent searches list never stays up behind it.
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidHide', () => {
+      searchInputRef.current?.blur();
+      setSearchFocused(false);
+    });
+    return () => { subscription.remove(); };
+  }, []);
+
+  // While KLIPY's limit is on the box can't be used, so it holds no focus.
+  useEffect(() => {
+    if (limited) {
+      searchInputRef.current?.blur();
+      setSearchFocused(false);
+    }
+  }, [limited]);
 
   const kind: KlipyListKind = activeQuery ? 'search' : mode;
 
@@ -144,10 +173,30 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
     void load(list.page + 1);
   }, [limited, list, load]);
 
+  const recordSearch = recentSearches.record;
   const handlePick = useCallback((gif: GifResult) => {
     void reportGifShared(provider, uid ?? '', gif, activeQuery);
+    // A GIF picked from a search's results makes that search worth keeping.
+    if (activeQuery) recordSearch(activeQuery);
     onSelect(gif);
-  }, [activeQuery, onSelect, provider, uid]);
+  }, [activeQuery, onSelect, provider, recordSearch, uid]);
+
+  // The keyboard's search key: search now (without waiting for typing to pause) and keep the search.
+  const handleSubmitSearch = () => {
+    const query = normalizeRecentSearch(search);
+    if (!query) return;
+    setActiveQuery(query);
+    recentSearches.record(query);
+  };
+
+  const handlePickRecentSearch = (query: string) => {
+    setSearch(query);
+    setActiveQuery(query);
+    // Running a search again moves it to the top.
+    recentSearches.record(query);
+    // The person wants its results: they get the whole sheet.
+    Keyboard.dismiss();
+  };
 
   if (provider === 'unavailable') {
     return (
@@ -163,6 +212,7 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
 
   const tileSize = gridWidth > 0 ? Math.floor((gridWidth - TILE_GAP * (COLUMNS - 1)) / COLUMNS) : 0;
   const searching = activeQuery.length > 0;
+  const showRecentSearches = searchFocused && !limited && search.length === 0 && recentSearches.searches.length > 0;
 
   // An item the app can't show (an ad, or one without a usable file) keeps its place as an empty,
   // non-tappable cell: KLIPY's results are never removed or reordered.
@@ -206,6 +256,7 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
           <View style={styles.searchContainer}>
             <View style={[styles.searchInputWrapper, { backgroundColor: theme.background, borderColor: theme.border }]}>
               <TextInput
+                ref={searchInputRef}
                 value={search}
                 onChangeText={setSearch}
                 placeholder="Search KLIPY"
@@ -215,6 +266,9 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
                 autoCorrect={false}
                 autoCapitalize="none"
                 returnKeyType="search"
+                onSubmitEditing={handleSubmitSearch}
+                onFocus={() => { setSearchFocused(true); }}
+                onBlur={() => { setSearchFocused(false); }}
                 accessibilityLabel="Search KLIPY"
               />
               {search.length > 0 ? (
@@ -270,9 +324,19 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
 
       <View
         style={styles.gridArea}
-        onLayout={(event) => { setGridWidth(event.nativeEvent.layout.width - PANEL_INSET * 2); }}
+        onLayout={(event) => {
+          setGridWidth(event.nativeEvent.layout.width - PANEL_INSET * 2);
+          setGridHeight(event.nativeEvent.layout.height);
+        }}
       >
-        {showLimited ? (
+        {showRecentSearches ? (
+          <RecentSearchesList
+            searches={recentSearches.searches}
+            availableHeight={gridHeight}
+            onPick={handlePickRecentSearch}
+            onRemove={recentSearches.remove}
+          />
+        ) : showLimited ? (
           <View style={styles.stateWrap}>
             <Feather name="clock" size={28} color={theme.mutedForeground} />
             <Text style={[styles.stateTitle, { color: theme.foreground }]}>{LIMITED_TITLE}</Text>

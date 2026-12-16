@@ -25,7 +25,7 @@ export const CUSTOM_POST_EXPIRY_WARNING_DAYS = 7;
 export const DAILY_CHANNEL_SUFFIX = '-daily';
 export const ANGELIA_WEB_BASE_URL = 'https://angelia.moondreams.dev';
 /** The privacy policy page (the web app's `/privacy-policy` route), opened in the in-app browser. */
-export const PRIVACY_POLICY_URL = 'https://angelia-020726.web.app/privacy-policy';
+export const PRIVACY_POLICY_URL = `${ANGELIA_WEB_BASE_URL}/privacy-policy`;
 /**
  * How long we take, at most, to delete an account after the person requests it in the app. Shown
  * in the app and promised on the web Data Deletion page and privacy policy: change all together.
@@ -278,6 +278,12 @@ export const MESSAGE_DRAFT_KEY_PREFIX = (userId: string) => `@angelia/message_dr
 
 /** AsyncStorage key storing one unsent message draft; `scope` names the thread (see `lib/drafts`). */
 export const MESSAGE_DRAFT_KEY = (userId: string, scope: string) => `${MESSAGE_DRAFT_KEY_PREFIX(userId)}${scope}`;
+
+/**
+ * AsyncStorage key storing one user's recent GIF searches (a JSON list of strings, newest first).
+ * Device-local only; signing out removes it, like message drafts.
+ */
+export const GIF_RECENT_SEARCHES_KEY = (userId: string) => `@angelia/gif_recent_searches_${userId}`;
 
 /** AsyncStorage key storing which post-create composer hints the user has dismissed. */
 export const POST_CREATE_HINTS_DISMISSED_KEY = (userId: string) => `@angelia/post_create_hints_dismissed_${userId}`;

@@ -5,10 +5,12 @@
 # --dry-run runs every check and stops before changing anything.
 #
 # Upkeep mode refuses, and merges nothing, unless ALL of these hold:
-#   - The PR is open, targets main, has no conflicts and no failing checks.
+#   - The PR is open, targets main, has no conflicts, no failing checks and none still running.
 #   - Every changed file is an upkeep file: release notes, the testing guides, the release task list, dated docs
 #     under docs/YYYY/, and the process docs (agents, skills, design and code rules, CLAUDE.md), Markdown only.
-#     Never code, scripts (this one included), workflows, rules, Functions, config, the website or store answers.
+#     Also the store listing notes and store answers (APP_STORE_LISTING.txt, docs/store/*.md): repo records the owner
+#     copies into the consoles, so merging them changes no store (owner, 2026-12-16, on #133: "133 shouldn't have
+#     waited on me"). Never code, scripts (this one included), workflows, rules, Functions, config or the website.
 #   - Merging ships nothing: if a changed file would start the Mobile release workflow, there is no `ota` merge
 #     since the last update or release, and no rules, indexes or Functions change since the last backend deploy
 #     (read from the REMOTE tags: a plain fetch keeps a moved tag stale, which hid this once on 2026-12-14).
@@ -37,7 +39,7 @@ files=$(gh pr diff "$pr" --name-only) || exit 1
 
 if [ "$mode" = upkeep ]; then
   # 1. Upkeep files only
-  allowed='^(apps/mobile/BETA_UPDATE_NOTES\.txt|apps/mobile/(TESTING|NOTIFICATION_TESTING|RELEASE_TASKS)\.md|docs/20[0-9]{2}/.*\.md|apps/mobile/docs/.*\.md|\.claude/(agents|skills)/.*\.md|\.github/copilot-instructions\.md|\.cursor/rules/.*\.(md|mdc)|CLAUDE\.md)$'
+  allowed='^(APP_STORE_LISTING\.txt|docs/store/.*\.md|apps/mobile/BETA_UPDATE_NOTES\.txt|apps/mobile/(TESTING|NOTIFICATION_TESTING|RELEASE_TASKS)\.md|docs/20[0-9]{2}/.*\.md|apps/mobile/docs/.*\.md|\.claude/(agents|skills)/.*\.md|\.github/copilot-instructions\.md|\.cursor/rules/.*\.(md|mdc)|CLAUDE\.md)$'
   others=$(grep -vE "$allowed" <<<"$files" || true)
   [ -z "$others" ] || refuse "these aren't upkeep files, so it needs the owner's go:"$'\n'"$others"
 else
@@ -63,6 +65,10 @@ st=UNKNOWN; for _ in $(seq 1 12); do st=$(gh pr view "$pr" --json mergeable --jq
 [ "$st" = MERGEABLE ] || refuse "GitHub says it is $st"
 bad=$(gh pr view "$pr" --json statusCheckRollup --jq '[.statusCheckRollup[] | select((.conclusion // .state) as $c | $c == "FAILURE" or $c == "ERROR" or $c == "TIMED_OUT" or $c == "CANCELLED" or $c == "ACTION_REQUIRED") | .name] | join(", ")')
 [ -z "$bad" ] || refuse "checks failing: $bad"
+# A check still running has an empty conclusion, which the line above reads as "not failing": #138's preview
+# check was still pending when a dry run said it would merge (2026-12-16). Refuse until every check has finished.
+running=$(gh pr view "$pr" --json statusCheckRollup --jq '[.statusCheckRollup[] | select((.status // "COMPLETED") != "COMPLETED" or ((.state // "") | IN("PENDING", "EXPECTED"))) | .name] | join(", ")')
+[ -z "$running" ] || refuse "checks still running: $running (wait for them: watch-runs.sh $pr)"
 
 # 3. Merging ships nothing (upkeep only)
 if [ "$mode" = upkeep ] && { grep -E '^apps/mobile/' <<<"$files" | grep -vE '\.md$|^apps/mobile/BETA_UPDATE_NOTES\.txt$' | grep -q . ||
