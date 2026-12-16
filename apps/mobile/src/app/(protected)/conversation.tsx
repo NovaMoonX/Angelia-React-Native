@@ -27,6 +27,7 @@ import { QuickReactionPopover } from '@/components/conversation/QuickReactionPop
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { findMediaReactionGroup } from '@/lib/reaction/mediaReaction';
+import { mediaReactionPendingKey } from '@/hooks/useMediaReactionToggle';
 import { hasUserReactedToPost } from '@/lib/post/post.utils';
 import { EmojiPicker } from '@/components/EmojiPicker';
 
@@ -45,10 +46,13 @@ import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useActionModal } from '@/hooks/useActionModal';
 import { usePostComments } from '@/hooks/usePostComments';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
+import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { conversationDraftScope } from '@/lib/drafts';
 import { getTierTheme } from '@/lib/conversation/tierTheme';
 import { getColorPair } from '@/lib/channel/channel.utils';
 import { getPostAuthorName, getPostExpiryInfo } from '@/lib/post/post.utils';
@@ -69,6 +73,7 @@ export default function ConversationScreen() {
   const navigation = useNavigation();
   const { theme } = useTheme();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlashListRef<LinearConversationRow>>(null);
@@ -100,6 +105,23 @@ export default function ConversationScreen() {
   // Bumped by each scroll request, on postId change and on unmount: an older request stops there.
   const scrollRequestRef = useRef(0);
   const normalizedMessages = useMemo(() => normalizeMessageList(messages), [messages]);
+
+  // Unsent text, photos and the reply target stay on this device until sent, emptied or discarded.
+  const { beginSend, clearDraft } = useMessageDraft({
+    userId: isDemo ? null : currentUser?.id,
+    scope: postId ? conversationDraftScope(postId) : null,
+    text: messageText,
+    setText: setMessageText,
+    images: pendingImages,
+    restoreImages: restorePendingImages,
+    replyTo: replyingTo,
+    setReplyTo: setReplyingTo,
+    messages: normalizedMessages,
+    messagesLoaded,
+    paused: !!editingMessage,
+  });
+  // Confirmed with the server that the post is gone: its drafts go too.
+  useClearDraftsWhenPostIsGone(postId);
 
   const goToPostDetails = useCallback(() => {
     if (!postId) {
@@ -309,6 +331,8 @@ export default function ConversationScreen() {
     const imagesToSend = editingTarget ? [] : pendingImages;
     if ((!messageText.trim() && imagesToSend.length === 0) || !postId) return;
     const text = messageText.trim();
+    // A new message's draft goes now (a failed send puts the text back); an edit never was a draft.
+    if (!editingTarget) beginSend();
     setMessageText('');
     clearPendingImages();
     setReplyingTo(null);
@@ -342,15 +366,13 @@ export default function ConversationScreen() {
       if (!editingTarget) {
         setReplyingTo(replyingTo);
       }
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      addToast({
-        type: 'error',
-        title: editingTarget
-          ? `Failed to update: ${errorMessage}`
-          : `Failed to send: ${errorMessage}`,
+      showError({
+        action: editingTarget ? 'update your message' : 'send your message',
+        error: err,
+        context: { postId, messageId: editingTarget?.id ?? null, replyToId: replyingTo?.id ?? null },
       });
     }
-  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages]);
+  }, [messageText, postId, editingMessage, dispatch, addToast, showError, replyingTo, pendingImages, clearPendingImages, restorePendingImages, beginSend]);
 
   const handleJoinConversation = useCallback(async () => {
     if (!postId || !currentUser) return;
@@ -359,10 +381,10 @@ export default function ConversationScreen() {
       await dispatch(
         joinConversation({ postId, userId: currentUser.id }),
       ).unwrap();
-    } catch {
-      addToast({ type: 'error', title: 'Failed to join conversation' });
+    } catch (err) {
+      showError({ action: 'join the conversation', error: err, context: { postId } });
     }
-  }, [postId, currentUser, dispatch, addToast]);
+  }, [postId, currentUser, dispatch, showError]);
 
   const dismissMessageActionsHint = useCallback(() => {
     setShowMessageActionsHint(false);
@@ -396,6 +418,8 @@ export default function ConversationScreen() {
         destructive: true,
       });
       if (!ok) return;
+      // The draft is given up for the edit, so it isn't back when the edit ends.
+      void clearDraft();
     }
 
     setReplyingTo(null);
@@ -407,7 +431,7 @@ export default function ConversationScreen() {
     });
 
     void Haptics.selectionAsync().catch(() => {});
-  }, [confirm, currentUser, editingMessage, messageText, pendingImages, clearPendingImages]);
+  }, [confirm, currentUser, editingMessage, messageText, pendingImages, clearPendingImages, clearDraft]);
 
   const messageActions = useMessageActions({
     context: { kind: 'conversation', postId: postId ?? '' },
@@ -471,9 +495,6 @@ export default function ConversationScreen() {
             void messageActionsRef.current.toggleReaction(item.message, emoji);
           }}
           onAddReaction={(anchor) => messageActionsRef.current.openQuickReactions(item.message, anchor)}
-          onToggleMediaReaction={(reaction) => {
-            void messageActionsRef.current.toggleMediaReaction(item.message, reaction);
-          }}
           onOpenMediaReaction={(key) => messageActionsRef.current.openMediaReactionPreview(item.message, key)}
           onRemoveImage={(image) => {
             void messageActionsRef.current.removeImage(item.message, image, { confirmed: true });
@@ -781,7 +802,10 @@ export default function ConversationScreen() {
         visible={previewedMediaReaction != null}
         group={previewedMediaReaction?.group ?? null}
         currentUserId={currentUser?.id ?? null}
+        ownReactions={currentUser?.id ? previewedMediaReaction?.message.mediaReactions?.[currentUser.id] : undefined}
         onClose={messageActions.closeMediaReactionPreview}
+        pending={previewedMediaReaction != null
+          && messageActions.isMediaReactionPending(mediaReactionPendingKey(previewedMediaReaction.message.id, previewedMediaReaction.group.key))}
         onToggle={() => {
           if (previewedMediaReaction) {
             void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);

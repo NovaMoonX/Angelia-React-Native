@@ -130,6 +130,10 @@ export default function ProtectedLayout() {
               name="error-fallback"
               options={{ headerShown: false }}
             />
+            <Stack.Screen
+              name="error-reports"
+              options={{ headerShown: false }}
+            />
           </Stack>
         </View>
       </AuthorPostActivityProvider>

@@ -8,6 +8,7 @@ import type { AppTask, TaskType } from '@/models/types';
 import { generateId } from '@/utils/generateId';
 import type { RootState } from '@/store';
 import { isDemoActive } from './globalActions';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 /** Internal helper to create any task type. */
 async function makeTask(
@@ -48,7 +49,7 @@ export const createInviteCircleTask = createAsyncThunk(
     try {
       return await makeTask(getState, dispatch, 'invite_to_circle', { channelId, channelName });
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -61,7 +62,7 @@ export const createSetFunFactTask = createAsyncThunk(
     try {
       return await makeTask(getState, dispatch, 'set_fun_fact');
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -74,7 +75,7 @@ export const createSetStatusTask = createAsyncThunk(
     try {
       return await makeTask(getState, dispatch, 'set_status');
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -87,7 +88,7 @@ export const createCustomCircleTask = createAsyncThunk(
     try {
       return await makeTask(getState, dispatch, 'create_custom_circle');
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -100,7 +101,7 @@ export const createMakeFirstPostTask = createAsyncThunk(
     try {
       return await makeTask(getState, dispatch, 'make_first_post');
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -142,7 +143,7 @@ export const completeTask = createAsyncThunk(
     } catch (err) {
       // Re-add the task so it remains in pendingTasks and can be retried.
       dispatch(addTask(task));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );

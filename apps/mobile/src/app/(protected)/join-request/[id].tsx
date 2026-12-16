@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { VersionLine } from '@/components/VersionLine';
 import { Card } from '@/components/ui/Card';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { navigateBackFromEntry } from '@/lib/navigation/entryNavigation.utils';
@@ -19,7 +19,7 @@ export default function JoinRequestScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -45,8 +45,8 @@ export default function JoinRequestScreen() {
     try {
       await dispatch(respondToJoinRequest({ request, accept })).unwrap();
       setResult(accept ? 'accepted' : 'declined');
-    } catch {
-      addToast({ type: 'error', title: 'Something went wrong. Try again!' });
+    } catch (err) {
+      showError({ action: 'respond to that request', error: err, context: { requestId: request.id } });
     } finally {
       setLoading(false);
     }

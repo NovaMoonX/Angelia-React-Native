@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useGlobalSearchParams, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -18,6 +18,9 @@ import { ShareIntentHandler } from '@/components/ShareIntentHandler';
 import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
 import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
+import { startDebugAccess } from '@/lib/debugProfiles/debugAccess';
+import { formatRoute } from '@/lib/errors/errorReport';
+import { reportError, setCurrentRoute } from '@/lib/errors/reportError';
 import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
@@ -82,6 +85,26 @@ Notifications.setNotificationHandler({
 	},
 });
 
+// Whether this account sees error Details (debug users), followed from the first render, outside React.
+startDebugAccess();
+
+/**
+ * Keeps the current screen (with its own params) for debug reports. Its own component, so a params change
+ * re-renders only this, never the navigator beside it. It records the route during render, not in an effect:
+ * it renders before the navigator, so a screen that crashes on its first render already reports itself, not
+ * the screen before it. Recording is a plain assignment, so it costs no extra render.
+ */
+function RouteTrackerForReports() {
+	const pathname = usePathname();
+	const params = useGlobalSearchParams();
+	setCurrentRoute(formatRoute(pathname, params));
+	return null;
+}
+
+function handleRootCrash(error: Error, errorInfo: React.ErrorInfo) {
+	return reportError({ action: 'show this screen', error, componentStack: errorInfo.componentStack ?? null }).reportId;
+}
+
 function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
 
@@ -98,6 +121,7 @@ function NavigationLayout() {
 	return (
 		<>
 			<StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+			<RouteTrackerForReports />
 			<ShareIntentHandler />
 			<Stack
 				screenOptions={{
@@ -134,7 +158,10 @@ export default function RootLayout() {
 				<ReduxProvider store={store}>
 					<SafeAreaProvider>
 						<ThemeProvider>
-							<ErrorBoundary fallback={({ error, reset }) => <RootCrashScreen error={error} onRetry={reset} />}>
+							<ErrorBoundary
+								onError={handleRootCrash}
+								fallback={({ reset, reportId }) => <RootCrashScreen reportId={reportId} onRetry={reset} />}
+							>
 								<ToastProvider>
 									<ActionModalProvider>
 										<AuthProvider>

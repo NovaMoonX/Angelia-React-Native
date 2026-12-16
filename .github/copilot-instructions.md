@@ -6,6 +6,8 @@ Angelia is a warm, playful, and encouraging app. All user-facing copy — placeh
 
 
 **Errors and limits are written like the rest of the app.** Every failure a person can hit says what happened and what they can do next, in the app's warm tone ("That video is a bit long. Videos can be up to 3 minutes. Trim it or pick another."), never a raw error, a code, or silence. Tell a limit before the work where possible, at pick time rather than after an upload. Show the message where the failed thing is, with the fix or retry as its action, and never lose what the person made: drafts survive, and retries don't duplicate. Each PR lists these states in its "When it fails" section (`pr-wrap-up` step 4).
+
+**Errors go through one mapping; raw errors only in the debug report.** Every error a person sees (toast, inline text, failure screen) is worded by `friendlyError` (`apps/mobile/src/lib/errors/friendlyError.ts`), never `err.message`, `String(err)` or a thunk's rejected string: show a toast with `useShowError()` (`showError({ action: 'add your reaction', error: err, context: { postId, messageId } })`, the action a verb phrase after "Couldn't") and use `reportError()` for inline text and failure screens, with `<ErrorDetailsLink reportId={...} />` beside it. A sentence written for people (a limit, a rule they can act on) is marked where it is defined with `userFacing()` or thrown as `UserFacingError`, so it passes through unchanged. The raw error (code, message, stack, Firestore operation and path) appears only in the debug report behind "Details", which only debug users see: development builds, the admin, and emails listed on the website's `/admin` page (`docs/2026/12/15/DEBUG_USERS_AND_FRIENDLY_ERRORS.md`).
 ## Terminology
 
 - Use **"Circle"** instead of "Channel" in all user-facing text.
@@ -69,9 +71,16 @@ People update at their own pace (the update prompt can be dismissed), so a chang
 - Always provide an explicit value (including `null`) when writing documents, so the field is always present in Firestore.
 - A map that several users write is **keyed by user id** (`mediaReactions[uid][gifKey]`), not by item with the user ids listed inside it: Firestore rules can't loop over a map, so only a per-user key lets a rule restrict each person to their own key (`request.resource.data.<field>.diff(resource.data.get('<field>', {})).affectedKeys().hasOnly([request.auth.uid])`, plus a cap per user and a bound on the number of users). Write it with a field-path update (`<field>.<uid>`), never the whole map.
 - What rules can't validate (the inside of a map entry written by another client) is checked again on display, and any trust-bypass branch meant for fixtures or sample data (built-in swatch GIFs, demo content) is gated to dev, the emulators and the demo (`areFixtureGifsAllowed`), never reachable from a production build.
-- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted).
+- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted). Reaction controls built on it follow two rules: a control that calls a guarded or in-flight thunk (one that rejects a second call for the same item) shows a pending state on **every** screen that uses it (`useMediaReactionToggle` and the sheet's `pending`; never a toast for the "already in progress" rejection), and a capped list with a "+N" always includes the viewer's own item (`takeFeedMediaReactionGroups`).
 - **Admin scripts that delete Storage objects delete exact paths derived from document ids** (a post's folder from its id, an uploader's folder from their uid), never a prefix taken from a user-written field such as `images[].storagePath`: the rules only constrain how such a field starts, so a crafted value would wipe other people's files.
 - **A destructive admin script takes its lock before it reads what it will delete.** The lock is the status change (in a transaction), so a person's cancel either lands first and the script refuses, or comes too late; reading first and locking after lets a cancel slip in between. `apps/mobile/scripts/accountDeletion.ts` is the pattern.
+
+### Firestore rules (`apps/mobile/firestore.rules`)
+
+- **Every rules change adds cases to the rules tests** (`apps/mobile/scripts/test*Rules.*`, run all of them with `npm run test:rules` from `apps/mobile`; CI runs it on every PR that touches the rules). For anything on posts or messages, include the **Daily Circle shape where the person is both a member of the Circle and connected to its Host**: that is the common case, and it passes two membership checks. Show the new case failing on the old rules before the fix.
+- **Firestore stops a request that evaluates more than 1000 rule expressions, and denies it** ("maximum of 1000 expressions to evaluate has been reached"). It tries every `allow update` on a document in order until one passes, so one request can run all of them: a long chain of `request.resource.data.x == resource.data.x` checks plus `get()`/`exists()` membership calls in several rules starved the last rule (GIF reactions) and production refused every GIF reaction from a Daily Circle subscriber who was also connected to the Host.
+- **A non-author update rule starts with a cheap guard**: `request.resource.data.diff(resource.data).affectedKeys().hasOnly([...the one field it may change...])`, then the membership check, then any value checks (for example the append-yourself checks on `conversationEnrollees`). `affectedKeys` covers fields added, removed and changed, so it is at least as strict as comparing each field and far cheaper. Don't repeat a chain of equality checks for the fields that must not change, and merge rules that differ only in who may use them (`isChannelMember(...) || isConnectedToAuthorDailyChannel()`).
+- Never widen a rule while restructuring it: each case that was denied before must still be denied, and the tests assert it.
 
 ### Firestore subscription snapshots
 
@@ -563,7 +572,10 @@ const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_
 ### Stored upload jobs and error copy
 
 - A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Any composer that keeps unsent text locally (a screen, a sheet or a modal: check every one) clears the stored draft and empties its own state at Send, and puts the text back if the send fails. Never wait on the Firestore write promise to clear it: offline writes queue and don't settle, so the text would be saved back as a draft and sent twice.
 - Error copy is chosen from the error code that proves it, never from a family of codes.
+- Test the offline code on each platform: iOS reports `firestore/unavailable`, Android reports `firestore/unknown` with the bare message `UNAVAILABLE` (or `[firestore/unknown] UNAVAILABLE`, native code `unknown`); both map to the offline kind in `friendlyError`, each with a unit test. An error toast must be seen with the Android keyboard open: the window pans (`softwareKeyboardLayoutMode: 'pan'`) and `measureInWindow` can't see the pan on RN 0.83, so `ToastProvider` closes the keyboard when an error toast arrives on Android (the typed text stays). Verify on a device, not by measurement.
+- Errors people see go through `friendlyError` / `reportError` / `useShowError` (`src/lib/errors/`), never `err.message`. A sentence written for people is marked with `userFacing(...)` or thrown as `UserFacingError`. A thunk's catch keeps the raw error reachable with `rejectWithError(err, fallback, rejectWithValue)`, not a bare `rejectWithValue(err.message)`. The debug report's Screen line (`formatRoute`) prints only the identifier allowlist of route params, never post text, media, links or invite codes. Every `scripts/test*Rules.*` script must be re-runnable against an emulator that keeps its data (delete what its create cases make first).
 
 ### `Number()` vs `parseInt`
 
@@ -792,7 +804,7 @@ This repo is organized as a mono repo under `apps/`:
 
 ### apps/web/
 - A minimal **marketing/landing site** — only the Home page (`/`) and About page (`/about`).
-- **No authentication, no Redux, no Firebase SDK** — it is purely static content.
+- **No authentication, no Redux, no Firebase SDK** on the public pages — they are purely static content. The one exception is the sign-in-gated `/admin` page (the debug-user list), which lazy-loads the Firebase web SDK (`src/lib/firebase.ts`, `src/lib/admin.ts`) with its route so the public pages never download it.
 - Uses **Vite + React + TypeScript + TailwindCSS v4**.
 - UI components come exclusively from `@moondreamsdev/dreamer-ui` — see `.github/instructions/dreamer-ui-one-pager.instructions.md`.
 - Styling rules:

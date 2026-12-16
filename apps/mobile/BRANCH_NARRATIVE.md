@@ -447,6 +447,23 @@ Each app version ships up to 5 entries; the modal shows once per version, combin
 
 - Feature doc: [docs/2026/12/02/WHATS_NEW_PER_VERSION.md](../../docs/2026/12/02/WHATS_NEW_PER_VERSION.md).
 
+---
+
+## Feature: Message Drafts
+
+### The Problem
+
+Typing a long reply, then stepping away (Back, a phone call, an app update restart) threw it away. Offline, a sent message could also come back as a draft and be sent twice.
+
+### The Solution
+
+Unsent text, a reply target and photos or GIFs in a conversation, a private note thread or the new-note sheet stay on the phone until sent, emptied, signed out of, or their post or note is confirmed gone by the server. Entries that lead to a draft show a small "Draft" tag. A draft clears at the moment of Send, not when the server answers, so offline it can't be sent twice, and a failed send puts the text back.
+
+### Technical Detail
+
+- Feature doc: [docs/2026/12/15/MESSAGE_DRAFTS.md](../../docs/2026/12/15/MESSAGE_DRAFTS.md) (storage key shape, what clears a draft, offline-send reasoning, the server-confirmed "gone" read, the Draft tag).
+- Files: [draftStore.ts](src/lib/drafts/draftStore.ts), [useMessageDraft.ts](src/hooks/useMessageDraft.ts), [useDraftScopes.ts](src/hooks/useDraftScopes.ts), [DraftTag.tsx](src/components/DraftTag.tsx), [PrivateNoteModal.tsx](src/components/PrivateNoteModal.tsx).
+- Testing: [TESTING.md → Feature 22](TESTING.md#feature-22-message-drafts).
 
 ---
 
@@ -463,7 +480,7 @@ Angelia appears in the system share sheet for photos, GIFs and videos. Choosing 
 ### Technical Detail
 
 - Feature doc: [docs/2026/12/11/SHARE_INTENT.md](../../docs/2026/12/11/SHARE_INTENT.md) (draft rules, flow, platform setup, owner steps, known limits).
-- Testing: [TESTING.md → Feature 22](TESTING.md#feature-22-share-photos-and-videos-to-angelia).
+- Testing: [TESTING.md → Feature 24](TESTING.md#feature-24-share-photos-and-videos-to-angelia).
 - Capture and open: [ShareIntentHandler.tsx](src/components/ShareIntentHandler.tsx), [shareIntentSlice.ts](src/store/slices/shareIntentSlice.ts), [prepareSharedSession.ts](src/lib/share/prepareSharedSession.ts), [sharedFiles.ts](src/lib/share/sharedFiles.ts).
 - Composer share mode (no draft storage key, so no hydration, auto-save or clearing): [post/new.tsx](src/app/(protected)/post/new.tsx).
 - Review fixes: a composer with another on top never posts (countdown cancelled on blur, `executePost` guarded by `navigation.isFocused()`); every session records its `ownerUid` and `signedInUserChanged` drops other accounts' shares (a share captured while signed out is kept); the open is marked done only after the push succeeds; back from the camera, gallery or audio recorder returns to the shared composer ([useBackReturnsToSharedComposer.ts](src/hooks/useBackReturnsToSharedComposer.ts)); files the iOS extension copied into the App Group container are deleted when skipped, discarded, replaced, dropped, or (for posted ones) after the upload queue finishes the job ([sharedFileCleanup.ts](src/lib/share/sharedFileCleanup.ts)).

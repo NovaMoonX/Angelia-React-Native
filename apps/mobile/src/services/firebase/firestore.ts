@@ -2,12 +2,6 @@ import {
   getFirestore,
   collection,
   doc,
-  getDoc,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  runTransaction,
   onSnapshot,
   query,
   where,
@@ -18,6 +12,9 @@ import {
   deleteField,
 } from '@react-native-firebase/firestore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
+import { UserFacingError } from '@/lib/errors/friendlyError';
+// Reads and writes go through the traced versions, so a failure's operation and path reach the debug report.
+import { getDoc, getDocs, setDoc, updateDoc, deleteDoc, runTransaction } from './firestoreTrace';
 import type { User, UserPublic, UserPrivate, UserSecret, Channel, Post, NewUser, NewChannel, ChannelJoinRequest, CircleInviteRequest, UpdateUserProfileData, UserStatus, FcmTokenEntry, NotificationSettings, NotificationSettingsUpdate, Message, AppNotification, AppNotificationType, Connection, ConnectionRequest, FeedbackSubmission, AppTask, Comment, PrivateNote, Reaction, UserInboxItem, PublicChannelInvitePreview, EmojiSkinTone, AccountDeletionRequest } from '@/models/types';
 import {
   APP_VERSION,
@@ -702,7 +699,7 @@ export async function createCustomChannel(channelData: NewChannel): Promise<Chan
 
     const secretData = secretSnap.data() as UserSecret;
     if (secretData.customChannelCount >= 3) {
-      throw new Error('Maximum custom channels reached');
+      throw new UserFacingError("You're hosting as many Circles as you can right now. Delete one to make room for a new one.");
     }
 
     transaction.set(doc(getDb(), 'channels', channelId), channel);
@@ -798,15 +795,15 @@ export async function createJoinRequest(
   message: string
 ): Promise<ChannelJoinRequest> {
   if (requesterId === channelOwnerId) {
-    throw new Error('You cannot request to join your own Circle.');
+    throw new UserFacingError('You cannot request to join your own Circle.');
   }
 
   const channel = await getChannel(channelId);
   if (!channel || channel.markedForDeletionAt != null) {
-    throw new Error('This Circle could not be found. The invite link may have expired or the Circle might no longer exist.');
+    throw new UserFacingError('This Circle could not be found. The invite link may have expired or the Circle might no longer exist.');
   }
   if (!channel.inviteCode || channel.inviteCode.toUpperCase() !== inviteCode.trim().toUpperCase()) {
-    throw new Error('This invite code has expired or is invalid.');
+    throw new UserFacingError('This invite code has expired or is invalid.');
   }
   if (channel.ownerId !== channelOwnerId) {
     throw new Error('Invalid circle host for this invite.');
@@ -958,6 +955,22 @@ export async function getPost(postId: string): Promise<Post | null> {
   }
   if (decideMissingPostSnapshot({ fromCache: snap.metadata?.fromCache }) === 'unknown') {
     throw new Error('[firestore/unavailable] Could not confirm the post while offline.');
+  }
+  return null;
+}
+
+/**
+ * One private note document, or `null` when the server confirms it doesn't exist. Like `getPost`,
+ * a failed read or a "missing" answer from this device's cache throws, so callers can tell
+ * "gone" from "couldn't tell".
+ */
+export async function getPrivateNote(postId: string, noteId: string): Promise<PrivateNote | null> {
+  const snap = await getDoc(doc(getDb(), 'posts', postId, 'privateNotes', noteId));
+  if (snap.exists) {
+    return snap.data() as PrivateNote;
+  }
+  if (decideMissingPostSnapshot({ fromCache: snap.metadata?.fromCache }) === 'unknown') {
+    throw new Error('[firestore/unavailable] Could not confirm the note while offline.');
   }
   return null;
 }
@@ -1454,7 +1467,7 @@ export async function removeMessageImage(
       return;
     }
     if (remaining.length === 0 && message.text.trim() === '') {
-      throw new Error('A message needs text or a photo');
+      throw new UserFacingError('A message needs some words or a photo.');
     }
     transaction.update(messageRef, { images: remaining });
   });
@@ -1880,7 +1893,7 @@ export async function removePrivateNoteThreadMessageImage(
       return;
     }
     if (remaining.length === 0 && message.text.trim() === '') {
-      throw new Error('A message needs text or a photo');
+      throw new UserFacingError('A message needs some words or a photo.');
     }
     transaction.update(messageRef, { images: remaining });
   });

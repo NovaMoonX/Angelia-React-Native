@@ -16,6 +16,7 @@ import {
 } from '@/services/notifications';
 import type { AppNotificationType, Post } from '@/models/types';
 import { describeUploadFailure } from '@/lib/media/uploadErrors';
+import { reportError } from '@/lib/errors/reportError';
 import { withNotificationsEntry } from '@/lib/navigation/entryNavigation.utils';
 import { handleNotificationResponse } from '@/lib/notification/handleNotificationResponse';
 import { extractNotificationData } from '@/lib/notification/notificationRouting';
@@ -533,10 +534,9 @@ export function useDataListenerNotifications() {
           // The upload gave up: say so in plain words (never the raw error), including the
           // "too large or unsupported" refusal that can't be fixed by trying again.
           const rawError = store.getState().uploads.byPostId[postId]?.errorMessage ?? null;
-          addToast({
-            type: 'error',
-            title: describeUploadFailure(rawError, { queued: true }).message,
-          });
+          const shown = describeUploadFailure(rawError, { queued: true }).message;
+          const { reportId } = reportError({ action: 'upload your post', error: rawError, context: { postId }, shown });
+          addToast({ type: 'error', title: shown, reportId });
         }
       });
     }

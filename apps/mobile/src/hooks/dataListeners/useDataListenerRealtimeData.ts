@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { setPosts } from '@/store/slices/postsSlice';
 import {
   setChannels,
@@ -70,6 +71,7 @@ export function useDataListenerRealtimeData() {
   const dispatch = useAppDispatch();
   const { firebaseUser } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
 
   const isDemo = useAppSelector((state) => state.demo.isActive);
   const channels = useAppSelector(selectAllChannels);
@@ -344,11 +346,11 @@ export function useDataListenerRealtimeData() {
         }
         addToast({ type: 'success', title: 'Join request sent!' });
       })
-      .catch(() => {
+      .catch((err) => {
         pendingInviteProcessedRef.current = false;
-        addToast({ type: 'error', title: 'Failed to send join request' });
+        showError({ action: 'send your join request', error: err });
       });
-  }, [addToast, currentUser, dispatch, pendingInviteChannel]);
+  }, [addToast, showError, currentUser, dispatch, pendingInviteChannel]);
 
   useEffect(() => {
     if (!pendingFromUserId || !currentUser || pendingConnectionProcessedRef.current) {
@@ -371,11 +373,11 @@ export function useDataListenerRealtimeData() {
         const toName = recipient ? ` to ${recipient.firstName}` : '';
         addToast({ type: 'success', title: `Connection request sent${toName}! 🤝` });
       })
-      .catch(() => {
+      .catch((err) => {
         pendingConnectionProcessedRef.current = false;
-        addToast({ type: 'error', title: 'Failed to send connection request' });
+        showError({ action: 'send your connection request', error: err });
       });
-  }, [addToast, allUsers, currentUser, dispatch, pendingFromUserId]);
+  }, [addToast, showError, allUsers, currentUser, dispatch, pendingFromUserId]);
 
   useEffect(() => {
     if (isDemo || !firebaseUser || connections.length === 0) {

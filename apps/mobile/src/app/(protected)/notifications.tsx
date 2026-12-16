@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { selectUnreadNotificationsInboxSections } from '@/store/crossSelectors/userInboxSelectors';
@@ -37,6 +38,7 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -104,8 +106,8 @@ export default function NotificationsScreen() {
         type: 'success',
         title: accept ? 'Request accepted' : 'Request declined',
       });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to respond' });
+    } catch (err) {
+      showError({ action: 'respond to that request', error: err, context: { requestId } });
     }
   };
 
@@ -139,10 +141,10 @@ export default function NotificationsScreen() {
         }),
       );
       addToast({ type: 'success', title: 'Marked as seen!' });
-    } catch {
-      addToast({ type: 'error', title: 'Could not mark items as seen' });
+    } catch (err) {
+      showError({ action: 'mark those as seen', error: err });
     }
-  }, [addToast, confirm, currentUser]);
+  }, [addToast, showError, confirm, currentUser]);
 
   const yourPostSectionItems = yourPostGroups.flatMap((group) => {
     return group.items;
@@ -278,8 +280,8 @@ export default function NotificationsScreen() {
         type: 'success',
         title: accept ? 'Invite accepted' : 'Invite declined',
       });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to respond' });
+    } catch (err) {
+      showError({ action: 'respond to that invite', error: err, context: { requestId } });
     }
   };
 

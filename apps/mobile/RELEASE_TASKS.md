@@ -39,6 +39,10 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
 
 - [ ] **#103 share intent: run `npm run release:setup-share` once** (from `apps/mobile`, before or after #103 merges). It signs you in where needed, runs one interactive iOS build in which EAS registers the share extension and its App Group (say yes to each), and uploads it to TestFlight. Then, on your iPhone: TestFlight → that build → Photos → Share → Angelia opens a new post. That last step is the only check a real device can do. `--check` tests the prerequisites without building.
 
+## Debug users (feature/debug-users-friendly-errors)
+
+- [ ] **After the merge deploys the website and the `debugProfiles` rules, add the debug users.** Open `https://angelia-020726.web.app/admin`, sign in with the admin account (`nova@moondreams.dev`, the same email and password as in the app; its email must be verified), and add each tester's email under **Debug users**. Each sees **Details** on errors after their next app open. If the page says it can't change the list, the signed-in account isn't the admin (see [the feature doc](../../docs/2026/12/15/DEBUG_USERS_AND_FRIENDLY_ERRORS.md)). Tick this with the date.
+
 ## Account deletion (feature/account-deletion-request)
 
 - [x] **Decided by the owner, 2026-12-14:** 14 days (`ACCOUNT_DELETION_WINDOW_DAYS`, one constant; the app, the web Data Deletion page and the privacy policy say "within 14 days"); Circles you host are deleted with the account, along with what members posted in them (the alternative, handing a Circle to a member, isn't built; [docs/2026/12/13/ACCOUNT_DELETION.md](../../docs/2026/12/13/ACCOUNT_DELETION.md)); an email alert when someone requests deletion (next item).

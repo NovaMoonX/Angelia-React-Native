@@ -11,7 +11,7 @@ import { getMessageReactionDisplayGroups } from '@/lib/message/messageReaction.u
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
-import type { MediaReaction, MediaReactions } from '@/models/types';
+import type { MediaReactions } from '@/models/types';
 
 interface MessageReactionRowProps {
   reactions: Record<string, string[]>;
@@ -24,9 +24,10 @@ interface MessageReactionRowProps {
    * the button, so it passes the button's rectangle in the window (null when it couldn't be measured).
    */
   onAddReaction: (anchor: AnchorRect | null) => void;
-  /** Tap on a GIF reaction: adds yours or takes it back. */
-  onToggleMediaReaction?: (reaction: MediaReaction) => void;
-  /** Long-press on a GIF reaction: the full-size preview with who reacted. */
+  /**
+   * Tap or long-press on a GIF reaction: its sheet (full size, who reacted, and the button to add
+   * or remove yours). Without it no GIF chips are shown (private-note threads).
+   */
   onOpenMediaReaction?: (key: string) => void;
   /** Long-pressing a chip opens the message drawer, like long-pressing the message itself. */
   onLongPress?: () => void;
@@ -48,7 +49,6 @@ export function MessageReactionRow({
   currentUserId,
   onToggleReaction,
   onAddReaction,
-  onToggleMediaReaction,
   onOpenMediaReaction,
   onLongPress,
   addReactionLabel = 'Add reaction',
@@ -76,13 +76,12 @@ export function MessageReactionRow({
 
   const fixturesAllowed = useAreFixtureGifsAllowed();
   const hasMediaReactions = getMediaReactionGroups(mediaReactions, currentUserId, fixturesAllowed).length > 0
-    && Boolean(onToggleMediaReaction && onOpenMediaReaction);
-  const mediaRow = hasMediaReactions ? (
+    && Boolean(onOpenMediaReaction);
+  const mediaRow = hasMediaReactions && onOpenMediaReaction ? (
     <MediaReactionRow
       reactions={mediaReactions}
       currentUserId={currentUserId}
-      onToggle={onToggleMediaReaction!}
-      onOpenPreview={onOpenMediaReaction!}
+      onOpen={onOpenMediaReaction}
     />
   ) : null;
 

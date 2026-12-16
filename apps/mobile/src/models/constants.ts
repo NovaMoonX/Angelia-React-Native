@@ -270,6 +270,15 @@ export const STATUS_INDEFINITE_EXPIRES_AT = 8_640_000_000_000;
 /** AsyncStorage key storing the in-progress post compose draft for a user. */
 export const POST_CREATE_DRAFT_KEY = (userId: string) => `@angelia/post_create_draft_${userId}`;
 
+/**
+ * AsyncStorage key prefix of every unsent message draft (conversation, private note thread, new
+ * private note) belonging to one user. Signing out removes everything under it.
+ */
+export const MESSAGE_DRAFT_KEY_PREFIX = (userId: string) => `@angelia/message_draft_${userId}/`;
+
+/** AsyncStorage key storing one unsent message draft; `scope` names the thread (see `lib/drafts`). */
+export const MESSAGE_DRAFT_KEY = (userId: string, scope: string) => `${MESSAGE_DRAFT_KEY_PREFIX(userId)}${scope}`;
+
 /** AsyncStorage key storing which post-create composer hints the user has dismissed. */
 export const POST_CREATE_HINTS_DISMISSED_KEY = (userId: string) => `@angelia/post_create_hints_dismissed_${userId}`;
 
@@ -277,3 +286,15 @@ export const POST_CREATE_HINTS_DISMISSED_KEY = (userId: string) => `@angelia/pos
 export const MAX_MESSAGE_IMAGES = 5;
 /** Largest single message image upload, matching storage.rules. */
 export const MAX_MESSAGE_IMAGE_MB = 15;
+
+/** The last answer to "is this account on the debug list?" (`debugProfiles`), so error Details still show offline. */
+export const DEBUG_DETAILS_ANSWER_KEY = (userId: string) => {
+  return `@angelia/debug_details_${userId}`;
+};
+
+/**
+ * Whether the last account signed in on this phone could see error Details (an admin or a listed debug user),
+ * so the sign-in screen, where nobody is signed in, can still offer them. Cleared when a signed-in account
+ * that cannot see Details checks. Unknown means no Details there.
+ */
+export const DEBUG_DETAILS_DEVICE_ANSWER_KEY = '@angelia/debug_details_device';

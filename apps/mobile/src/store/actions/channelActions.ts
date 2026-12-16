@@ -20,6 +20,7 @@ import type { Channel } from '@/models/types';
 import { DAILY_CHANNEL_SUFFIX } from '@/models/constants';
 import { generateId } from '@/utils/generateId';
 import { isDemoActive } from './globalActions';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 // ── Daily channel setup ────────────────────────────────────────────────────
 
@@ -123,7 +124,7 @@ export const createCustomChannel = createAsyncThunk(
       });
       return channel;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -151,7 +152,7 @@ export const editCustomChannel = createAsyncThunk(
       await firestoreUpdateChannel(updated);
       return updated;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -174,7 +175,7 @@ export const deleteCustomChannel = createAsyncThunk(
       await firestoreDeleteChannel(channelId, userId);
       return channelId;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -194,7 +195,7 @@ export const unsubscribeFromChannel = createAsyncThunk(
       await firestoreUnsubscribe(channelId, userId);
       return { channelId, userId };
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -223,7 +224,7 @@ export const refreshChannelInviteCode = createAsyncThunk(
       }
       return { channelId, newCode };
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -241,7 +242,7 @@ export const removeChannelSubscriber = createAsyncThunk(
       await firestoreRemoveSubscriber(channelId, subscriberId);
       return { channelId, subscriberId };
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );

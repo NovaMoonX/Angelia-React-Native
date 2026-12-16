@@ -43,6 +43,9 @@ import {
 import { deleteMessageImages } from '@/services/firebase/storage';
 import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
+import { userFacing } from '@/lib/errors/friendlyError';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
+import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 const pendingMessageReactionKeys = new Set<string>();
 
@@ -194,9 +197,7 @@ export const sendMessage = createAsyncThunk(
         dispatch(removeMessageOptimistic({ postId, messageId: joinMessage.id }));
       }
       void deleteMessageImages(uploadedImages);
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to send message',
-      );
+      return rejectWithError(err, 'Failed to send message', rejectWithValue);
     }
   },
 );
@@ -234,9 +235,7 @@ export const sendJoinMessage = createAsyncThunk(
       await firestoreAddMessage(postId, message);
       return message;
     } catch (err) {
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to send join message',
-      );
+      return rejectWithError(err, 'Failed to send join message', rejectWithValue);
     }
   },
 );
@@ -262,7 +261,7 @@ export const editMessage = createAsyncThunk(
 
     const trimmedText = text.trim();
     if (!trimmedText) {
-      return rejectWithValue('Message text cannot be empty');
+      return rejectWithValue(userFacing('Add a few words before sending.'));
     }
 
     const existingMessages = state.conversation.messagesByPost[postId] ?? [];
@@ -274,10 +273,10 @@ export const editMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only edit your own messages');
+      return rejectWithValue(userFacing('You can only edit your own messages.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be edited');
+      return rejectWithValue(userFacing("Messages from Angelia can't be edited."));
     }
 
     const previousText = targetMessage.text;
@@ -293,9 +292,7 @@ export const editMessage = createAsyncThunk(
       return { postId, messageId, text: trimmedText };
     } catch (err) {
       dispatch(updateMessageTextOptimistic({ postId, messageId, text: previousText }));
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to edit message',
-      );
+      return rejectWithError(err, 'Failed to edit message', rejectWithValue);
     }
   },
 );
@@ -324,7 +321,7 @@ export const toggleConversationMessageReaction = createAsyncThunk(
 
     const reactionKey = `${postId}:${messageId}:${emoji}`;
     if (pendingMessageReactionKeys.has(reactionKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const previousReactions = targetMessage.reactions ?? {};
@@ -343,7 +340,7 @@ export const toggleConversationMessageReaction = createAsyncThunk(
       return { postId, messageId, emoji };
     } catch (err) {
       dispatch(updateMessageReactionsOptimistic({ postId, messageId, reactions: previousReactions }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+      return rejectWithError(err, 'Failed to update reaction', rejectWithValue);
     } finally {
       pendingMessageReactionKeys.delete(reactionKey);
     }
@@ -377,7 +374,7 @@ export const toggleConversationMessageMediaReaction = createAsyncThunk(
 
     const pendingKey = `${postId}:${messageId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
     if (pendingMessageMediaReactionKeys.has(pendingKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);
@@ -408,7 +405,7 @@ export const toggleConversationMessageMediaReaction = createAsyncThunk(
       return { postId, messageId };
     } catch (err) {
       rollBack();
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+      return rejectWithError(err, 'Failed to update reaction', rejectWithValue);
     } finally {
       pendingMessageMediaReactionKeys.delete(pendingKey);
     }
@@ -433,10 +430,10 @@ export const deleteConversationMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only delete your own messages');
+      return rejectWithValue(userFacing('You can only delete your own messages.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be deleted');
+      return rejectWithValue(userFacing("Messages from Angelia can't be deleted."));
     }
 
     dispatch(removeMessageOptimistic({ postId, messageId }));
@@ -452,7 +449,7 @@ export const deleteConversationMessage = createAsyncThunk(
       return { postId, messageId };
     } catch (err) {
       dispatch(setMessages({ postId, messages: existingMessages }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to delete message');
+      return rejectWithError(err, 'Failed to delete message', rejectWithValue);
     }
   },
 );
@@ -480,10 +477,10 @@ export const removeConversationMessageImage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only unsend your own photos');
+      return rejectWithValue(userFacing('You can only unsend your own photos.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be changed');
+      return rejectWithValue(userFacing("Messages from Angelia can't be changed."));
     }
 
     const previousImages = targetMessage.images ?? [];
@@ -509,7 +506,7 @@ export const removeConversationMessageImage = createAsyncThunk(
       return { postId, messageId, storagePath };
     } catch (err) {
       dispatch(updateMessageImagesOptimistic({ postId, messageId, images: previousImages }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to unsend photo');
+      return rejectWithError(err, 'Failed to unsend photo', rejectWithValue);
     }
   },
 );

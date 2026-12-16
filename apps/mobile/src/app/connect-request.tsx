@@ -17,6 +17,7 @@ import { VersionLine } from '@/components/VersionLine';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { setPendingFromUserId } from '@/store/slices/connectionsSlice';
 import { sendConnectionRequest } from '@/store/actions/connectionsActions';
@@ -37,6 +38,7 @@ export default function ConnectRequestScreen() {
   const { theme } = useTheme();
   const { firebaseUser } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
   const insets = useSafeAreaInsets();
 
   const isDemo = useAppSelector((state) => state.demo.isActive);
@@ -106,12 +108,12 @@ export default function ConnectRequestScreen() {
       await dispatch(sendConnectionRequest({ toId: from, note: note.trim() || undefined })).unwrap();
       setAlreadyRequested(true);
       addToast({ type: 'success', title: `Connection request sent to ${hostUser?.firstName ?? 'them'}! 🤝` });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to send request — please try again.' });
+    } catch (err) {
+      showError({ action: 'send your connection request', error: err, context: { toUserId: from } });
     } finally {
       setSending(false);
     }
-  }, [from, currentUser, dispatch, addToast, note, hostUser]);
+  }, [from, currentUser, dispatch, addToast, showError, note, hostUser]);
 
   const handleSignIn = useCallback(() => {
     if (!from) return;

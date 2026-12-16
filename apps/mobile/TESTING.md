@@ -1,6 +1,6 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/share-intent  
+**Branches:** feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air) → feature/share-intent  
 **Last updated:** December 15, 2026
 
 ---
@@ -10,7 +10,7 @@
 - [ ] Run `npm install`
 - [ ] Run `npm run env:pull` if this is a fresh clone or env values changed
 - [ ] Rebuild the native app before the first test pass on this branch
-- [ ] **Share-to-Angelia (Feature 22) adds a native package and an iOS share extension.** Re-run `npm install`, then `npm run prebuild:clean` and rebuild both dev clients (`npm run ios`, `npm run android`). Don't commit `ios/` or `android/`. The extension needs a signing team: if Xcode complains, set the team on the `AngeliaShare` target. An older dev client still runs but won't show Angelia in the share sheet
+- [ ] **Share-to-Angelia (Feature 24) adds a native package and an iOS share extension.** Re-run `npm install`, then `npm run prebuild:clean` and rebuild both dev clients (`npm run ios`, `npm run android`). Don't commit `ios/` or `android/`. The extension needs a signing team: if Xcode complains, set the team on the `AngeliaShare` target. An older dev client still runs but won't show Angelia in the share sheet
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
@@ -33,17 +33,23 @@ Use the iPhone when:
 
 ## This branch — 1.0.10 scope
 
+**New in `feature/debug-users-friendly-errors`** (test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Every error in plain words (no `[firestore/…]` codes); debug users get Details with a copyable report, Account → Error reports, and the website's `/admin` list | [Feature 23](#feature-23-friendly-errors-and-debug-users) |
+
 **New in `feature/share-intent`** (ships in 1.0.11; test these before merge):
 
 | # | Feature | Section |
 |---|---|---|
-| 1 | Share photos, GIFs and videos to Angelia from the share sheet; the draft you were writing is preserved | [Feature 22](#feature-22-share-photos-and-videos-to-angelia) |
+| 1 | Share photos, GIFs and videos to Angelia from the share sheet; the draft you were writing is preserved | [Feature 24](#feature-24-share-photos-and-videos-to-angelia) |
 
-**From `feature/gif-reactions`:**
+**New in `feature/gif-reactions`** (test these before merge):
 
 | # | Feature | Section |
 |---|---|---|
-| 1 | React to a post or a conversation message with a GIF from KLIPY: GIF tab (search, trending, recents), a row of GIF reactions, tap to add or remove, long-press for the full-size preview and who reacted | [Feature 20](#feature-20-gif-reactions) |
+| 1 | React to a post or a conversation message with a GIF from KLIPY: GIF tab (search, trending, recents), a row of GIF reactions (also on feed post cards), tap or long-press a GIF to open it full size with who reacted and the button to add or remove yours | [Feature 20](#feature-20-gif-reactions) |
 
 **From `feature/version-on-error-screens`:**
 
@@ -833,7 +839,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ## Feature 20: GIF Reactions
 
-**Branch:** feature/gif-reactions (stacked on feature/quick-reaction-picker). **Devices:** Android + iPhone (image playback, sheets and Reduce Motion differ). Two accounts help for the "who reacted" checks (Alex and Jamie on the seed).
+**Branch:** feature/gif-reactions (stacked on feature/quick-reaction-picker); feature/gif-reactions-feed-and-sheet (JS only, over the air: GIF chips on feed cards, and a tap opens the GIF's sheet instead of adding or removing). **Devices:** Android + iPhone (image playback, sheets and Reduce Motion differ). Two accounts help for the "who reacted" checks (Alex and Jamie on the seed).
 
 ### Before you start
 
@@ -845,12 +851,12 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 - [ ] Post detail → the emoji pill's "add" button → the picker has **Emoji | GIF** tabs; tap GIF → title "Pick a GIF", a search box with the placeholder **Search KLIPY**, **Trending** and **Recents** chips, a 3-column grid, "Powered by KLIPY" under it
 - [ ] Type a word → results replace the chips' list about half a second after you stop typing (one letter does nothing); clear it (✕) → Trending again; scroll to the bottom → more load; offline → "Couldn't load GIFs" with "Try again"
-- [ ] **KLIPY's limit (the Testing key allows 100 requests an hour for everyone):** hard to hit on purpose, so force it: in a dev build with a key, make KLIPY answer 429 (point `KLIPY_API_ORIGIN` in `src/lib/gif/klipy.ts` at a local server that returns 429, or call `recordKlipyRateLimited(null)` from `klipyLimiter.ts` once on tab open). Expect `[klipy-limit]` in the console and no further KLIPY requests; the GIF tab is one message with a clock icon ("GIFs are taking a break"), with no search box or Trending/Recents chips, and the emoji tab still works; with results already loaded they stay tappable under a note, with the search box and chips dimmed and not tappable; GIF reactions already on screen show a clock placeholder (not a blank box), with one quiet line "GIFs are taking a break." under that row, still count and still toggle (a GIF KLIPY has dropped keeps its image-icon placeholder and doesn't trigger the line); after the wait the tab and thumbnails load by themselves; no error toast anywhere
+- [ ] **KLIPY's limit (the Testing key allows 100 requests an hour for everyone):** hard to hit on purpose, so force it: in a dev build with a key, make KLIPY answer 429 (point `KLIPY_API_ORIGIN` in `src/lib/gif/klipy.ts` at a local server that returns 429, or call `recordKlipyRateLimited(null)` from `klipyLimiter.ts` once on tab open). Expect `[klipy-limit]` in the console and no further KLIPY requests; the GIF tab is one message with a clock icon ("GIFs are taking a break"), with no search box or Trending/Recents chips, and the emoji tab still works; with results already loaded they stay tappable under a note, with the search box and chips dimmed and not tappable; GIF reactions already on screen show a clock placeholder (not a blank box), with one quiet line "GIFs are taking a break." under that row (not under feed cards), still count and a tap still opens their sheet (a GIF KLIPY has dropped keeps its image-icon placeholder and doesn't trigger the line); after the wait the tab and thumbnails load by themselves; no error toast anywhere
 - [ ] Recents is empty at first ("GIFs you react with show up here"); after reacting with one it appears there
 - [ ] The picker stays above the keyboard while searching, as the emoji search does; switching to Emoji and back keeps the emoji scroll position
 - [ ] Build without a key (no `EXPO_PUBLIC_KLIPY_API_KEY`, not the emulators): the GIF tab says "GIFs aren't set up yet" and emoji still work
 - [ ] Demo mode: the GIF tab lists the sample swatches
-- [ ] Feed: long-press a post → the pill → the add button → the same picker with a GIF tab; pick one → the picker closes (open the post to see it)
+- [ ] Feed: long-press a post → the pill → the add button → the same picker with a GIF tab; pick one → the picker closes and the GIF chip appears on the card beside its emoji bubbles
 - [ ] Message: tap a message's add-reaction button → the floating row has a **GIF** button inside the pill, between the quick emoji and the "more" button: a small outlined "GIF" tag the same muted colour as the "more" icon, the same button size and spacing as the emoji (label "Add a GIF reaction" for screen readers); it opens the picker on the GIF tab; "More emoji" still opens the emoji tab; the message menu's "React with emoji" has the GIF tab too
 - [ ] Every reaction pill has the same GIF button before its "more" button, and it opens the picker straight on the GIF tab: the feed's long-press pill, the post screen's bottom pill, a message's floating row, and the long-press message menu's pill. On a 402pt phone the feed's compact pill shows the GIF button without dropping a quick emoji off the end or scrolling
 - [ ] After opening the picker from a GIF button and closing it, the plain "more" button opens it on the Emoji tab again
@@ -859,12 +865,33 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 ### Reacting and the GIF row
 
 - [ ] Pick a GIF → the picker closes and a row of thumbnail chips (24pt thumbnail, 32pt tall like the emoji chips) appears **under** the emoji chips with a count; yours has the accent outline and a bold count
-- [ ] Tap your GIF → it's removed (the row disappears if nobody else used it); tap again after re-picking → adds; tap someone else's GIF → yours joins it (count goes up, outline appears)
-- [ ] Several GIFs on one post or message are fine; the 11th different GIF you add on one post or message shows "You can react with up to 10 different GIFs on one post or message." (other people still have their own 10)
-- [ ] Two quick taps on two different GIFs, with the network off (or a rule denial): both roll back, and a third GIF you had added earlier stays
+- [ ] **A tap never adds or removes.** Tap any GIF chip (feed card, post detail, conversation message) → the "GIF reaction" sheet opens; nothing changes until you press its button. Long-press opens the same sheet
+- [ ] Tap your GIF (accent outline) → the sheet's one button is an outlined **Remove my reaction** → press it → the sheet closes and your reaction is gone (the chip disappears if nobody else used it). Close the sheet with ✕ instead → nothing changed
+- [ ] Tap someone else's GIF (Sam's on the seed post) → a filled **React with this GIF** → press it → the sheet closes, the count goes up and the chip gets the accent outline. No search needed to add a GIF someone already used
+- [ ] Several GIFs on one post or message are fine; picking an 11th different GIF on one post or message shows "You can react with up to 10 different GIFs on one post or message." (other people still have their own 10). With 10 of your own there, tap someone else's GIF → the sheet shows that same sentence instead of "React with this GIF"; tap one of your own → "Remove my reaction" still works
+- [ ] Add from two sheets quickly on two different GIFs, with the network off (or a rule denial): both roll back, and a third GIF you had added earlier stays
+- [ ] Screen reader (VoiceOver / TalkBack): a chip reads "Open GIF reaction, 2 people, including you" with a hint that it shows the GIF and who reacted; the sheet's button reads "React with this GIF" or "Remove my reaction with this GIF"
+- [ ] **Regression (rules, `fix/post-rules-eval-budget`):** as a Daily Circle subscriber who is also connected to the Host (the normal Daily Circle case), add a GIF reaction to the Host's post -> it sticks (no "couldn't react" error, still there after a reload), and an emoji reaction and joining the conversation still work. The automated version is `npm run test:rules`
 - [ ] A post with more than 6 GIF reactions: only the first 6 thumbnails animate, the rest are still until you press them
-- [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts and still toggles on tap
-- [ ] Long-press a GIF chip → a "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one button: "React with this GIF" or "Remove my reaction"
+- [ ] A GIF KLIPY no longer returns (or whose file can't load, e.g. airplane mode on a fresh install) shows a neutral image-icon placeholder, still counts, and a tap still opens its sheet (with a placeholder in place of the GIF and the same button)
+- [ ] The "GIF reaction" sheet: the GIF at full size, "Reacted with this GIF (n)" and the names ("You" first), and one control: "React with this GIF" (filled), "Remove my reaction" (outlined), or the 10-GIF sentence
+- [ ] **Small phone, large text:** iPhone SE (375x667) with Settings → Accessibility → Display & Text Size → Larger Text at the maximum (and Android at the largest font and display size), open a GIF chip with a long list of names → the preview is at most about 40% of the screen height, the names scroll, and the one button (or the limit sentence) stays pinned at the bottom of the sheet, fully on screen, above the home bar
+- [ ] With 10 GIFs of your own on a post, open someone else's GIF → the sentence reads "You can react with up to 10 different GIFs on one post or message. Remove one of yours to add another." (pinned at the bottom like the button); the emoji limit message elsewhere is unchanged
+- [ ] Large text on cards: at the largest text size the feed's emoji bubbles keep their size with the emoji centred, the "+N" pill is as tall as the count chips, and wrapped chip rows have clear space between them; your own GIF's count (and your own emoji chip's) is dark neutral text on the orange tint in light and dark, with the orange border
+
+### GIF reactions in the feed
+
+- [ ] Feed, **Jamie on the seed** (`jamie@angelia.test`; the feed hides your own posts, so Alex can't see his own card there): the card for `fixture-post-alex-snow` shows its emoji bubbles (❤️ 😍) and, on the same line after them, two GIF chips 28pt tall (the bubbles' height) with counts: the party swatch with 2 and Jamie's accent outline, the hug swatch (Sam's) with 1 and no outline. One 6pt gap between the bubbles and the first chip and between chips; the chips' centres line up with the bubbles'
+- [ ] A post whose only reactions are GIFs: its card shows the GIF chips (no "Be the first to react!")
+- [ ] A post with more than 3 GIFs: the card shows the 3 most-used and a "+N" pill; the post shows them all
+- [ ] Your own GIF is always visible on the card: as Jamie, react with a GIF nobody else used on a post that already has 3 or more other GIFs (it would sort last) → its chip is on the card (in place of the last other chip), never behind "+N"; with 4 or more of your own GIFs on one post, the card shows your 3 most recent
+- [ ] Post activity (the Host's list of their posts, as Alex): a post card with GIF reactions shows the same chips; tap one → the same sheet, add or remove works; a post whose only reactions are GIFs never says "Be the first to react!"
+- [ ] Tap a feed GIF chip → the same sheet as post detail; add or remove from it, close it → the card's chip updates at once (optimistic) and the feed didn't scroll or open the post. Tap the card's footer beside the chips → opens the post; long-press it → the reaction pill, as before
+- [ ] iPhone VoiceOver, as Jamie on the seed: swiping through the `fixture-post-alex-snow` card lands on each GIF chip on its own ("Open GIF reaction, 2 people, including you") and on the emoji bubbles as "Reactions ❤️, 😍" ("Opens the post."); a double-tap on a chip opens its sheet, not the post. The header (name, time, text) still opens the post. A card with emoji bubbles only still reads as one element that opens the post
+- [ ] "Quick tip ✨" card still showing: add a GIF reaction from a feed sheet → the list under the card doesn't move while the sheet closes; the card is gone after you leave the feed and come back, and stays gone if you force-quit the app right after adding (before leaving the feed)
+- [ ] Throttle the network (or use a slow emulator write), add a GIF from a feed sheet, then reopen the same chip at once (the sheet closes when you press the button) → while the write is still going the button reads **Updating…** and is dimmed and not pressable; then it reads **Remove my reaction** (or **React with this GIF** if the add rolled back). The same on post detail, a conversation message and Post activity; pressing twice never shows "Reaction already in progress"
+- [ ] Reduce Motion: the feed's GIF thumbnails hold still. The KLIPY limit: feed thumbnails show the clock placeholder (no "GIFs are taking a break." line under a card)
+- [ ] Scroll a long feed fast with GIFs on several posts: no chip shows on the wrong post, and nothing stutters
 - [ ] A post you only reacted to with a GIF still counts as reacted: you can open its conversation and the feed's "unreacted" filters treat it as reacted
 - [ ] Post detail with only GIF reactions doesn't show "No reactions yet"
 - [ ] The Host's post notification: when Jamie reacts with a GIF, Alex gets a push "Jamie reacted with a GIF" and the activity item reads "Jamie reacted to your post with a GIF"; emoji reactions are unchanged
@@ -873,7 +900,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 - [ ] Turn on Reduce Motion (iOS Settings → Accessibility → Motion) / "Remove animations" (Android): GIF thumbnails and the preview hold still; the preview sheet shows **Play GIF**
 - [ ] Light and dark: the chips' outline and counts are readable; nothing clips at the largest text size; the picker grid has even 6pt gaps
-- [ ] Alignment: the GIF chips' left edge lines up with the emoji chips above (same message body edge); counts are centred beside the thumbnail
+- [ ] Alignment: the GIF chips' left edge lines up with the emoji chips above (same message body edge); counts are centred beside the thumbnail. Feed cards: the first line of bubbles and chips starts on the card text's left edge, and a wrapped "+N" or chip starts on that edge too
 
 ### Rules and older versions
 
@@ -881,6 +908,60 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] With a key set: the Network inspector (or KLIPY's dashboard) shows `gifs/items?slugs=…` requests going straight from the phone to api.klipy.com for GIF reactions on screen; none to our servers
 - [ ] Ads: in the KLIPY Partner Panel, ads are off for the key; the picker grid shows no ads (if one ever shows up, it is an empty cell and a console warning)
 - [ ] Version 1.0.10 (if you have a device on it): the post and message still open; GIF reactions simply don't show; its emoji reactions still work and don't remove the GIF reactions; its push reads "reacted with 🖼️"
+
+## Feature 22: Message Drafts
+
+**Branch:** feature/message-drafts. **Devices:** Android + iPhone (keyboard, photo picker and the app-restart behaviour differ). JavaScript only: no native build. Two accounts help for the sign-out checks. Drafts live on the phone only: nothing is written to Firestore.
+
+### Setup
+
+- [ ] `npm run seed:reset`, `npm run start:emulators`; sign in as Alex. Open a post you can reply on (Alex's `fixture-post-alex-snow`, with a conversation and a private note thread from Jamie)
+
+### Conversation
+
+- [ ] Type "half a thought" in the conversation box, tap Back to the post, open the conversation again → the text is back
+- [ ] Type text, then swipe the app away and reopen it (and, if you can, restart it for an update) → open the same conversation → the text is back
+- [ ] Type a few letters and tap Back right away (within a second) → the last letters are still there on return
+- [ ] Reply to a message (the quote strip shows), type text, leave and return → the text and the reply strip are back
+- [ ] Reply to a message, type text, leave; have the other account delete that message; return → the text is back, with no reply strip
+- [ ] Add a photo and a GIF (no text), leave and return → both thumbnails are back; add three, delete one of the files from the phone's cache if you can (or reinstall a debug build's cache), return → the missing one is gone and a toast says "Some photos from your draft aren't on this phone anymore." (once, on return; a single photo reads "A photo from your draft isn't on this phone anymore."); the others and the text stay
+- [ ] Two different posts keep separate drafts
+- [ ] Send the message → the box empties; leave and return → no old draft comes back
+- [ ] Turn on airplane mode, send a message with text → it shows as pending in the list and the box empties; leave and return → the box is still empty (no draft to send twice); turn airplane mode off → it sends once
+- [ ] Type a draft, then delete all the text (and remove the photos) → leave and return → the box is empty
+- [ ] Type a draft, long-press your own older message → Edit → "Edit this message instead?" → Cancel: the draft is still in the box. Do it again and confirm, then cancel the edit and leave → return: the box is empty (the draft was given up)
+- [ ] While editing an older message, change its text and leave without saving → return: the box is empty (an edit is never kept as a draft)
+
+### Private notes
+
+- [ ] Open a private note thread, type text and a photo, Back, reopen the thread → text and photo are back; a different note's thread has its own draft
+- [ ] Send the reply → it clears; offline (airplane mode) it goes out as pending and the box stays empty after leaving and returning
+- [ ] Post detail → "Private note" to the Host (as a visitor, e.g. Jamie on Alex's post): type a note, close the sheet with ✕ or by tapping outside, reopen it → the note text is still there; leave the post and come back → still there
+- [ ] Send that note → "Note sent!"; reopen the sheet → it is empty
+- [ ] Airplane mode, send a note from the new-note sheet → the text clears at once and the sheet shows "Sending…" with a muted line under it, "If you're offline, it'll send when you're back online." (the line goes once the note sends); close it with ✕ and reopen → the box is empty, no "Draft" tag on the post's Private Note pill (nothing to send twice); airplane mode off → the note arrives once
+- [ ] "Your Notes" screen → "Send another note" shows the same draft for that post
+
+### Clearing
+
+- [ ] Sign out with drafts in a conversation, a note thread and the note sheet; sign back in as the same account → all three are empty. Sign in as another account → no draft from the first one
+- [ ] As Alex, delete your own post that has drafts → its drafts are gone from this phone at once; have another author delete a post you have drafts on → they're gone for everyone who had them (a device removes them when its owner opens that post's screen and the server confirms the post is gone; offline, or on any other error, they stay)
+- [ ] Nothing expires by time: a draft saved days ago is still there
+
+### Edge cases
+
+- [ ] A small "Draft" tag marks every entry that leads to a composer holding a draft, and goes when the draft does. Check each: leave a draft, go back to the post, and the tag is there; send the message (or delete all its text) and return, and the tag is gone
+  - [ ] Post detail, **Conversation** pill (the "N messages" pill): tag after a conversation draft, with the pill label still fully shown at 375pt width (smaller phone or large text: it may end in "…", never overlap the tag)
+  - [ ] Post detail as a visitor (Jamie on Alex's post), **Private Note** pill: tag after leaving text in the new-note sheet
+  - [ ] Post detail as a visitor, **"Your N notes"** row: tag after a draft reply in any of your note threads
+  - [ ] Post detail as the Host (Alex), **Private Notes** pill: tag after a draft reply in any note thread; on the widest phones (428pt+, e.g. Pro Max/Plus) at normal text size the pill reads "Private Notes (N)" beside the tag; on other phones or at larger text it drops to "Private Notes" beside the tag, and shows "Private Notes (N)" without a tag
+  - [ ] Host's Private Notes screen and the visitor's "Your Notes" screen: the tag sits after the name on the note whose thread holds a draft, and only on that note
+  - [ ] "Your Notes" screen, **Send another note** button: tag (light on the filled button) after a new-note draft
+  - [ ] The feed post card has no tag; demo mode shows none
+  - [ ] With a screen reader, each tagged entry reads "…, has a draft" and the tag is not a stop of its own
+  - [ ] Light and dark: the tag reads clearly on the pills, the note cards and the filled button
+- [ ] Demo mode keeps no drafts
+- [ ] A draft for a post you can no longer see (you were removed from the Circle) is removed once you open that post's screen and the server says you can't read it
+- [ ] Offline (airplane mode), open a conversation whose post isn't in your feed yet → the draft stays; cold-start from a notification tap into a connection's conversation with a draft → the draft is still there once the feed loads
 
 ---
 
@@ -906,7 +987,69 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ---
 
-## Feature 22: Share Photos and Videos to Angelia
+## Feature 23: Friendly Errors and Debug Users
+
+**Branch:** feature/debug-users-friendly-errors (JS only, ships over the air; no native build needed; the `debugProfiles` rules and the website deploy on merge). **Devices:** Android first, then iPhone for the sheet and the crash screen. Against the seeded emulators (`apps/mobile/SEEDING.md`), signed in as Alex. A dev client is a debug build, so it always shows Details: to see what a normal person sees, use a release build or temporarily treat the build as non-dev (see Setup).
+
+### Setup
+- Start the emulators and seed (`npm run emulators`, `npm run seed:reset`), then `npm run start:emulators`.
+- To make a failure on purpose: in `firestore.rules` (emulator only; the emulator reloads it), change the conversation message `isOwnMediaReactionsChange` update rule to `false`, or turn on airplane mode for offline cases. Put it back afterwards.
+- To see the non-debug view in a dev client: temporarily change `isDevBuild: __DEV__` to `isDevBuild: false` in `src/hooks/useCanSeeDebugDetails.ts` (never commit it).
+- Debug list: run the website with `VITE_USE_FIREBASE_EMULATORS=true npm run dev` in `apps/web`, open `/admin`, and sign in as the admin (create `nova@moondreams.dev` in the Auth emulator UI with a verified email, or give any fixture account the `admin` claim there).
+
+### Friendly words, never codes
+- [ ] With the GIF reaction rule forced to fail on purpose (see Setup; GIF reactions work normally otherwise): react to a message with a GIF → the toast reads "Couldn't update your GIF reaction" / "It looks like you don't have access to that right now. If it keeps happening, let us know with Share Beta Feedback in Account." No `[firestore/permission-denied]` anywhere
+- [ ] Airplane mode, then delete a Circle you host / update notification settings → "Couldn't … " / "Check your connection and try again."
+- [ ] Feed, post detail and Post activity: with the GIF reaction rule forced to fail (or airplane mode), react with a GIF from the feed's GIF sheet or picker → "Couldn't update your reaction" (or "Couldn't add your reaction") with a plain reason, never a code; tapping the same GIF twice quickly shows nothing for the second tap.
+- [ ] A purpose-written message still shows as is: react with an 11th different GIF → "You can react with up to 10 different GIFs on one post or message."
+- [ ] Invite someone already in your Circle → "This person is already in your Circle."
+- [ ] Sign in with a wrong password → "Incorrect email or password. Please try again." (same as before)
+- [ ] Join by code while offline → the code screen shows "Couldn't look up that Circle. Check your connection and try again." inline, and the "Circle not found" modal does **not** open. Typing a code that matches no Circle still opens that modal
+- [ ] Open a Circle invite link (`angelia://invite/<channelId>/<code>`) while offline → the screen says "Couldn't open that invite. Check your connection and try again." once, in place (no toast too), with **Try again** and a Back / Go to Feed button, and **Details** under the sentence for a debug user; no "Circle not found" modal. An expired or wrong code still opens the modal
+- [ ] Mark an invite task done by sharing it, with the task update forced to fail (airplane mode after the share sheet opens) → "Couldn't mark that task done"; cancelling the share sheet still does nothing
+- [ ] Record a video and make it fail (stop it at once, or deny the microphone) → "Couldn't record that video"; an audio recording that stops with no file says "Couldn't save that recording"; a profile photo that fails to upload still shows its warning toast, and the failure is in Error reports
+- [ ] Forgot password with airplane mode on still says the email was sent (on purpose, it never reveals whether an email is registered), and Error reports has "send the password reset email" for a debug user
+- [ ] A Firestore `failed-precondition` (for example a missing index) reads "Try again in a moment.", not "Something else changed at the same moment"
+- [ ] Android, airplane mode: send a message in a conversation → the same "Check your connection and try again." line as on iPhone (Android reports offline as `firestore/unknown` with `UNAVAILABLE`; the report's Code line shows it for a debug user)
+- [ ] Android, keyboard open: type in the composer, then cause a failure (airplane mode and send, or the forced rule) → the keyboard closes (the typed text stays in the box) and the error toast shows at the top with **Details** reachable (Android pans the window with the keyboard, and the toast can't follow it)
+- [ ] With VoiceOver or TalkBack on, an error toast with **Details**: swiping reaches the title, the words and Details as separate stops, and Details can be activated
+- [ ] Start a voice recording when the microphone fails (or deny it mid-way) → "Couldn't start recording" with no "Step: …" text
+
+### Details for debug users
+- [ ] As a debug user, the error toast has a **Details** link under its words; tapping it closes the toast and opens **Error details** with the report and one **Copy report** button
+- [ ] The report shows What, When, Shown, Code, Message, Firestore (operation and document path, e.g. `transaction get posts/…/messages/…; update posts/…/messages/…`), the post and message ids, Version (like `1.0.10+3`), Platform with OS version, User (uid) and Screen (route with params)
+- [ ] The Screen line names the screen the error came from, even when that screen crashed on its first render (the crash report of the forced `FeedScreen` crash says `/feed`, not the screen before it), and shows only the route's own identifiers: open a conversation from a push or a link and it reads `/conversation?postId=…` with no `pop=true&initial=true&path=…` and no repeated id
+- [ ] The Screen line never holds what someone wrote or a link: fail a post upload on `/post/uploading` and the line reads `/post/uploading?mode=…&channelId=…&text=…&mediaJson=…` (keys with `…`, no values); an invite opens as `/invite/<channelId>/…` and `/circle-invite-link?channelId=…&inviteCode=…`; a sign-in `redirect` shows as `redirect=…`
+- [ ] A thunk failure (react, edit or delete a message while the rule is forced to fail) still has the raw error in its report: Type, Native code or Cause and the Stack are present, not just the message
+- [ ] **Copy report** shows "Copied!"; pasting into Notes gives the same text
+- [ ] Sign-in failure (wrong password, debug user): **Details** sits about 12pt under the red line, closer to it than to the button below
+- [ ] The post upload failure screen ("Hmm, that didn't post") shows **Details** under its message; the background upload failure toast has **Details** too
+- [ ] Account shows an **Error reports** row (debug users only) above What's new; it lists the errors since the app opened, newest first, each opening its report
+- [ ] Crash screen: force a render error (dev only, e.g. throw in a screen) → "Something went wrong" shows **Details** (opens the crash report with the component stack) instead of the raw message
+
+### Not a debug user
+- [ ] With the non-debug setup, the same failures show only the friendly words: no Details link, no Error reports row, no raw message on the crash screen
+- [ ] Add your email on `/admin` → after reopening the app (or coming back after 5 minutes), Details appear. Remove it → they disappear on the next check
+- [ ] Airplane mode after a check that said yes → Details still show (the answer is remembered on the phone)
+- [ ] An unverified email on the list sees no Details
+- [ ] A debug user signs out, then fails to sign in (wrong password): the sign-in screen shows **Details**. After signing in as someone who is not a debug user, then signing out, a sign-in failure shows no Details. A fresh install shows none
+- [ ] Sign out as a debug user, sign in as another account: Error reports is empty (the last account's reports are gone, and so is the Firestore line in a new report)
+
+### Website `/admin`
+- [ ] Signed out: the sign-in card (email and password, Continue with Google)
+- [ ] Signed in as a non-admin (Alex): "This page is only for the Angelia admin." and Sign out
+- [ ] As the admin: add `sam@angelia.test` → it appears in the list with today's date; adding it again says it's already there; `not-an-email` says "Enter a valid email address."
+- [ ] Remove asks "Remove this email?" (red Remove); confirming takes it off the list
+- [ ] Phone width (375px) and dark mode: nothing overflows; the input and Add stack; a long email wraps instead of cutting off; the last list row clears the floating theme toggle when scrolled to the bottom. On desktop the Add button is the input's height
+
+### Edge cases
+- [ ] Two failures in a row: each toast's Details opens its own report
+- [ ] Error reports keeps the last 25; closing the app fully empties it
+- [ ] Demo mode: errors still read in plain words; no Error reports row (unless dev build)
+
+---
+
+## Feature 24: Share Photos and Videos to Angelia
 
 **Branch:** feature/share-intent. **Devices:** iPhone and Android (the share sheet differs). **Durable reference:** [docs/2026/12/11/SHARE_INTENT.md](../../docs/2026/12/11/SHARE_INTENT.md). Needs a rebuilt dev client (see "Before You Start Testing"). Run on the emulators, signed in as Alex.
 
@@ -987,7 +1130,8 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - **Video phase 1:** Android gallery and shared originals can still be large until on-device compression ships in 1.0.11 (iOS converts them now); both platforms share one 150 MB cap because the iOS export preset has no fixed bitrate. The Storage rules cap is loose (200 MB) on purpose so 1.0.10's uploads still pass. A background upload that finally fails shows a message but has no "Try again" or "Discard" card yet; those are on the post-creation screen only. The share extension has not adopted the video checks yet.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
-- **GIF reactions** (phase 1): posts and conversation messages only (not private-note messages); the feed's post cards don't show them yet (only post detail and conversation messages do). Needs `EXPO_PUBLIC_KLIPY_API_KEY` in the production EAS environment (`npm run release:set-klipy-key`); without it the GIF tab says GIFs aren't set up.
+- **GIF reactions** (phase 1): posts and conversation messages only (not private-note messages); feed post cards show up to 3 GIF chips and "+N" (post detail shows them all). Needs `EXPO_PUBLIC_KLIPY_API_KEY` in the production EAS environment (`npm run release:set-klipy-key`); without it the GIF tab says GIFs aren't set up.
+- **Debug reports** are kept in memory only (the last 25) and never sent anywhere; a full close or a change of signed-in account empties Error reports. System alerts (video checks) can't hold a Details link: their raw error is in Error reports.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
 - **Account deletion** is a request: nothing is deleted until the owner runs `scripts/accountDeletion.ts` (docs/2026/12/13/ACCOUNT_DELETION.md). Older app versions don't show the option.
