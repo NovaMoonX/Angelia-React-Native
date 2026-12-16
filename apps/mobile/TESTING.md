@@ -1070,6 +1070,10 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Share a photo over 10 MB → skipped with the "over 10MB" notice; if it was the only file, no post opens
 - [ ] Share a video of 20-100 MB that is under a minute → attached (the 10 MB limit is for photos and GIFs only)
 - [ ] Share a video over 1 minute (or over 150 MB) → skipped with a notice that says how long it is / how to trim; if it was the only file, no post opens
+- [ ] iPhone: share a 4K video under a minute that is over 150 MB → skipped with "This video is too big to share (… MB, limit 150 MB). Open Angelia and pick it from your gallery instead; Angelia makes it smaller there."; then pick the same video from the gallery in Angelia → it is accepted. Android: the notice still says "Try a shorter clip."
+- [ ] Android: share an item the source can't hand over (some cloud-only or protected items) → "Couldn't open 1 of the items you shared." (not "can only take photos and videos")
+- [ ] Share 3 long videos at once → they open one after another without the app stalling; all 3 attached in order
+- [ ] Share a long video, and straight away (before it finishes opening) share a single photo → the shared post that opens has only the photo (the older share doesn't replace it later)
 - [ ] Select 6 photos and share → all 6 reach the app on iPhone (the first 5 attached)
 - [ ] Posting fails (airplane mode) from a shared post → "Try again" posts the same photos once back online; Discard leaves the saved draft alone
 - [ ] Share from another app (Safari image, Files) → same
@@ -1106,6 +1110,9 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 - [ ] On the shared post open the camera, gallery or audio recorder, then press back (Android) or swipe back (iPhone) → you return to the **shared** post with its files (not to what was underneath)
 - [ ] iPhone: after posting or discarding a shared video, its copy is gone from the app's share container (no new files accumulate under `Containers/Shared/AppGroup/` in the simulator)
+- [ ] Shared post, upload fails, error screen up → press Android back (or swipe back on iPhone) → the video's copy is gone from the share container too; a shared post whose upload fails after it was sent to the background does the same
+- [ ] A refused shared post (the error screen has no "Try again") → the button reads "Back", not "Back to my post"
+- [ ] iPhone: put an old file (modified more than a day ago) into the share container, force-quit and reopen Angelia → it is deleted at launch; a file under a day old, `Library` and hidden files stay
 
 ### Cold start and background
 

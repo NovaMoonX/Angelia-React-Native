@@ -25,7 +25,7 @@ import { PostCountdownOverlay } from '@/components/PostCountdownOverlay';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { shareSessionEnded } from '@/store/slices/shareIntentSlice';
 import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
-import { skippedVideosNotice } from '@/lib/share/sharedFiles';
+import { skippedVideosNotice, unreadableItemsNotice } from '@/lib/share/sharedFiles';
 import { selectPostById } from '@/store/slices/postsSlice';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/hooks/useTheme';
@@ -453,6 +453,10 @@ export default function PostCreateScreen() {
     const videoNotice = skippedVideosNotice(session.skippedVideos);
     if (videoNotice) {
       addToast({ type: 'warning', ...videoNotice });
+    }
+    const unreadableNotice = unreadableItemsNotice(session.unreadableCount);
+    if (unreadableNotice) {
+      addToast({ type: 'warning', ...unreadableNotice });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -15,7 +15,10 @@ import { MAX_FILE_SIZE_MB } from '@/models/constants';
 import { pushRouteWhenNavigatorReady } from '@/lib/pushRouteWhenReady';
 import { prepareSharedSession } from '@/lib/share/prepareSharedSession';
 import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
-import { skippedVideosNotice } from '@/lib/share/sharedFiles';
+import { createCaptureSequence } from '@/lib/share/captureSequence';
+import { rememberShareContainer, sweepShareContainer } from '@/lib/share/shareContainerSweep';
+import { readQueuedUploadMediaUris } from '@/store/actions/postActions';
+import { skippedVideosNotice, toLocalUri, unreadableItemsNotice } from '@/lib/share/sharedFiles';
 
 /** Screens where the app is signing in, starting up or uploading: a shared post waits until they are done. */
 const SETTLING_PATHS = new Set([
@@ -50,6 +53,8 @@ export function ShareIntentHandler() {
   const resetShareIntentRef = useRef(resetShareIntent);
   resetShareIntentRef.current = resetShareIntent;
   const openingIdRef = useRef<string | null>(null);
+  // Numbers each share as it arrives; a share still being prepared when a newer one arrives is dropped.
+  const captureSequenceRef = useRef(createCaptureSequence());
   // Who is signed in right now (null while signed out or still restoring): stamped on each share.
   const signedInUidRef = useRef<string | null>(null);
   signedInUidRef.current = firebaseUser?.uid ?? null;
@@ -67,6 +72,18 @@ export function ShareIntentHandler() {
     dispatch(signedInUserChanged(signedInUid));
   }, [loading, signedInUid, dispatch]);
 
+  // Launch sweep (iOS): files the share extension left in the App Group container that nothing uses
+  // any more (a force-quit or an error screen closed some other way) go after a day.
+  useEffect(() => {
+    void sweepShareContainer(async () => {
+      const sessions = Object.values(store.getState().shareIntent.sessions);
+      const held = sessions.flatMap((session) => {
+        return [...session.heldUris, ...session.media.map((file) => { return file.uri; })];
+      });
+      return [...held, ...(await readQueuedUploadMediaUris())];
+    });
+  }, []);
+
   // Capture
   useEffect(() => {
     if (!hasShareIntent) return;
@@ -75,8 +92,18 @@ export function ShareIntentHandler() {
     resetShareIntentRef.current();
     if (!files || files.length === 0) return;
 
+    // So the launch sweep can find the container later (the files are in it, the app has no other way to know where).
+    void rememberShareContainer(files.flatMap((file) => { return file.path ? [toLocalUri(file.path)] : []; }));
+    const capture = captureSequenceRef.current.next();
     void prepareSharedSession(files)
       .then((session) => {
+        if (!captureSequenceRef.current.isLatest(capture)) {
+          // A newer share arrived while this one was being prepared (it may even have finished
+          // first), so this one must not replace it. Let go of the copies it holds.
+          void deleteSharedFiles(session.heldUris);
+          return;
+        }
+        const unreadableNotice = unreadableItemsNotice(session.unreadableCount);
         if (session.media.length > 0) {
           const { pendingId: heldId, sessions } = store.getState().shareIntent;
           const replacesHeldShare = heldId != null;
@@ -96,11 +123,15 @@ export function ShareIntentHandler() {
         if (videoNotice) {
           addToast({ type: 'warning', ...videoNotice });
         }
-        if (session.tooLargeCount === 0 && !videoNotice) {
+        if (unreadableNotice) {
+          addToast({ type: 'warning', ...unreadableNotice });
+        }
+        if (session.tooLargeCount === 0 && !videoNotice && !unreadableNotice) {
           addToast({ type: 'warning', title: 'Angelia can only take photos and videos from the share sheet' });
         }
       })
       .catch(() => {
+        if (!captureSequenceRef.current.isLatest(capture)) return;
         addToast({ type: 'error', title: "Couldn't open what you shared. Please try again." });
       });
   }, [hasShareIntent, shareIntent, dispatch, addToast]);

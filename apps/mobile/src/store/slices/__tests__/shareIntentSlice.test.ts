@@ -18,6 +18,7 @@ const session = (id: string, ownerUid: string | null): SharedPostSession => ({
   tooLargeCount: 0,
   skippedVideos: [],
   unsupportedCount: 0,
+  unreadableCount: 0,
 });
 
 const empty = reducer(undefined, { type: 'init' });

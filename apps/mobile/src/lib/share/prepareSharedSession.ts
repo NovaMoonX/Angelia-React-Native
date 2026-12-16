@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { compressImage } from '@/utils/compressImage';
 import { generateId } from '@/utils/generateId';
 import { readLocalVideo } from '@/utils/generateVideoThumbnail';
@@ -25,34 +26,41 @@ import {
  */
 export async function prepareSharedSession(files: SharedFile[]): Promise<PreparedSharedSession> {
   try {
-    const { media, overLimitCount, tooLargeCount, skippedVideos, unsupportedCount } = sharedFilesToMediaFiles(files, {
-      platform: Platform.OS,
-    });
+    const { media, overLimitCount, tooLargeCount, skippedVideos, unsupportedCount, unreadableCount } =
+      sharedFilesToMediaFiles(files, { platform: Platform.OS });
     const sourceByUri = new Map(files.flatMap((file) => { return file.path ? [[toLocalUri(file.path), file] as const] : []; }));
     const refusedVideos: SkippedVideo[] = [...skippedVideos];
 
-    const prepared = (
-      await Promise.all(
-        media.map(async (file) => {
-          if (file.type.startsWith('video/')) {
-            const source = sourceByUri.get(file.uri);
-            const info = await readLocalVideo(file.uri);
-            const problem = checkSharedVideo({
-              durationMs: source?.duration ?? null,
-              sizeBytes: file.size ?? null,
-              platform: Platform.OS,
-              opened: { readDurationSeconds: info.durationSeconds, thumbnailOk: info.thumbnailUri != null },
-            });
-            if (problem) {
-              refusedVideos.push({ name: meaningfulFileName(source?.fileName), problem });
-              return null;
-            }
-            return { ...file, thumbnailUri: info.thumbnailUri };
-          }
-          return withCompressedContent(file, await compressImage(file.uri, file.type));
-        }),
-      )
-    ).filter((file) => { return file != null; });
+    const prepareVideo = async (file: MediaFile): Promise<MediaFile | null> => {
+      const source = sourceByUri.get(file.uri);
+      const info = await readLocalVideo(file.uri);
+      const problem = checkSharedVideo({
+        durationMs: source?.duration ?? null,
+        sizeBytes: file.size ?? null,
+        platform: Platform.OS,
+        opened: { readDurationSeconds: info.durationSeconds, thumbnailOk: info.thumbnailUri != null },
+      });
+      if (problem) {
+        refusedVideos.push({ name: meaningfulFileName(source?.fileName), problem });
+        return null;
+      }
+      return { ...file, thumbnailUri: info.thumbnailUri };
+    };
+
+    // Photos are compressed side by side; videos are opened one at a time (each open decodes a
+    // frame and reads the file, which is heavy for several large clips at once). Order is kept.
+    const results: (MediaFile | null)[] = media.map(() => null);
+    const photoJobs = media.map(async (file, index) => {
+      if (file.type.startsWith('video/')) return;
+      results[index] = withCompressedContent(file, await compressImage(file.uri, file.type));
+    });
+    const videoJob = (async () => {
+      for (const [index, file] of media.entries()) {
+        if (file.type.startsWith('video/')) results[index] = await prepareVideo(file);
+      }
+    })();
+    await Promise.all([...photoJobs, videoJob]);
+    const prepared = results.filter((file): file is MediaFile => { return file != null; });
 
     // iOS: the extension's copies of files that were skipped (size, type, beyond the file limit) or
     // replaced by a compressed copy are not needed any more; the rest wait for the post.
@@ -70,6 +78,7 @@ export async function prepareSharedSession(files: SharedFile[]): Promise<Prepare
       tooLargeCount,
       skippedVideos: refusedVideos,
       unsupportedCount,
+      unreadableCount,
     };
   } catch (error) {
     // Nothing will use these now.

@@ -306,7 +306,10 @@ export default function PostUploadingScreen() {
         });
 
         if (phaseRef.current === 'background') {
-          // Already sent to background — can't show error UI; toast if in-app
+          // Already sent to background — can't show error UI, so there is no "Try again" either:
+          // the post is gone, and so are the share container copies it held.
+          deleteSharedPostFilesRef.current();
+          // toast if in-app
           if (appStateRef.current === 'active') {
             addToast({ type: 'error', title: described.message, reportId });
           }
@@ -344,6 +347,20 @@ export default function PostUploadingScreen() {
     })();
     void deleteSharedFiles(media.map((file) => { return file.uri; }));
   };
+
+  const deleteSharedPostFilesRef = useRef(deleteSharedPostFiles);
+  deleteSharedPostFilesRef.current = deleteSharedPostFiles;
+
+  // Leaving the error screen any way other than Discard or the back button (Android back, a swipe
+  // away, the screen being closed): "Try again" is gone with it, so the files go too. After a
+  // success the upload queue owns them, so only the error screen cleans up here.
+  useEffect(() => {
+    return () => {
+      if (phaseRef.current === 'error') {
+        deleteSharedPostFilesRef.current();
+      }
+    };
+  }, []);
 
   // Try again: run the same upload from the top, right here.
   const handleTryAgain = () => {
@@ -464,7 +481,8 @@ export default function PostUploadingScreen() {
           </Text>
           <ErrorDetailsLink reportId={failureReportId} />
           {failure?.canRetry === false ? (
-            // A refusal can't be fixed by trying again; the person can go back and change the post.
+            // A refusal can't be fixed by trying again; the person can go back and change the post
+            // (a shared post is gone by then, so it only says "Back").
             <Pressable
               style={[styles.button, { backgroundColor: theme.muted }]}
               onPress={() => {
@@ -474,7 +492,9 @@ export default function PostUploadingScreen() {
               }}
               accessibilityRole="button"
             >
-              <Text style={[styles.buttonText, { color: theme.foreground }]}>Back to my post</Text>
+              <Text style={[styles.buttonText, { color: theme.foreground }]}>
+                {isFromShare ? 'Back' : 'Back to my post'}
+              </Text>
             </Pressable>
           ) : (
             <Pressable

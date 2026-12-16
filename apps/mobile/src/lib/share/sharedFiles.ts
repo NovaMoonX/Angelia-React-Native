@@ -55,6 +55,8 @@ export interface SharedPostSession {
   skippedVideos: SkippedVideo[];
   /** Anything that is not a photo, GIF or video. */
   unsupportedCount: number;
+  /** Items the source gave no file for (or no type to tell what they are), so there was nothing to open. */
+  unreadableCount: number;
 }
 
 /** What `prepareSharedSession` returns: the session before the handler stamps its owner on it. */
@@ -66,6 +68,7 @@ export interface SharedFilesResult {
   tooLargeCount: number;
   skippedVideos: SkippedVideo[];
   unsupportedCount: number;
+  unreadableCount: number;
 }
 
 interface ConvertOptions {
@@ -150,6 +153,7 @@ export function checkSharedVideo(facts: {
     thumbnailOk: opened ? opened.thumbnailOk : undefined,
     requireDuration: opened != null,
     platform,
+    fromShareSheet: true,
   });
 }
 
@@ -182,13 +186,22 @@ export function sharedFilesToMediaFiles(
   const now = options.now ?? Date.now();
 
   let unsupportedCount = 0;
+  let unreadableCount = 0;
   let tooLargeCount = 0;
   const skippedVideos: SkippedVideo[] = [];
   const accepted: MediaFile[] = [];
 
   files.forEach((file, index) => {
     const kind = getSharedKind(file);
-    if (!kind || !file.path) {
+    if (!file.path) {
+      // Android can hand over an item it couldn't resolve to a file (no path, often no type either):
+      // that is "couldn't open", not a type Angelia doesn't take.
+      const mime = (file.mimeType ?? '').trim();
+      if (kind || mime === '') unreadableCount += 1;
+      else unsupportedCount += 1;
+      return;
+    }
+    if (!kind) {
       unsupportedCount += 1;
       return;
     }
@@ -229,7 +242,14 @@ export function sharedFilesToMediaFiles(
     tooLargeCount,
     skippedVideos,
     unsupportedCount,
+    unreadableCount,
   };
+}
+
+/** A toast for items that couldn't be opened at all, or null when there were none. */
+export function unreadableItemsNotice(count: number): { title: string } | null {
+  if (count <= 0) return null;
+  return { title: `Couldn't open ${count} of the items you shared.` };
 }
 
 /**

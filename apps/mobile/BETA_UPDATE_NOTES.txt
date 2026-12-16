@@ -34,7 +34,7 @@ Current branch highlights (1.0.10):
 - GIF reactions on posts now work for everyone. Before, adding a GIF to a Host's post could be refused if you were in their Daily Circle and also connected to them. (A behind-the-scenes fix that goes live on its own, no app update needed.)
 
 Next version highlights (1.0.11):
-- Share photos, GIFs and videos to Angelia from your gallery or any app: pick Angelia in the share sheet and a new post opens with them attached. A post you were already writing is left exactly as it was, and comes back when you finish or cancel the shared one.
+- Share photos, GIFs and videos to Angelia from your gallery or any app: pick Angelia in the share sheet and a new post opens with them attached. A post you were already writing is left exactly as it was, and comes back when you finish or cancel the shared one. A shared video that's too big for iPhone to take points you to pick it from your gallery instead, where Angelia makes it smaller.
 
 Shipped over the air (left out of the next What's new):
 Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10+2: ..." (the version as Account shows it: 1.0.10+2 is update 2 of 1.0.10). The version-bump PR writes What's new from "Current branch highlights" only.

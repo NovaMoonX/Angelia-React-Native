@@ -24,8 +24,14 @@ export interface VideoFacts {
    * missing or zero duration only means "unknown".
    */
   requireDuration?: boolean;
-  /** `Platform.OS`; only decides where the "too long" advice says to trim. */
+  /** `Platform.OS`; decides where the "too long" advice says to trim and what the "too big" advice says. */
   platform?: string;
+  /**
+   * True for a video that came in through the share sheet. On iOS the gallery picker makes a clip
+   * smaller as it hands it over and the share sheet doesn't, so a "too big" clip is told to be
+   * picked from the gallery rather than shortened.
+   */
+  fromShareSheet?: boolean;
 }
 
 /** 134 -> "2:14", 59.6 -> "1:00". */
@@ -71,8 +77,16 @@ export function meaningfulFileName(fileName: string | null | undefined): string 
   return /^\d{1,10}$/.test(base) ? null : name;
 }
 
-export function videoTooLargeMessage(sizeBytes: number): string {
-  return `This video is too big to share (${formatMegabytes(sizeBytes)}, limit ${MAX_VIDEO_MB}${NBSP}MB). Try a shorter clip.`;
+export function videoTooLargeMessage(
+  sizeBytes: number,
+  options: { fromShareSheet?: boolean; platform?: string } = {},
+): string {
+  const facts = `This video is too big to share (${formatMegabytes(sizeBytes)}, limit ${MAX_VIDEO_MB}${NBSP}MB).`;
+  // Only iOS makes a gallery pick smaller (H.264 1080p); on Android a shorter clip is still the way.
+  if (options.fromShareSheet && options.platform !== 'android') {
+    return `${facts} Open Angelia and pick it from your gallery instead; Angelia makes it smaller there.`;
+  }
+  return `${facts} Try a shorter clip.`;
 }
 
 export const VIDEO_UNREADABLE_MESSAGE = "Angelia can't open this video. Try another one.";
@@ -90,7 +104,7 @@ export function videoLimitsHint(): string {
  * person would fix them: can't open it, then too long, then too big.
  */
 export function checkVideo(facts: VideoFacts): VideoProblem | null {
-  const { durationSeconds, sizeBytes, thumbnailOk, requireDuration = true, platform } = facts;
+  const { durationSeconds, sizeBytes, thumbnailOk, requireDuration = true, platform, fromShareSheet } = facts;
   const knownDuration =
     typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
       ? durationSeconds
@@ -105,7 +119,7 @@ export function checkVideo(facts: VideoFacts): VideoProblem | null {
   }
 
   if (typeof sizeBytes === 'number' && sizeBytes > MAX_VIDEO_MB * BYTES_PER_MB) {
-    return { kind: 'too_large', message: videoTooLargeMessage(sizeBytes) };
+    return { kind: 'too_large', message: videoTooLargeMessage(sizeBytes, { fromShareSheet, platform }) };
   }
 
   return null;

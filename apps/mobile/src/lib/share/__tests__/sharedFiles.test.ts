@@ -6,6 +6,7 @@ import {
   sharedFilesToMediaFiles,
   skippedVideosNotice,
   splitShareContainerFiles,
+  unreadableItemsNotice,
   withCompressedContent,
   type SharedFile,
 } from '../sharedFiles';
@@ -87,12 +88,36 @@ describe('sharedFilesToMediaFiles', () => {
       [
         file({}),
         file({ mimeType: 'application/pdf', fileName: 'doc.pdf', path: 'file:///cache/doc.pdf' }),
-        file({ path: null }),
+        file({ mimeType: 'application/pdf', fileName: 'gone.pdf', path: null }),
       ],
       { now: NOW },
     );
     assert.equal(result.media.length, 1);
     assert.equal(result.unsupportedCount, 2);
+    assert.equal(result.unreadableCount, 0);
+  });
+
+  it('counts an item with no file and no type as one that could not be opened, not as an unsupported type', () => {
+    const result = sharedFilesToMediaFiles(
+      [file({}), file({ path: null, mimeType: '', fileName: null }), file({ path: null, mimeType: null, fileName: null })],
+      { now: NOW },
+    );
+    assert.equal(result.media.length, 1);
+    assert.equal(result.unreadableCount, 2);
+    assert.equal(result.unsupportedCount, 0);
+  });
+
+  it('counts a photo or video with no file to open as one that could not be opened', () => {
+    const result = sharedFilesToMediaFiles([file({ path: null }), file({ path: null, mimeType: 'video/mp4' })], { now: NOW });
+    assert.equal(result.media.length, 0);
+    assert.equal(result.unreadableCount, 2);
+    assert.equal(result.unsupportedCount, 0);
+  });
+
+  it('words the could-not-open notice', () => {
+    assert.equal(unreadableItemsNotice(0), null);
+    assert.deepEqual(unreadableItemsNotice(1), { title: "Couldn't open 1 of the items you shared." });
+    assert.deepEqual(unreadableItemsNotice(3), { title: "Couldn't open 3 of the items you shared." });
   });
 
   it('leaves out files over the size limit and counts them', () => {
@@ -124,7 +149,7 @@ describe('sharedFilesToMediaFiles', () => {
 
   it('returns nothing for nothing', () => {
     const result = sharedFilesToMediaFiles([], { now: NOW });
-    assert.deepEqual(result, { media: [], overLimitCount: 0, tooLargeCount: 0, skippedVideos: [], unsupportedCount: 0 });
+    assert.deepEqual(result, { media: [], overLimitCount: 0, tooLargeCount: 0, skippedVideos: [], unsupportedCount: 0, unreadableCount: 0 });
   });
 });
 
@@ -159,6 +184,17 @@ describe('sharedFilesToMediaFiles: videos', () => {
     const result = sharedFilesToMediaFiles([video({ size: 151 * MB })], { now: NOW });
     assert.equal(result.media.length, 0);
     assert.equal(result.skippedVideos[0].problem.kind, 'too_large');
+  });
+
+  it('tells a too-big shared video on iPhone to pick it from the gallery, where Angelia makes it smaller', () => {
+    const result = sharedFilesToMediaFiles([video({ size: 162 * MB })], { now: NOW, platform: 'ios' });
+    assert.match(result.skippedVideos[0].problem.message, /pick it from your gallery instead/);
+    assert.doesNotMatch(result.skippedVideos[0].problem.message, /shorter clip/);
+  });
+
+  it('keeps "Try a shorter clip" for a too-big shared video on Android', () => {
+    const result = sharedFilesToMediaFiles([video({ size: 162 * MB })], { now: NOW, platform: 'android' });
+    assert.match(result.skippedVideos[0].problem.message, /Try a shorter clip/);
   });
 
   it('points Android people to their gallery app when a video is too long', () => {

@@ -237,6 +237,12 @@ async function readUploadQueue(): Promise<QueuedPostUploadJob[]> {
   }
 }
 
+/** Where the files of every queued post upload live (the share sweep keeps the ones still waiting). */
+export async function readQueuedUploadMediaUris(): Promise<string[]> {
+  const queue = await readUploadQueue();
+  return queue.flatMap((job) => { return (job.media ?? []).map((file) => { return file.uri; }); });
+}
+
 async function writeUploadQueue(queue: QueuedPostUploadJob[]): Promise<void> {
   await AsyncStorage.setItem(POST_UPLOAD_QUEUE_KEY, JSON.stringify(queue));
 }
@@ -504,7 +510,14 @@ async function handleQueuedPostCreateFailure(
     return;
   }
   try {
-    await writeUploadQueue(removeJob(await readUploadQueue(), postId));
+    const queue = await readUploadQueue();
+    // The job is going away for good, so the iOS share container copies it held go with it
+    // (only files in that container are ever deleted).
+    const job = queue.find((item) => { return item.postId === postId; });
+    if (job) {
+      void deleteSharedFiles(job.media.map((file) => { return file.uri; }));
+    }
+    await writeUploadQueue(removeJob(queue, postId));
   } catch {
     // the job finds no post to upload to and is dropped on its next run
   }
