@@ -11,7 +11,7 @@
     "start": "expo start",
     "start:clean": "expo start --clear",
     "start:emulators": "EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true expo start",
-    "start:analytics": "EXPO_PUBLIC_ANALYTICS_IN_DEV=true expo start",
+    "start:analytics": "EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true EXPO_PUBLIC_ANALYTICS_IN_DEV=true expo start",
     "android:devices": "adb kill-server && adb start-server && adb devices",
     "ios": "expo run:ios --device",
     "ios:clean": "expo run:ios --device --no-build-cache",

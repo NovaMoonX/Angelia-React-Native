@@ -177,9 +177,14 @@ describe('resolveCollectionEnabled', () => {
     assert.equal(resolveCollectionEnabled({ ...base, isDev: true, devOverride: true }), true);
     assert.equal(resolveCollectionEnabled({ ...base, isDev: true, devOverride: true, userOptIn: false }), false);
   });
-  it('is off against the emulators, override or not', () => {
+  it('is off against the emulators unless the override is set (DebugView checks on seeded data)', () => {
     assert.equal(resolveCollectionEnabled({ ...base, usingEmulators: true }), false);
-    assert.equal(resolveCollectionEnabled({ ...base, isDev: true, usingEmulators: true, devOverride: true }), false);
+    assert.equal(resolveCollectionEnabled({ ...base, isDev: true, usingEmulators: true }), false);
+    assert.equal(resolveCollectionEnabled({ ...base, isDev: true, usingEmulators: true, devOverride: true }), true);
+    assert.equal(
+      resolveCollectionEnabled({ ...base, isDev: true, usingEmulators: true, devOverride: true, userOptIn: false }),
+      false,
+    );
   });
   it('is off in demo mode, whatever else says, so the SDKs themselves are turned off', () => {
     assert.equal(resolveCollectionEnabled({ ...base, demo: true }), false);

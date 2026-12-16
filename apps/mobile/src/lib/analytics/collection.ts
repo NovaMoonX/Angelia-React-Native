@@ -5,7 +5,8 @@
  * Collection is on only when all of these hold:
  * - the build is a release build (not `__DEV__`), unless `EXPO_PUBLIC_ANALYTICS_IN_DEV=true` is set to
  *   check events in DebugView (see docs/analytics.md);
- * - the app isn't running against the Firebase emulators (emulator data must never reach production);
+ * - the app isn't running against the Firebase emulators (made-up data), unless the same override is set:
+ *   `npm run start:analytics` runs on the seeded emulators and sends a dev build's events to DebugView;
  * - the person isn't in demo mode (made-up data, nothing it does is counted, not even crashes);
  * - the person hasn't turned off "Share usage and crash reports" (on by default).
  *
@@ -32,8 +33,8 @@ export function resolveCollectionEnabled({
   demo,
   userOptIn,
 }: CollectionInputs): boolean {
-  if (usingEmulators || demo) return false;
-  if (isDev && !devOverride) return false;
+  if (demo) return false;
+  if ((isDev || usingEmulators) && !devOverride) return false;
   return userOptIn !== false;
 }
 

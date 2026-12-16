@@ -1233,7 +1233,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 **Branch:** feature/analytics-crash-reporting (#114). **Ships with store build 1.0.11, not over the air.** **Devices:** Android + iPhone (DebugView is per device, so do both). Needs a native build with the new packages and the Firebase project's Google Analytics enabled. Standard and steps: `docs/analytics.md`.
 
-**Setup:** `npm run start:analytics` (not `start:emulators`: against the emulators nothing is sent). Android: `adb shell setprop debug.firebase.analytics.app com.angelia.app`. iOS simulator: launch with `-FIRAnalyticsDebugEnabled`. Open Firebase console → Analytics → DebugView and pick the device.
+**Setup:** the seeded emulators (`npm run emulators`, `npm run seed:reset`), then `npm run start:analytics`: it runs on the emulators and turns collection on for the dev build, so events reach DebugView while the data stays local. Sign in as `alex@angelia.test` / `angelia-fixture` (sign-up steps use a new emulator account). `npm run start:emulators` alone sends nothing. Android: `adb shell setprop debug.firebase.analytics.app com.angelia.app`. iOS simulator: launch with `-FIRAnalyticsDebugEnabled`. Open Firebase console → Analytics → DebugView and pick the device.
 
 - [ ] Account → "Share usage and crash reports" is **on** for a fresh install; its text promises no name, messages or photos
 - [ ] Sign in → DebugView shows `login` (`method: email`) and `screen_view` for each screen as you move (`/feed`, `/post/[id]`, `/account`: a pattern, never a real id)
@@ -1249,7 +1249,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Demo mode ("Try demo" from the home screen, the About screen's "Try Demo Mode" and the sign-in screen's demo link) → only `demo_started`; nothing after it until you leave demo mode, and a test crash while in demo mode does **not** reach Crashlytics. Kill and reopen the app in demo mode → still nothing from launch
 - [ ] About screen (signed out): the "Share usage and crash reports" row on the last step is on, aligned with the buttons above it, and works the same as the Account switch (turn it off before signing up → no events after sign-up)
 - [ ] A crash or error report in Crashlytics has a fixed label as its message (`js_fatal`, `error_boundary` …), never the error's own text, and still has readable stack frames
-- [ ] Against the emulators (`npm run start:emulators`) → nothing in DebugView
+- [ ] Against the emulators without the analytics flag (`npm run start:emulators`) → nothing in DebugView
 - [ ] Crashlytics: a release-like build, collection on, call `crash()` from a throwaway button → after relaunch the crash shows in the Crashlytics dashboard with `app_version`, `update_id`, `channel` and `platform` keys. With the switch off, a second test crash does **not** arrive
 - [ ] Root crash screen (Feature 15's throwaway `throw`, dev only): the friendly screen shows with its Try again button, `error_screen_shown` (`kind: error_boundary`) appears in DebugView, and a non-fatal `error_boundary` report is in Crashlytics. With the switch off, neither is sent
 - [ ] Android: `adb shell dumpsys package com.angelia.app | grep -i 'AD_ID\|ADSERVICES'` shows no `AD_ID`, `ACCESS_ADSERVICES_AD_ID` or `ACCESS_ADSERVICES_ATTRIBUTION` permission; iOS: no tracking permission prompt ever appears

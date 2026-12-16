@@ -104,7 +104,7 @@ or one line: `Tracking: none. <why: no behaviour change, or nothing here we'd ac
 Collection is off in development, so turn it on for the check:
 
 1. Build a dev client with the Analytics and Crashlytics packages (they are native: a store or dev build, not an over-the-air update).
-2. Start Metro with `npm run start:analytics` (sets `EXPO_PUBLIC_ANALYTICS_IN_DEV=true`). Never together with `start:emulators`: against the emulators collection stays off so test data never reaches production.
+2. Start the seeded emulators (`npm run emulators`, `npm run seed:reset`, `SEEDING.md`), then Metro with `npm run start:analytics`. It sets `EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true` and `EXPO_PUBLIC_ANALYTICS_IN_DEV=true` together: the app reads and writes only the emulators' made-up data, and its debug events go to the project's Analytics (DebugView) and Crashlytics. Sign in as `alex@angelia.test` / `angelia-fixture`. Never set `EXPO_PUBLIC_ANALYTICS_IN_DEV=true` without the emulators: the app would sign in to production.
 3. Put the device in debug mode:
    - **Android:** `adb shell setprop debug.firebase.analytics.app com.angelia.app` (turn it off again with `adb shell setprop debug.firebase.analytics.app .none.`).
    - **iOS simulator:** `xcrun simctl launch booted com.angelia.app -FIRAnalyticsDebugEnabled` (or add `-FIRAnalyticsDebugEnabled` to the scheme's launch arguments in Xcode).
@@ -123,7 +123,7 @@ The dev client has to be started on a **device or simulator you drive yourself**
 Collection is also off, whatever the switch says:
 
 - in development (`__DEV__`), unless `EXPO_PUBLIC_ANALYTICS_IN_DEV=true`;
-- against the Firebase emulators (`EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true`), always;
+- against the Firebase emulators (`EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true`), unless `EXPO_PUBLIC_ANALYTICS_IN_DEV=true` is set too (`npm run start:analytics`, for the DebugView check above). `npm run start:emulators` alone sends nothing;
 - in **demo mode**, crashes included. Demo is read from the Redux store (`demo.isActive`, however a screen enters demo mode) and from the persisted demo flag (set before the store is ready on a cold start); either one turns the SDKs off.
 
 **One source of truth, applied to the SDKs.** `computeEnabled()` (`analytics.ts`, rules in `collection.ts`) is the only place that decides. Anything that changes an input (the switch, demo mode) re-runs `apply()`, which turns the SDKs on or off. Making `track()` quiet is not enough, because Crashlytics and the native SDKs collect on their own. A new reason to turn collection off goes into `resolveCollectionEnabled`, with a test.
