@@ -61,9 +61,9 @@ export function parseRecentSearches(raw: string | null): string[] {
 }
 
 /**
- * How tall the recent searches list is drawn in `available` points. The whole list when it fits.
- * When it doesn't, the height ends half way down a row, so a part row peeks out and shows that the
- * list scrolls (a height that is a whole number of rows hides the rest with no hint).
+ * How tall the recent searches list is drawn in `available` points, never more. The whole list when
+ * it fits. When it doesn't, the height ends half way down a row, so a part row peeks out and shows
+ * that the list scrolls (a height that is a whole number of rows hides the rest with no hint).
  */
 export function recentSearchesViewportHeight(
   count: number,
@@ -74,5 +74,20 @@ export function recentSearchesViewportHeight(
   const full = headerHeight + count * rowHeight;
   if (available <= 0 || full <= available) return full;
   const rowsThatFit = Math.max(1, Math.floor((available - headerHeight - rowHeight / 2) / rowHeight));
-  return headerHeight + rowsThatFit * rowHeight + rowHeight / 2;
+  // Never taller than the space it is given: in a very squeezed space the peek can be lost.
+  return Math.min(available, headerHeight + rowsThatFit * rowHeight + rowHeight / 2);
+}
+
+/**
+ * What was saved on the device, brought together with what changed while it was being read: the
+ * searches made meanwhile (`current`, newest first) go on top, and the ones removed meanwhile
+ * (`removed`) stay removed. A removed search that was made again is in `current`, so it stays.
+ */
+export function mergeLoadedRecentSearches(
+  loaded: readonly string[],
+  current: readonly string[],
+  removed: readonly string[],
+): string[] {
+  const kept = removed.reduce<string[]>((list, term) => removeRecentSearch(list, term), [...loaded]);
+  return [...current].reverse().reduce<string[]>(addRecentSearch, kept);
 }

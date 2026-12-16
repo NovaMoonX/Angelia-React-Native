@@ -41,11 +41,13 @@ export function RecentSearchesList({ searches, availableHeight, onPick, onRemove
     <ScrollView
       ref={scrollRef}
       style={{ height: viewportHeight, flexGrow: 0 }}
-      keyboardShouldPersistTaps="handled"
+      // A tap on the heading or the space around the rows never closes the keyboard (which would swap this list for the grid).
+      keyboardShouldPersistTaps="always"
       persistentScrollbar
     >
       <View
         style={styles.header}
+        pointerEvents="none"
         onLayout={(event) => { setHeaderHeight(event.nativeEvent.layout.height); }}
       >
         <Text style={[styles.headerText, { color: theme.mutedForeground }]} accessibilityRole="header">

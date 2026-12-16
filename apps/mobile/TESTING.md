@@ -1060,6 +1060,9 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Tap a row → its text is in the box and its results show; the list is gone. Close the picker and reopen it, tap the box → that search is now at the top
 - [ ] Tap a row's ✕ → only that row goes (TalkBack reads "Remove <search>"); the list stays open; remove the last one → the normal picker returns
 - [ ] With the box focused and empty, type any letter → the normal picker returns; clear the box (✕ in the box) while focused → the list returns; tap outside the box so the keyboard closes → the normal picker returns
+- [ ] With the list showing, press the Android back key (it closes the keyboard) → the normal picker returns, not a stuck list
+- [ ] Tap the "Recent searches" heading, or the blank space below the rows → the keyboard stays up and the list stays
+- [ ] Tap a row → the keyboard closes, and the results get the whole sheet
 - [ ] Recents chip still shows the GIFs you reacted with, as before
 - [ ] Make 11 different searches → the list shows the 8 newest, newest first; remove one → the next oldest (up to 10 kept) takes the 8th place
 

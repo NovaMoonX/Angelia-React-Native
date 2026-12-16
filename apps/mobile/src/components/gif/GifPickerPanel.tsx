@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -73,6 +74,7 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   const [gridWidth, setGridWidth] = useState(0);
   const [gridHeight, setGridHeight] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<TextInput>(null);
   // Demo mode keeps nothing on the device: its recent searches last only while the picker is open.
   const recentSearches = useRecentGifSearches(isDemo ? null : uid);
   // Bumped on every new list so a slow answer to an old search can't replace a newer one.
@@ -89,6 +91,24 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
     }, SEARCH_DEBOUNCE_MS);
     return () => { clearTimeout(handle); };
   }, [search]);
+
+  // Android's back key hides the keyboard without blurring the box: treat a hidden keyboard as the
+  // box losing focus, so the recent searches list never stays up behind it.
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidHide', () => {
+      searchInputRef.current?.blur();
+      setSearchFocused(false);
+    });
+    return () => { subscription.remove(); };
+  }, []);
+
+  // While KLIPY's limit is on the box can't be used, so it holds no focus.
+  useEffect(() => {
+    if (limited) {
+      searchInputRef.current?.blur();
+      setSearchFocused(false);
+    }
+  }, [limited]);
 
   const kind: KlipyListKind = activeQuery ? 'search' : mode;
 
@@ -174,6 +194,8 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
     setActiveQuery(query);
     // Running a search again moves it to the top.
     recentSearches.record(query);
+    // The person wants its results: they get the whole sheet.
+    Keyboard.dismiss();
   };
 
   if (provider === 'unavailable') {
@@ -190,7 +212,7 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
 
   const tileSize = gridWidth > 0 ? Math.floor((gridWidth - TILE_GAP * (COLUMNS - 1)) / COLUMNS) : 0;
   const searching = activeQuery.length > 0;
-  const showRecentSearches = searchFocused && search.length === 0 && recentSearches.searches.length > 0;
+  const showRecentSearches = searchFocused && !limited && search.length === 0 && recentSearches.searches.length > 0;
 
   // An item the app can't show (an ad, or one without a usable file) keeps its place as an empty,
   // non-tappable cell: KLIPY's results are never removed or reordered.
@@ -234,6 +256,7 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
           <View style={styles.searchContainer}>
             <View style={[styles.searchInputWrapper, { backgroundColor: theme.background, borderColor: theme.border }]}>
               <TextInput
+                ref={searchInputRef}
                 value={search}
                 onChangeText={setSearch}
                 placeholder="Search KLIPY"

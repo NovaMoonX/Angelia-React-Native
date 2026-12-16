@@ -5,6 +5,7 @@ import {
   RECENT_SEARCHES_MAX_SHOWN,
   RECENT_SEARCHES_MAX_STORED,
   addRecentSearch,
+  mergeLoadedRecentSearches,
   normalizeRecentSearch,
   parseRecentSearches,
   recentSearchesViewportHeight,
@@ -118,7 +119,35 @@ describe('recentSearchesViewportHeight', () => {
     }
   });
 
-  it('shows at least one row and a peek', () => {
-    assert.equal(recentSearchesViewportHeight(8, 60, header, row), header + row + row / 2);
+  it('shows one row and a peek when it can, and never more than the space it is given', () => {
+    assert.equal(recentSearchesViewportHeight(8, 100, header, row), header + row + row / 2);
+    for (const available of [10, 40, 60, 94, 95]) {
+      assert.ok(recentSearchesViewportHeight(8, available, header, row) <= available, `fits in ${available}`);
+    }
+    assert.equal(recentSearchesViewportHeight(8, 60, header, row), 60);
+  });
+});
+
+describe('mergeLoadedRecentSearches', () => {
+  it('puts searches made while loading on top of the saved ones', () => {
+    assert.deepEqual(mergeLoadedRecentSearches(['a1', 'b1'], ['new'], []), ['new', 'a1', 'b1']);
+  });
+
+  it('keeps the order of the searches made while loading, and dedupes against the saved ones', () => {
+    assert.deepEqual(mergeLoadedRecentSearches(['cat', 'dog'], ['DOG', 'owl'], []), ['DOG', 'owl', 'cat']);
+  });
+
+  it('keeps a search removed while loading removed', () => {
+    assert.deepEqual(mergeLoadedRecentSearches(['cat', 'dog', 'owl'], [], ['Dog']), ['cat', 'owl']);
+  });
+
+  it('keeps a search that was removed and then made again', () => {
+    assert.deepEqual(mergeLoadedRecentSearches(['cat', 'dog'], ['dog'], ['dog']), ['dog', 'cat']);
+  });
+
+  it('is the saved list when nothing changed, and never over the stored cap', () => {
+    assert.deepEqual(mergeLoadedRecentSearches(['cat'], [], []), ['cat']);
+    const loaded = Array.from({ length: 10 }, (_, i) => `term ${i}`);
+    assert.equal(mergeLoadedRecentSearches(loaded, ['fresh'], []).length, RECENT_SEARCHES_MAX_STORED);
   });
 });

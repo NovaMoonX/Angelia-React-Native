@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadRecentGifSearches, saveRecentGifSearches } from '@/lib/gif/recentSearchStorage';
-import { addRecentSearch, removeRecentSearch, shownRecentSearches } from '@/lib/gif/recentSearches';
+import { addRecentSearch, mergeLoadedRecentSearches, removeRecentSearch, shownRecentSearches } from '@/lib/gif/recentSearches';
 
 /**
  * The GIF picker's recent searches for one person: loaded from the device when the picker opens,
@@ -11,19 +11,24 @@ export function useRecentGifSearches(userId: string | null) {
   // Everything kept (up to 10); the picker shows the newest 8 (`searches`).
   const [stored, setStored] = useState<string[]>([]);
   const storedRef = useRef<string[]>([]);
-  // Whether anything changed since the read began (then the merged list is saved once it's done).
+  // Whether the first read has finished: until it has, changes are held in memory and merged with
+  // what was saved (`removedRef` lists the searches removed meanwhile), then saved once.
+  const loadedRef = useRef(false);
   const changedRef = useRef(false);
+  const removedRef = useRef<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
+    loadedRef.current = false;
     changedRef.current = false;
+    removedRef.current = [];
     storedRef.current = [];
     setStored([]);
     if (userId) {
       void loadRecentGifSearches(userId).then((loaded) => {
         if (cancelled) return;
-        // A search made before the read finished goes on top of what was already saved.
-        const merged = [...storedRef.current].reverse().reduce(addRecentSearch, loaded);
+        const merged = mergeLoadedRecentSearches(loaded, storedRef.current, removedRef.current);
+        loadedRef.current = true;
         storedRef.current = merged;
         setStored(merged);
         if (changedRef.current) void saveRecentGifSearches(userId, merged);
@@ -36,7 +41,8 @@ export function useRecentGifSearches(userId: string | null) {
     changedRef.current = true;
     storedRef.current = next;
     setStored(next);
-    if (userId) void saveRecentGifSearches(userId, next);
+    // Saving is also refused for a person who has signed out (see `recentSearchStorage`).
+    if (userId && loadedRef.current) void saveRecentGifSearches(userId, next);
   }, [userId]);
 
   /** Puts a search first (moving it up when it is already there). Too short to keep: ignored. */
@@ -48,6 +54,7 @@ export function useRecentGifSearches(userId: string | null) {
   }, [commit]);
 
   const remove = useCallback((term: string) => {
+    if (!loadedRef.current) removedRef.current = [...removedRef.current, term];
     commit(removeRecentSearch(storedRef.current, term));
   }, [commit]);
 
