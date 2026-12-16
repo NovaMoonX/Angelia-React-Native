@@ -1042,7 +1042,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ---
 
-## Feature 24: GIF Recent Searches
+## Feature 25: GIF Recent Searches
 
 **Branch:** feature/gif-recent-searches (JS only, ships over the air; no native build needed). **Devices:** Android + iPhone (the keyboard, the scroll cue on the list and the icon edges differ by platform). Searches live on the phone only (AsyncStorage, per account): nothing is written to Firestore, and KLIPY already receives the search text, so the privacy policy is unchanged. Two accounts help for the sign-out checks.
 
@@ -1057,7 +1057,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Type "hug", pick one of its GIFs → "hug" is kept, at the top; a search you only typed (no search key, no GIF picked) is not kept
 - [ ] Search "PARTY" (other case) and press search → the list keeps one "PARTY" at the top, not two
 - [ ] Type "a" and press search → nothing is kept (under 2 characters); type "  cat  " → kept as "cat"
-- [ ] Tap a row → its text is in the box and its results show; the list is gone
+- [ ] Tap a row → its text is in the box and its results show; the list is gone. Close the picker and reopen it, tap the box → that search is now at the top
 - [ ] Tap a row's ✕ → only that row goes (TalkBack reads "Remove <search>"); the list stays open; remove the last one → the normal picker returns
 - [ ] With the box focused and empty, type any letter → the normal picker returns; clear the box (✕ in the box) while focused → the list returns; tap outside the box so the keyboard closes → the normal picker returns
 - [ ] Recents chip still shows the GIFs you reacted with, as before

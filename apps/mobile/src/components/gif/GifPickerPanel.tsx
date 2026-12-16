@@ -57,7 +57,7 @@ const EMPTY_LIST: ListState = { items: [], page: 0, hasNext: false, loading: tru
  * request limit is on (see `klipyLimiter.ts`) it sends nothing: with nothing loaded it says GIFs are
  * taking a break, and what is already loaded stays usable. Pages load only on scrolling near the end.
  * While the search box is focused and empty, the person's recent searches (kept on this device)
- * replace the grid; a search is kept when it is submitted or when a GIF is picked from its results.
+ * replace the grid; a search is kept when it is submitted, picked from this list, or when a GIF is picked from its results.
  */
 export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   const { theme } = useTheme();
@@ -172,6 +172,8 @@ export function GifPickerPanel({ onSelect }: GifPickerPanelProps) {
   const handlePickRecentSearch = (query: string) => {
     setSearch(query);
     setActiveQuery(query);
+    // Running a search again moves it to the top.
+    recentSearches.record(query);
   };
 
   if (provider === 'unavailable') {
