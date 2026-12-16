@@ -9,6 +9,7 @@ import {
   decideMissingPostSnapshot,
   decideAfterUploadFailure,
   decideQueuedPostState,
+  isMissingFileError,
   isNotFoundError,
   removeJob,
 } from '../uploadQueue';
@@ -18,6 +19,8 @@ const OTHER = new Error('Something else went wrong');
 const NOT_FOUND = Object.assign(new Error('[firestore/not-found] Some requested document was not found.'), {
   code: 'firestore/not-found',
 });
+
+const MISSING_FILE = new Error('[storage/file-not-found] The specified file does not exist.');
 
 const job = (postId: string, retries = 0) => ({ postId, retries });
 
@@ -85,6 +88,20 @@ describe('decideAfterUploadFailure', () => {
     assert.equal(decideAfterUploadFailure(OTHER, MAX_UPLOAD_RETRIES - 2), 'retry');
     assert.equal(decideAfterUploadFailure(OTHER, MAX_UPLOAD_RETRIES - 1), 'give-up');
     assert.equal(decideAfterUploadFailure(OTHER, 46), 'give-up');
+  });
+});
+
+describe('a missing media file', () => {
+  it('is recognised by its storage code', () => {
+    assert.equal(isMissingFileError(MISSING_FILE), true);
+    assert.equal(isMissingFileError(Object.assign(new Error('x'), { code: 'storage/file-not-found' })), true);
+    assert.equal(isMissingFileError(OFFLINE), false);
+    assert.equal(isMissingFileError(OTHER), false);
+    assert.equal(isMissingFileError(undefined), false);
+  });
+
+  it('gives up at once, on the first attempt, instead of retrying', () => {
+    assert.equal(decideAfterUploadFailure(MISSING_FILE, 0), 'give-up');
   });
 });
 

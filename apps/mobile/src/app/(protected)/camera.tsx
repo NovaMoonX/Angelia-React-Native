@@ -3,6 +3,7 @@ import { ActivityIndicator, Animated, Linking, Platform, Pressable, StyleSheet, 
 import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useBackReturnsToSharedComposer } from '@/hooks/useBackReturnsToSharedComposer';
 import { Feather } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { Camera, useCameraDevice, useCameraFormat, useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
@@ -44,6 +45,7 @@ export default function CameraScreen() {
 		existingChannel?: string;
 		existingTier?: string;
 		existingPendingStatus?: string;
+		shareId?: string;
 	}>();
 
 	const existingMedia = useMemo<MediaFile[]>(() => {
@@ -214,6 +216,7 @@ export default function CameraScreen() {
 					existingChannel: params.existingChannel,
 					existingTier: params.existingTier,
 					existingPendingStatus: params.existingPendingStatus,
+					shareId: params.shareId,
 				},
 			});
 		},
@@ -222,6 +225,7 @@ export default function CameraScreen() {
 			existingMedia,
 			params.existingChannel,
 			params.existingPendingStatus,
+			params.shareId,
 			params.existingText,
 			params.existingTier,
 			router,
@@ -231,6 +235,8 @@ export default function CameraScreen() {
 	const handleCloseCamera = useCallback(() => {
 		confirmCaptures();
 	}, [confirmCaptures]);
+
+	useBackReturnsToSharedComposer(params.shareId, handleCloseCamera);
 
 	const takePhoto = async () => {
 		if (!camera.current || atMax) return;
@@ -368,6 +374,7 @@ export default function CameraScreen() {
 									existingChannel: params.existingChannel,
 									existingTier: params.existingTier,
 									existingPendingStatus: params.existingPendingStatus,
+									shareId: params.shareId,
 								},
 							})
 						}
@@ -460,6 +467,7 @@ export default function CameraScreen() {
 												existingChannel: params.existingChannel,
 												existingTier: params.existingTier,
 												existingPendingStatus: params.existingPendingStatus,
+												shareId: params.shareId,
 											},
 										})
 									}

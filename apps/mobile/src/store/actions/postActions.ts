@@ -54,6 +54,7 @@ import {
 } from '@/store/slices/commentsSlice';
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
 import {
   MEDIA_REACTION_FALLBACK_EMOJI,
   MEDIA_REACTION_LIMIT_MESSAGE,
@@ -234,6 +235,26 @@ async function readUploadQueue(): Promise<QueuedPostUploadJob[]> {
   } catch {
     return [];
   }
+}
+
+/**
+ * Where the files of every queued post upload live (the share sweep keeps the ones still waiting).
+ * Unlike `readUploadQueue`, this fails closed: a storage error, text that isn't JSON or a stored
+ * value that isn't a list throws instead of reading as "no jobs", because the sweep deletes whatever
+ * this doesn't list. Only a missing queue means no jobs.
+ */
+export async function readQueuedUploadMediaUris(): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(POST_UPLOAD_QUEUE_KEY);
+  if (!raw) {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    throw new Error('The upload queue could not be read');
+  }
+  return (parsed as QueuedPostUploadJob[]).flatMap((job) => {
+    return (job.media ?? []).map((file) => { return file.uri; });
+  });
 }
 
 async function writeUploadQueue(queue: QueuedPostUploadJob[]): Promise<void> {
@@ -467,6 +488,9 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
         await processSingleQueuedUpload(next, dispatch);
         // Read again: a post queued while this one uploaded must not be written over.
         await writeUploadQueue(removeJob(await readUploadQueue(), next.postId));
+        // Photos and videos shared into Angelia on iOS sit in the app's share container until the post
+        // has them; the job is done with them now. Only files in that container are ever deleted.
+        void deleteSharedFiles(next.media.map((file) => { return file.uri; }));
       } catch (error) {
         // A failing job spends a retry and goes to the back so the jobs behind it still run.
         // Offline, nothing would upload: stop and wait (no retry is spent).
@@ -500,7 +524,14 @@ async function handleQueuedPostCreateFailure(
     return;
   }
   try {
-    await writeUploadQueue(removeJob(await readUploadQueue(), postId));
+    const queue = await readUploadQueue();
+    // The job is going away for good, so the iOS share container copies it held go with it
+    // (only files in that container are ever deleted).
+    const job = queue.find((item) => { return item.postId === postId; });
+    if (job) {
+      void deleteSharedFiles(job.media.map((file) => { return file.uri; }));
+    }
+    await writeUploadQueue(removeJob(queue, postId));
   } catch {
     // the job finds no post to upload to and is dropped on its next run
   }

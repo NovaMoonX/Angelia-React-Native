@@ -1,0 +1,173 @@
+diff --git a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
+index 0153c89..0d6c0f0 100644
+--- a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
++++ b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
+@@ -66,37 +66,57 @@ class ExpoShareIntentModule : Module() {
+                     "filePath" to instance?.getAbsolutePath(uri),
+                 )
+             }
+-            val queryResult: Cursor = resolver.query(uri, null, null, null, null)!!
+-            queryResult.moveToFirst()
+-            val fileName = queryResult.getString(queryResult.getColumnIndex(OpenableColumns.DISPLAY_NAME))
+-            val fileSize = queryResult.getString(queryResult.getColumnIndex(OpenableColumns.SIZE))
+-            queryResult.close()
++            // Angelia patch: a source that can't be read (no row, no type, no file path) used to crash
++            // the app through `!!`. It now comes back with empty fields, which the app leaves out.
++            var fileName: String? = null
++            var fileSize: String? = null
++            val queryResult: Cursor? = try { resolver.query(uri, null, null, null, null) } catch (e: Exception) { null }
++            if (queryResult != null) {
++                if (queryResult.moveToFirst()) {
++                    val nameIndex = queryResult.getColumnIndex(OpenableColumns.DISPLAY_NAME)
++                    val sizeIndex = queryResult.getColumnIndex(OpenableColumns.SIZE)
++                    if (nameIndex >= 0) fileName = queryResult.getString(nameIndex)
++                    if (sizeIndex >= 0) fileSize = queryResult.getString(sizeIndex)
++                }
++                queryResult.close()
++            }
+ 
+-            val mimeType = resolver.getType(uri)!!
++            // "" (not null): the JS side calls startsWith on it
++            val mimeType: String = resolver.getType(uri) ?: ""
+ 
+             var mediaWidth: String? = null;
+             var mediaHeight: String? = null;
+             var mediaDuration: String? = null;
+             if (mimeType.startsWith("image/")) {
+-                val options = BitmapFactory.Options().apply {
+-                    inJustDecodeBounds = true
++                try {
++                    val options = BitmapFactory.Options().apply {
++                        inJustDecodeBounds = true
++                    }
++                    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
++                    mediaHeight = options.outHeight.toString()
++                    mediaWidth = options.outWidth.toString()
++                } catch (e: Exception) {
++                    // size unknown
+                 }
+-                BitmapFactory.decodeStream(resolver.openInputStream(uri), null, options)
+-                mediaHeight = options.outHeight.toString()
+-                mediaWidth = options.outWidth.toString()
+             }
+             if (mimeType.startsWith("video/")) {
+                 val retriever = MediaMetadataRetriever()
+-                retriever.setDataSource(instance?.getAbsolutePath(uri))
+-                mediaWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt().toString() ?: null
+-                mediaHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt().toString() ?: null
+-                // Check orientation and flip size if required
+-                val metaRotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt() ?: 0;
+-                if (metaRotation == 90 || metaRotation == 270) {
+-                    mediaWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt().toString() ?: null
+-                    mediaHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt().toString() ?: null
++                try {
++                    retriever.setDataSource(instance?.getAbsolutePath(uri))
++                    mediaWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt().toString() ?: null
++                    mediaHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt().toString() ?: null
++                    // Check orientation and flip size if required
++                    val metaRotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt() ?: 0;
++                    if (metaRotation == 90 || metaRotation == 270) {
++                        mediaWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt().toString() ?: null
++                        mediaHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt().toString() ?: null
++                    }
++                    mediaDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toInt().toString() ?: null
++                } catch (e: Exception) {
++                    // not readable as a video: no size or duration
++                } finally {
++                    retriever.release()
+                 }
+-                mediaDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toInt().toString() ?: null
+             }
+ 
+             return mapOf(
+diff --git a/node_modules/expo-share-intent/plugin/build/ios/ShareExtensionViewController.swift b/node_modules/expo-share-intent/plugin/build/ios/ShareExtensionViewController.swift
+index 8559651..ad9fead 100644
+--- a/node_modules/expo-share-intent/plugin/build/ios/ShareExtensionViewController.swift
++++ b/node_modules/expo-share-intent/plugin/build/ios/ShareExtensionViewController.swift
+@@ -237,12 +237,14 @@ class ShareViewController: UIViewController {
+   }
+ 
+ 
++  // Angelia patch: wait for the copy to finish (see the patch notes in apps/mobile/patches) so the
++  // loop in handleViewLoad does not move on, and the last item does not save and redirect, early.
+   private func handleImages(content: NSExtensionItem, attachment: NSItemProvider, index: Int) async {
+-    Task.detached {
++    await Task.detached {
+       do {
+         let item = try await attachment.loadItem(forTypeIdentifier: self.imageContentType)
+         
+-        Task { @MainActor in
++        await Task { @MainActor in
+           var url: URL? = nil
+           
+           if let dataURL = item as? URL {
+@@ -318,12 +320,12 @@ class ShareViewController: UIViewController {
+             userDefaults?.synchronize()
+             self.redirectToHostApp(type: .media)
+           }
+-        }
++        }.value
+       } catch {
+         NSLog("[ERROR] handleImages: Exception loading image item: \(error)")
+         await self.dismissWithError(message: "Cannot load image content: \(error.localizedDescription)")
+       }
+-    }
++    }.value
+   }
+ 
+   private func documentDirectoryPath() -> URL? {
+@@ -368,12 +370,14 @@ class ShareViewController: UIViewController {
+     }
+   }
+ 
++  // Angelia patch: wait for the copy to finish, as in handleImages. The video's thumbnail (made for
++  // the duration lookup, which the app does not use) is removed from the App Group once the file is made.
+   private func handleVideos(content: NSExtensionItem, attachment: NSItemProvider, index: Int) async
+   {
+-    Task.detached {
++    await Task.detached {
+       if let url = try? await attachment.loadItem(forTypeIdentifier: self.videoContentType) as? URL
+       {
+-        Task { @MainActor in
++        await Task { @MainActor in
+ 
+           // Always copy
+           let fileName = self.getFileName(from: url, type: .video)
+@@ -386,14 +390,14 @@ class ShareViewController: UIViewController {
+               forSecurityApplicationGroupIdentifier: self.hostAppGroupIdentifier)!
+             .appendingPathComponent(newName)
+           let copied = self.copyFile(at: url, to: newPath)
+-          if copied {
+-            guard
+-              let sharedFile = self.getSharedMediaFile(
+-                forVideo: newPath, fileName: fileName, fileSize: fileSize, mimeType: mimeType)
+-            else {
+-              return
+-            }
++          if copied,
++            let sharedFile = self.getSharedMediaFile(
++              forVideo: newPath, fileName: fileName, fileSize: fileSize, mimeType: mimeType)
++          {
+             self.sharedMedia.append(sharedFile)
++            if let thumbnail = sharedFile.thumbnail, let thumbnailURL = URL(string: thumbnail) {
++              try? FileManager.default.removeItem(at: thumbnailURL)
++            }
+           }
+ 
+           // If this is the last item, save imagesData in userDefaults and redirect to host app
+@@ -404,13 +408,13 @@ class ShareViewController: UIViewController {
+             self.redirectToHostApp(type: .media)
+           }
+ 
+-        }
++        }.value
+       } else {
+         NSLog("[ERROR] Cannot load video content !\(String(describing: content))")
+         await self.dismissWithError(
+           message: "Cannot load video content \(String(describing: content))")
+       }
+-    }
++    }.value
+   }
+ 
+   private func handlePdf(content: NSExtensionItem, attachment: NSItemProvider, index: Int) async {

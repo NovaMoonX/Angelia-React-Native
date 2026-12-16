@@ -29,11 +29,15 @@ interface ToastItem extends ToastOptions {
 }
 
 interface ToastContextType {
-  addToast: (options: ToastOptions) => void;
+  /** Shows a toast and returns its id, which `dismissToast` can use to take it away early. */
+  addToast: (options: ToastOptions) => string;
+  /** Removes a toast before its timer runs out (a toast already gone is ignored). */
+  dismissToast: (id: string) => void;
 }
 
 export const ToastContext = createContext<ToastContextType>({
-  addToast: () => {},
+  addToast: () => '',
+  dismissToast: () => {},
 });
 
 const TOAST_COLORS: Record<string, { bg: string; border: string; text: string }> = {
@@ -345,7 +349,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const counterRef = useRef(0);
   const canSeeDetails = useCanSeeDebugDetails();
 
-  const addToast = useCallback((options: ToastOptions) => {
+  const addToast = useCallback((options: ToastOptions): string => {
     // Android pans the whole window up when the keyboard opens (`softwareKeyboardLayoutMode: 'pan'`), which
     // carries a toast pinned near the top off screen, and the layout tree can't see that pan (measureInWindow
     // reads the same y before and after on RN 0.83), so the toast can't be moved to follow it. An error must be
@@ -356,6 +360,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     counterRef.current += 1;
     const id = `toast-${counterRef.current}`;
     setToasts((prev) => [...prev, { ...options, id }]);
+    return id;
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -363,7 +368,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <ToastContext.Provider value={{ addToast }}>
+    <ToastContext.Provider value={{ addToast, dismissToast }}>
       {children}
       <View
         style={styles.toastContainer}
