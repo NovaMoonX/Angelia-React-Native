@@ -798,6 +798,7 @@ This repo is organized as a mono repo under `apps/`:
 
 ### apps/web/
 - **Public address: `https://angelia.moondreams.dev`.** Every link people, stores or docs see uses it (`/privacy-policy`, `/data-deletion`, `/admin`); in app code build it from `ANGELIA_WEB_BASE_URL`. The Firebase hosts (`angelia-020726.web.app`, `.firebaseapp.com`) serve the same site but are named only when describing the hosting setup itself.
+- **Website sign-in only works on authorized domains.** `/admin` signs in with Google through Firebase Auth, which refuses any page address missing from Firebase console → Authentication → Settings → Authorized domains ("App domain is unauthorized"). `angelia.moondreams.dev` must stay on that list. The emulators accept any address, so they can't show this: after a deploy that touches sign-in, start sign-in at `https://angelia.moondreams.dev/admin` and confirm Google's account chooser opens. On 2026-12-16 `/admin` was checked only for loading there, and the owner hit the error.
 - A minimal **marketing/landing site** — only the Home page (`/`) and About page (`/about`).
 - **No authentication, no Redux, no Firebase SDK** on the public pages — they are purely static content. The one exception is the sign-in-gated `/admin` page (the debug-user list), which lazy-loads the Firebase web SDK (`src/lib/firebase.ts`, `src/lib/admin.ts`) with its route so the public pages never download it.
 - Uses **Vite + React + TypeScript + TailwindCSS v4**.
@@ -811,6 +812,6 @@ This repo is organized as a mono repo under `apps/`:
   - `@routes` → `apps/web/src/routes`
   - `@screens` → `apps/web/src/screens`
   - `@ui` → `apps/web/src/ui`
-- Routing: `react-router-dom` v7 via `apps/web/src/routes/AppRoutes.tsx`. Only `/` and `/about` routes exist.
+- Routing: `react-router-dom` v7 via `apps/web/src/routes/AppRoutes.tsx` (home, about, `/privacy-policy`, `/data-deletion`, the invite/connect redirects and `/admin`).
 - Firebase Hosting deploy is handled by `.github/workflows/firebase-hosting-merge.yml` (triggered on pushes to `main` that touch `apps/web/**`).
 

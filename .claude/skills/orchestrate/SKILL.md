@@ -77,7 +77,7 @@ Before merging anything that releases, and again when the release finishes, walk
 3. **Watch every run from merge to users; never leave one unwatched.** Right after a merge, start `.claude/skills/pr-wrap-up/tools/watch-runs.sh <merge sha>` in the background. The chain to follow:
    - Mobile release: deploy, then builds, submissions, the TestFlight wait and hand-off, then the tag.
    - Mobile update prompt: Android at once, iOS after Beta App Review; it can run for a day.
-   - Web hosting.
+   - Web hosting, then open the changed pages at `https://angelia.moondreams.dev`. If the change signs in (`/admin`), start sign-in there until Google's account chooser opens; the emulators accept any address, so only the live domain shows an unauthorized one.
    - Every over-the-air update, including a hand-published one: `tools/watch-update.sh <update group id>` in the background for its 6 hours, and once a day for a few days after. A crash or failed install goes to the owner straight away, with the rollback command ready. Exit 3 means the watch couldn't read the numbers: fix that before reporting anything, never report it as zero.
 
    A failure: read its log, find the cause, fix it (a PR, a re-run of the failed jobs, or a step only the owner can do, said plainly), and watch the re-run. A warning that doesn't fail the run (e.g. the TestFlight hand-off) counts as a failure to chase. Report each stage to the owner as it finishes, and keep the owner's notes doc current. A PR's own runs (PR builds, web preview) are watched the same way from the moment it's opened or marked ready.
