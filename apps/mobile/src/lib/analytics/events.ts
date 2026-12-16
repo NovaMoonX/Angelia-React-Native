@@ -197,9 +197,10 @@ export const EVENTS = {
 
   // Engagement
   reaction_added: {
-    question: 'Do people react from the quick row, the full picker or by joining a reaction, on posts and on messages?',
+    question: 'Do people react with an emoji or a GIF, from the quick row, the full picker or by joining a reaction, on posts and on messages?',
     params: {
       target: oneOf('post', 'message'),
+      kind: oneOf('emoji', 'gif'),
       source: oneOf('quick', 'picker', 'joined'),
     },
   },

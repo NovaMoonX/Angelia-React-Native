@@ -42,6 +42,15 @@ export const router = createBrowserRouter([
         },
       },
       {
+        // Sign-in gated; loads Firebase only here, so the public pages never download it.
+        path: 'admin',
+        HydrateFallback: Loading,
+        lazy: async () => {
+          const { default: Admin } = await import('@screens/Admin');
+          return { Component: Admin };
+        },
+      },
+      {
         path: 'data-deletion',
         HydrateFallback: Loading,
         lazy: async () => {

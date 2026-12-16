@@ -10,10 +10,12 @@ import { Card } from '@/components/ui/Card';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { selectUnreadNotificationsInboxSections } from '@/store/crossSelectors/userInboxSelectors';
 import { markUserInboxItemsRead } from '@/services/firebase/firestore';
+import { dismissPushesForInboxSurface } from '@/services/notifications';
 import { getPostPreviewText } from '@/lib/message/messagePreview.utils';
 import {
   getUserInboxItemLabel,
@@ -36,6 +38,7 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -47,6 +50,7 @@ export default function NotificationsScreen() {
   const currentUser = useAppSelector((state) => state.users.currentUser);
   const posts = useAppSelector((state) => state.posts.items);
   const { yourPostGroups, otherActivityItems } = useAppSelector(selectUnreadNotificationsInboxSections);
+  const visibleInboxItems = useAppSelector((state) => state.userInbox.items);
 
   const pendingIncoming = incoming.filter((r) => r.status === 'pending');
   const pendingCircleInvites = incomingCircleInvites.filter((r) => r.status === 'pending');
@@ -66,6 +70,14 @@ export default function NotificationsScreen() {
         return null;
       });
   }, []);
+
+  // What's listed here no longer needs to sit in the system tray too.
+  useFocusEffect(
+    useCallback(() => {
+      void dismissPushesForInboxSurface('notifications', visibleInboxItems);
+      return undefined;
+    }, [visibleInboxItems]),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -94,8 +106,8 @@ export default function NotificationsScreen() {
         type: 'success',
         title: accept ? 'Request accepted' : 'Request declined',
       });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to respond' });
+    } catch (err) {
+      showError({ action: 'respond to that request', error: err, context: { requestId } });
     }
   };
 
@@ -129,10 +141,10 @@ export default function NotificationsScreen() {
         }),
       );
       addToast({ type: 'success', title: 'Marked as seen!' });
-    } catch {
-      addToast({ type: 'error', title: 'Could not mark items as seen' });
+    } catch (err) {
+      showError({ action: 'mark those as seen', error: err });
     }
-  }, [addToast, confirm, currentUser]);
+  }, [addToast, showError, confirm, currentUser]);
 
   const yourPostSectionItems = yourPostGroups.flatMap((group) => {
     return group.items;
@@ -268,8 +280,8 @@ export default function NotificationsScreen() {
         type: 'success',
         title: accept ? 'Invite accepted' : 'Invite declined',
       });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to respond' });
+    } catch (err) {
+      showError({ action: 'respond to that invite', error: err, context: { requestId } });
     }
   };
 

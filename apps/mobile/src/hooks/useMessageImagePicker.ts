@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useToast } from '@/hooks/useToast';
 import { trackMediaAttached, trackMediaRefused } from '@/lib/analytics/media';
+import { useShowError } from '@/hooks/useShowError';
 import { resolveImageMimeType } from '@/lib/media/gif';
 import { MAX_MESSAGE_IMAGES, MAX_MESSAGE_IMAGE_MB } from '@/models/constants';
 import type { PendingMessageImage } from '@/models/types';
@@ -13,6 +14,7 @@ import type { PendingMessageImage } from '@/models/types';
  */
 export function useMessageImagePicker() {
   const { addToast } = useToast();
+  const showError = useShowError();
   const [images, setImages] = useState<PendingMessageImage[]>([]);
   // Guards a double tap on the button while the system picker is opening.
   const isPickingRef = useRef(false);
@@ -107,12 +109,12 @@ export function useMessageImagePicker() {
           return [...prev, ...fresh].slice(0, MAX_MESSAGE_IMAGES);
         });
       }
-    } catch {
-      addToast({ type: 'error', title: "Couldn't open your photos. Try again." });
+    } catch (err) {
+      showError({ action: 'open your photos', error: err });
     } finally {
       isPickingRef.current = false;
     }
-  }, [addToast]);
+  }, [addToast, showError]);
 
   const removeImage = useCallback((uri: string) => {
     setImages((prev) => prev.filter((image) => image.uri !== uri));

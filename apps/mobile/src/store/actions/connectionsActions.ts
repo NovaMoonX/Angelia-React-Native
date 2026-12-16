@@ -14,6 +14,7 @@ import { isDemoActive } from './globalActions';
 import { track } from '@/lib/analytics/analytics';
 import { generateId } from '@/utils/generateId';
 import { dismissNotificationsByData } from '@/services/notifications';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 // ── Send a connection request ──────────────────────────────────────────────
 
@@ -79,7 +80,7 @@ export const sendConnectionRequest = createAsyncThunk(
       track('connection_request_sent');
       return request;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -118,7 +119,7 @@ export const respondToConnectionRequest = createAsyncThunk(
       track('connection_request_responded', { outcome: accept ? 'accepted' : 'declined' });
       return updatedRequest;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -164,7 +165,7 @@ export const disconnectUser = createAsyncThunk(
       await firestoreCreateDisconnectRequest(user.id, targetUserId);
       return targetUserId;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -184,7 +185,7 @@ export const processPendingConnection = createAsyncThunk(
       const result = await dispatch(sendConnectionRequest({ toId: fromUserId })).unwrap();
       return result;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );

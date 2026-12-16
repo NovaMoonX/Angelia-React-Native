@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
+import { VersionLine } from '@/components/VersionLine';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics/analytics';
@@ -58,6 +59,8 @@ export default function ErrorFallbackScreen() {
           Sign Out
         </Button>
       </View>
+
+      <VersionLine />
     </View>
   );
 }

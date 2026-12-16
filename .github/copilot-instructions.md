@@ -6,6 +6,8 @@ Angelia is a warm, playful, and encouraging app. All user-facing copy — placeh
 
 
 **Errors and limits are written like the rest of the app.** Every failure a person can hit says what happened and what they can do next, in the app's warm tone ("That video is a bit long. Videos can be up to 3 minutes. Trim it or pick another."), never a raw error, a code, or silence. Tell a limit before the work where possible, at pick time rather than after an upload. Show the message where the failed thing is, with the fix or retry as its action, and never lose what the person made: drafts survive, and retries don't duplicate. Each PR lists these states in its "When it fails" section (`pr-wrap-up` step 4).
+
+**Errors go through one mapping; raw errors only in the debug report.** Every error a person sees (toast, inline text, failure screen) is worded by `friendlyError` (`apps/mobile/src/lib/errors/friendlyError.ts`), never `err.message`, `String(err)` or a thunk's rejected string: show a toast with `useShowError()` (`showError({ action: 'add your reaction', error: err, context: { postId, messageId } })`, the action a verb phrase after "Couldn't") and use `reportError()` for inline text and failure screens, with `<ErrorDetailsLink reportId={...} />` beside it. A sentence written for people (a limit, a rule they can act on) is marked where it is defined with `userFacing()` or thrown as `UserFacingError`, so it passes through unchanged. The raw error (code, message, stack, Firestore operation and path) appears only in the debug report behind "Details", which only debug users see: development builds, the admin, and emails listed on the website's `/admin` page (`docs/2026/12/15/DEBUG_USERS_AND_FRIENDLY_ERRORS.md`).
 ## Terminology
 
 - Use **"Circle"** instead of "Channel" in all user-facing text.
@@ -54,7 +56,7 @@ npm run deploy:indexes
 
 ## Older app versions
 
-People update at their own pace (the update prompt can be dismissed), so a change must keep working for everyone still on an older version. Over-the-air updates can't reach them either: an update only goes to builds with the same native code.
+People update at their own pace (the update prompt can be dismissed), so a change must keep working for everyone still on an older version. Over-the-air updates can't reach them either: an update only goes to builds with the same native code. An over-the-air update applies only on a full close and reopen (owner, 2026-12-15: the cleanest way): never call `Updates.reloadAsync()` or restart the app into an update; checking and downloading go through `src/hooks/useCheckForUpdatesOnForeground.ts`.
 
 - **Data a newer version writes, an older one must still show sensibly.** A new message kind, reaction or field must degrade to something readable on the previous version. That means checking its code: `git show mobile-v<version>:<path>`. If it would show nothing, an empty row or a crash, the newer client also writes a fallback the old one can show. One example is a text placeholder alongside photos. Another is keeping a reaction's shape readable by the old parser.
 - **Rules stay compatible with older clients' writes:** narrowing a rule an older version relies on breaks it silently. Writes from an older version must not wipe fields it doesn't know (whole-object writes).
@@ -67,6 +69,18 @@ People update at their own pace (the update prompt can be dismissed), so a chang
   - ✅ `note: string | null`
   - ❌ `note?: string`
 - Always provide an explicit value (including `null`) when writing documents, so the field is always present in Firestore.
+- A map that several users write is **keyed by user id** (`mediaReactions[uid][gifKey]`), not by item with the user ids listed inside it: Firestore rules can't loop over a map, so only a per-user key lets a rule restrict each person to their own key (`request.resource.data.<field>.diff(resource.data.get('<field>', {})).affectedKeys().hasOnly([request.auth.uid])`, plus a cap per user and a bound on the number of users). Write it with a field-path update (`<field>.<uid>`), never the whole map.
+- What rules can't validate (the inside of a map entry written by another client) is checked again on display, and any trust-bypass branch meant for fixtures or sample data (built-in swatch GIFs, demo content) is gated to dev, the emulators and the demo (`areFixtureGifsAllowed`), never reachable from a production build.
+- Third-party media (KLIPY GIFs) is stored as ids and slugs only, never as URLs or files: show it from the URLs the provider's API returns now, and follow the provider's integration rules (no reordering, filtering or hiding of results, nothing proxied or re-hosted). Reaction controls built on it follow two rules: a control that calls a guarded or in-flight thunk (one that rejects a second call for the same item) shows a pending state on **every** screen that uses it (`useMediaReactionToggle` and the sheet's `pending`; never a toast for the "already in progress" rejection), and a capped list with a "+N" always includes the viewer's own item (`takeFeedMediaReactionGroups`).
+- **Admin scripts that delete Storage objects delete exact paths derived from document ids** (a post's folder from its id, an uploader's folder from their uid), never a prefix taken from a user-written field such as `images[].storagePath`: the rules only constrain how such a field starts, so a crafted value would wipe other people's files.
+- **A destructive admin script takes its lock before it reads what it will delete.** The lock is the status change (in a transaction), so a person's cancel either lands first and the script refuses, or comes too late; reading first and locking after lets a cancel slip in between. `apps/mobile/scripts/accountDeletion.ts` is the pattern.
+
+### Firestore rules (`apps/mobile/firestore.rules`)
+
+- **Every rules change adds cases to the rules tests** (`apps/mobile/scripts/test*Rules.*`, run all of them with `npm run test:rules` from `apps/mobile`; CI runs it on every PR that touches the rules). For anything on posts or messages, include the **Daily Circle shape where the person is both a member of the Circle and connected to its Host**: that is the common case, and it passes two membership checks. Show the new case failing on the old rules before the fix.
+- **Firestore stops a request that evaluates more than 1000 rule expressions, and denies it** ("maximum of 1000 expressions to evaluate has been reached"). It tries every `allow update` on a document in order until one passes, so one request can run all of them: a long chain of `request.resource.data.x == resource.data.x` checks plus `get()`/`exists()` membership calls in several rules starved the last rule (GIF reactions) and production refused every GIF reaction from a Daily Circle subscriber who was also connected to the Host.
+- **A non-author update rule starts with a cheap guard**: `request.resource.data.diff(resource.data).affectedKeys().hasOnly([...the one field it may change...])`, then the membership check, then any value checks (for example the append-yourself checks on `conversationEnrollees`). `affectedKeys` covers fields added, removed and changed, so it is at least as strict as comparing each field and far cheaper. Don't repeat a chain of equality checks for the fields that must not change, and merge rules that differ only in who may use them (`isChannelMember(...) || isConnectedToAuthorDailyChannel()`).
+- Never widen a rule while restructuring it: each case that was denied before must still be denied, and the tests assert it.
 
 ### Firestore subscription snapshots
 
@@ -74,6 +88,7 @@ People update at their own pace (the update prompt can be dismissed), so a chang
 - For collection/query listeners, never access `snap.docs` directly. Always read documents via a null-safe fallback such as `snap?.docs ?? []` or a shared helper in `src/services/firebase/firestore.ts`.
 - For document listeners, guard `snap` before reading `exists` or `data`. If a null snapshot arrives transiently, preserve the previous local state or return early rather than throwing.
 - When adding a new Firestore subscription, include an error callback whenever the caller has a sensible fallback state (`[]`, `null`, or previously cached data). Subscription callbacks must fail closed, not crash the app.
+- An error callback must not emit an empty result that downstream treats as loaded (`callback([])` reads as "loaded, nothing there"): leave the store as it was (or `null` for "unknown"). Side effects visible outside the app (the app icon badge, clearing notifications from the tray) wait for "loaded and complete" (the subscription has succeeded and the data it depends on is loaded), never the first snapshot.
 
 ---
 
@@ -555,6 +570,14 @@ export const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_note
 const PRIVATE_NOTES_SEEN_KEY = (postId: string) => `@angelia/private_notes_seen_${postId}`;
 ```
 
+### Stored upload jobs and error copy
+
+- A stored upload job is retried on reconnect and on app foreground, not only on launch.
+- Any composer that keeps unsent text locally (a screen, a sheet or a modal: check every one) clears the stored draft and empties its own state at Send, and puts the text back if the send fails. Never wait on the Firestore write promise to clear it: offline writes queue and don't settle, so the text would be saved back as a draft and sent twice.
+- Error copy is chosen from the error code that proves it, never from a family of codes.
+- Test the offline code on each platform: iOS reports `firestore/unavailable`, Android reports `firestore/unknown` with the bare message `UNAVAILABLE` (or `[firestore/unknown] UNAVAILABLE`, native code `unknown`); both map to the offline kind in `friendlyError`, each with a unit test. An error toast must be seen with the Android keyboard open: the window pans (`softwareKeyboardLayoutMode: 'pan'`) and `measureInWindow` can't see the pan on RN 0.83, so `ToastProvider` closes the keyboard when an error toast arrives on Android (the typed text stays). Verify on a device, not by measurement.
+- Errors people see go through `friendlyError` / `reportError` / `useShowError` (`src/lib/errors/`), never `err.message`. A sentence written for people is marked with `userFacing(...)` or thrown as `UserFacingError`. A thunk's catch keeps the raw error reachable with `rejectWithError(err, fallback, rejectWithValue)`, not a bare `rejectWithValue(err.message)`. The debug report's Screen line (`formatRoute`) prints only the identifier allowlist of route params, never post text, media, links or invite codes. Every `scripts/test*Rules.*` script must be re-runnable against an emulator that keeps its data (delete what its create cases make first).
+
 ### `Number()` vs `parseInt`
 
 Always use `Number()` to convert strings to numbers. Never use `parseInt` or `parseFloat`:
@@ -664,6 +687,16 @@ See `src/components/PrivateNoteModal.tsx` and `src/components/FeedbackSupportMod
 
 ---
 
+### Animation or state stuck on the wrong row in a `FlashList`
+
+**Symptom:** A highlight, fade or other animation set on one list row shows up later on a different row after scrolling (e.g. a tinted message that was never tapped).
+
+**Root cause:** `FlashList` recycles row component instances: scrolling a row off screen reuses the same instance, with its `useRef`/`useState`/`Animated.Value` intact, for another item.
+
+**Fix:** An `Animated.Value` (or any ref/state) held inside a `FlashList` row must reset whenever the row's identity or driving props change. Call `value.setValue(0)` in the effect branch where the animation is not active, and in its cleanup. Example: `ConversationMessage.tsx` resets its highlight value when `isHighlighted` goes false.
+
+---
+
 ### Reanimated warning: "shared value's .value inside reanimated inline style"
 
 **Symptom:** Reanimated console warning: `"It looks like you might be using shared value's .value inside reanimated inline style"` when rendering animated components. This typically occurs with styles that reference animated values.
@@ -765,8 +798,10 @@ This repo is organized as a mono repo under `apps/`:
 - Path references in mobile-specific instructions (e.g. `src/components/…`) are relative to `apps/mobile/`.
 
 ### apps/web/
+- **Public address: `https://angelia.moondreams.dev`.** Every link people, stores or docs see uses it (`/privacy-policy`, `/data-deletion`, `/admin`); in app code build it from `ANGELIA_WEB_BASE_URL`. The Firebase hosts (`angelia-020726.web.app`, `.firebaseapp.com`) serve the same site but are named only when describing the hosting setup itself.
+- **Website sign-in only works on authorized domains.** `/admin` signs in with Google through Firebase Auth, which refuses any page address missing from Firebase console → Authentication → Settings → Authorized domains ("App domain is unauthorized"). `angelia.moondreams.dev` must stay on that list. The emulators accept any address, so they can't show this: after a deploy that touches sign-in, start sign-in at `https://angelia.moondreams.dev/admin` and confirm Google's account chooser opens. On 2026-12-16 `/admin` was checked only for loading there, and the owner hit the error.
 - A minimal **marketing/landing site** — only the Home page (`/`) and About page (`/about`).
-- **No authentication, no Redux, no Firebase SDK** — it is purely static content.
+- **No authentication, no Redux, no Firebase SDK** on the public pages — they are purely static content. The one exception is the sign-in-gated `/admin` page (the debug-user list), which lazy-loads the Firebase web SDK (`src/lib/firebase.ts`, `src/lib/admin.ts`) with its route so the public pages never download it.
 - Uses **Vite + React + TypeScript + TailwindCSS v4**.
 - UI components come exclusively from `@moondreamsdev/dreamer-ui` — see `.github/instructions/dreamer-ui-one-pager.instructions.md`.
 - Styling rules:
@@ -778,6 +813,6 @@ This repo is organized as a mono repo under `apps/`:
   - `@routes` → `apps/web/src/routes`
   - `@screens` → `apps/web/src/screens`
   - `@ui` → `apps/web/src/ui`
-- Routing: `react-router-dom` v7 via `apps/web/src/routes/AppRoutes.tsx`. Only `/` and `/about` routes exist.
+- Routing: `react-router-dom` v7 via `apps/web/src/routes/AppRoutes.tsx` (home, about, `/privacy-policy`, `/data-deletion`, the invite/connect redirects and `/admin`).
 - Firebase Hosting deploy is handled by `.github/workflows/firebase-hosting-merge.yml` (triggered on pushes to `main` that touch `apps/web/**`).
 

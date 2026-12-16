@@ -13,7 +13,7 @@ Firebase Analytics and Crashlytics on iOS and Android, so we can see how people 
 | The "Share usage and crash reports" switch (Account and About) | `apps/mobile/src/components/ShareReportsSwitch.tsx` |
 | Native setup (no ad ID, crash symbols, collection off at start) | `apps/mobile/app.config.js`, `apps/mobile/firebase.json`, `apps/mobile/plugins/withFirebaseAnalytics.js` |
 | Store answers and the privacy policy | `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md`, `apps/web/src/screens/PrivacyPolicy.tsx` |
-| Manual test steps | `apps/mobile/TESTING.md`, Feature 15 |
+| Manual test steps | `apps/mobile/TESTING.md`, Feature 27 |
 | Owner steps (Google Analytics on, store answers, console settings) | `apps/mobile/RELEASE_TASKS.md` |
 
 Decisions: no advertising ID and no cross-app tracking (no ATT prompt); the signed-in person's Firebase uid is the user id; no personal data in any event or report; collection is off in development, against the emulators and in demo mode; on by default with a switch; no first-run consent prompt for the beta (needed before an EU launch).

@@ -75,8 +75,8 @@ describe('the catalogue', () => {
 describe('track()', () => {
   it('sends a listed event with its params', () => {
     const { track, sent } = recorder();
-    track('reaction_added', { target: 'post', source: 'quick' });
-    assert.deepEqual(sent, [{ name: 'reaction_added', params: { target: 'post', source: 'quick' } }]);
+    track('reaction_added', { target: 'post', kind: 'emoji', source: 'quick' });
+    assert.deepEqual(sent, [{ name: 'reaction_added', params: { target: 'post', kind: 'emoji', source: 'quick' } }]);
   });
 
   it('sends an event with no params', () => {
@@ -93,24 +93,24 @@ describe('track()', () => {
 
   it('drops params the event does not list', () => {
     const { track, sent, dropped } = recorder();
-    const params = { target: 'post', source: 'quick', email: 'a@b.co', post_id: 'abc123' };
+    const params = { target: 'post', kind: 'emoji', source: 'quick', email: 'a@b.co', post_id: 'abc123' };
     // @ts-expect-error: extra params are a type error too
     track('reaction_added', params);
-    assert.deepEqual(sent[0].params, { target: 'post', source: 'quick' });
+    assert.deepEqual(sent[0].params, { target: 'post', kind: 'emoji', source: 'quick' });
     assert.equal(dropped.length, 2);
   });
 
   it('drops values outside the allowed list (free text cannot pass)', () => {
     const { track, sent } = recorder();
     // @ts-expect-error: not a listed value
-    track('reaction_added', { target: 'post', source: 'Jamie liked this' });
+    track('reaction_added', { target: 'post', kind: 'emoji', source: 'Jamie liked this' });
     assert.deepEqual(sent, []); // the required param was dropped, so the event is dropped
   });
 
   it('drops the event when a required param is missing', () => {
     const { track, sent, dropped } = recorder();
     // @ts-expect-error: params are required for this event
-    track('reaction_added', { target: 'post' });
+    track('reaction_added', { target: 'post', kind: 'emoji' });
     assert.deepEqual(sent, []);
     assert.match(dropped.join(), /required param "source"/);
   });

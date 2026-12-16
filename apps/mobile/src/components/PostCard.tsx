@@ -12,6 +12,9 @@ import { UserProfileModal } from '@/components/UserProfileModal';
 import { MediaGalleryViewer } from '@/components/media/MediaGalleryViewer';
 import { toGalleryItems } from '@/lib/media/galleryItems';
 import { AudioAttachmentPlayer } from '@/components/AudioAttachmentPlayer';
+import { MediaReactionRow } from '@/components/gif/MediaReactionRow';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { getMediaReactionGroups } from '@/lib/reaction/mediaReaction';
 import { useAppSelector } from '@/store/hooks';
 import {
   selectPostAuthor,
@@ -30,9 +33,20 @@ interface PostCardProps {
   onNavigate?: () => void;
   onLongPress?: () => void;
   reactionPill?: React.ReactNode;
+  /**
+   * A tap or long-press on one of the card's GIF reaction chips: the screen opens that GIF's sheet
+   * (who reacted, and the button to add or remove yours). Without it the card shows no GIF chips.
+   */
+  onOpenMediaReaction?: (postId: string, key: string) => void;
 }
 
-export function PostCard({ post, onNavigate, onLongPress, reactionPill: reactionPeel }: PostCardProps) {
+/**
+ * GIF chips a card shows beside its emoji bubbles before "+N": with five emoji bubbles and
+ * two-digit counts they still fit one line of a 402pt-wide phone; the post shows them all.
+ */
+const FEED_MAX_GIF_CHIPS = 3;
+
+export function PostCard({ post, onNavigate, onLongPress, reactionPill: reactionPeel, onOpenMediaReaction }: PostCardProps) {
   const author = useAppSelector((state) =>
     selectPostAuthor(state, post.authorId)
   );
@@ -120,9 +134,57 @@ export function PostCard({ post, onNavigate, onLongPress, reactionPill: reaction
       });
   }, [post.reactions]);
 
-  // Show footer when there are reactions, or when this is another user's post (to prompt engagement).
+  const allowFixtureGifs = useAreFixtureGifsAllowed();
+  const currentUserId = currentUser?.id ?? null;
+  // The post holds GIF reactions a person could see, whether or not this screen can open them.
+  const postHasGifReactions = useMemo(() => {
+    return getMediaReactionGroups(post.mediaReactions, currentUserId, allowFixtureGifs).length > 0;
+  }, [allowFixtureGifs, currentUserId, post.mediaReactions]);
+  // The footer shows the chips only where a tap can open them.
+  const hasGifReactions = postHasGifReactions && onOpenMediaReaction != null;
+  const postId = post.id;
+  const handleOpenMediaReaction = useCallback((key: string) => {
+    onOpenMediaReaction?.(postId, key);
+  }, [onOpenMediaReaction, postId]);
+
+  // Show footer when there are reactions (emoji or GIF), or when this is another user's post with none (to prompt engagement).
   // No footer when viewing own posts with no reactions (avoids dead space at the bottom of the card).
-  const hasFooter = topReactions.length > 0 || !!isOtherUser;
+  const hasFooter = topReactions.length > 0 || hasGifReactions || (!!isOtherUser && !postHasGifReactions);
+
+  const emojiBubbles = topReactions.length > 0 ? topReactions.map((emoji, i) => (
+    <View
+      key={emoji}
+      style={[
+        styles.reactionBubble,
+        {
+          marginLeft: i === 0 ? 0 : -8,
+          zIndex: topReactions.length - i,
+          backgroundColor: theme.card,
+          borderColor: theme.background,
+        },
+      ]}
+    >
+      <Text allowFontScaling={false} style={styles.reactionBubbleEmoji}>{emoji}</Text>
+    </View>
+  )) : null;
+  // With GIF chips beside them, the footer can't be one accessibility element (VoiceOver would merge
+  // the chips into it and a double-tap would open the post), so the bubbles become their own
+  // "opens the post" button there. Sighted taps are unchanged: a tap on either opens the post.
+  const emojiStack = emojiBubbles == null ? null : hasGifReactions ? (
+    <Pressable
+      onPress={onNavigate}
+      onLongPress={cardLongPressHandler}
+      delayLongPress={220}
+      accessibilityRole="button"
+      accessibilityLabel={`Reactions ${topReactions.join(', ')}`}
+      accessibilityHint="Opens the post."
+      style={styles.reactionStack}
+    >
+      {emojiBubbles}
+    </Pressable>
+  ) : (
+    <View style={styles.reactionStack}>{emojiBubbles}</View>
+  );
 
   return (
     <View style={[styles.cardWrapper, hasTierBadge && styles.cardWrapperBadged]}>
@@ -213,28 +275,34 @@ export function PostCard({ post, onNavigate, onLongPress, reactionPill: reaction
 
       {/* Tappable footer */}
       {hasFooter && (
-        <Pressable onPress={onNavigate} onLongPress={cardLongPressHandler} delayLongPress={220}>
+        <Pressable
+          onPress={onNavigate}
+          onLongPress={cardLongPressHandler}
+          delayLongPress={220}
+          // Its children are the elements when GIF chips are there (see `emojiStack`); the header
+          // above is the screen reader's way into the post.
+          accessible={!hasGifReactions}
+        >
           <View style={styles.footer}>
-            {topReactions.length > 0 ? (
-              <View style={styles.reactionStack}>
-                {topReactions.map((emoji, i) => (
-                  <View
-                    key={emoji}
-                    style={[
-                      styles.reactionBubble,
-                      {
-                        marginLeft: i === 0 ? 0 : -8,
-                        zIndex: topReactions.length - i,
-                        backgroundColor: theme.card,
-                        borderColor: theme.background,
-                      },
-                    ]}
-                  >
-                    <Text style={styles.reactionBubbleEmoji}>{emoji}</Text>
-                  </View>
-                ))}
+            {hasGifReactions ? (
+              // GIF chips beside the emoji bubbles, 28pt tall like them, on one wrapping row. A chip
+              // opens the GIF's sheet; the rest of the footer still opens the post.
+              <View style={styles.footerReactions}>
+                <MediaReactionRow
+                  // A recycled feed cell gets a fresh row, so one post's chip order never carries to another.
+                  key={post.id}
+                  reactions={post.mediaReactions}
+                  currentUserId={currentUserId}
+                  onOpen={handleOpenMediaReaction}
+                  size="compact"
+                  maxChips={FEED_MAX_GIF_CHIPS}
+                  leading={emojiStack}
+                  style={styles.footerReactionRow}
+                />
               </View>
-            ) : isOtherUser ? (
+            ) : emojiStack ? (
+              emojiStack
+            ) : isOtherUser && !postHasGifReactions ? (
               <Text style={[styles.firstReactText, { color: theme.mutedForeground }]}>
                 Be the first to react! 🎉
               </Text>
@@ -446,9 +514,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  footerReactions: {
+    flex: 1,
+  },
+  footerReactionRow: {
+    paddingTop: 0,
+  },
   reactionStack: {
     flexDirection: 'row',
     alignItems: 'center',
+    // The bubbles' own side bearing (a 14pt emoji in a 28pt circle) would start the row's ink about
+    // 6pt in; this puts it on the post text's left edge, as a GIF chip's border does.
+    marginLeft: -4,
   },
   reactionBubble: {
     width: 28,

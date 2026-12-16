@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { ChannelCard } from '@/components/ChannelCard';
 import { ChannelModal } from '@/components/ChannelModal';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
@@ -23,6 +24,7 @@ export function SubscribedTab() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const { theme } = useTheme();
 
@@ -66,8 +68,8 @@ export function SubscribedTab() {
       ).unwrap();
       track('circle_left');
       addToast({ type: 'success', title: 'Unsubscribed' });
-    } catch {
-      addToast({ type: 'error', title: 'Failed to unsubscribe' });
+    } catch (err) {
+      showError({ action: 'leave the Circle', error: err, context: { channelId } });
     }
   };
 
@@ -132,8 +134,8 @@ export function SubscribedTab() {
                   try {
                     await dispatch(refreshChannelInviteCode(selectedChannel.id)).unwrap();
                     addToast({ type: 'success', title: 'Invite code refreshed' });
-                  } catch {
-                    addToast({ type: 'error', title: 'Failed to refresh invite' });
+                  } catch (err) {
+                    showError({ action: 'refresh the invite', error: err, context: { channelId: selectedChannel.id } });
                   }
                 }
               : undefined
@@ -153,8 +155,8 @@ export function SubscribedTab() {
                       removeChannelSubscriber({ channelId: selectedChannel.id, subscriberId })
                     ).unwrap();
                     addToast({ type: 'success', title: 'Member removed' });
-                  } catch {
-                    addToast({ type: 'error', title: 'Failed to remove member' });
+                  } catch (err) {
+                    showError({ action: 'remove that member', error: err, context: { subscriberId } });
                   } finally {
                     setRemovingSubscriberId(null);
                   }

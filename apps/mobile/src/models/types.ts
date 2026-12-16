@@ -203,6 +203,36 @@ export interface Reaction {
   timestamp: number | null;
 }
 
+/**
+ * One person's reaction with a picture instead of an emoji: a GIF from KLIPY. Stored apart from
+ * `reactions` (version 1.0.10 would read an unknown key there as text), under
+ * `mediaReactions[userId][mediaReactionKey]`. Only KLIPY's id and slug are kept, never a media URL:
+ * KLIPY's rules say its files and URLs are loaded fresh from its API, not stored or copied (the
+ * app asks the Items API for the current URLs of the GIFs on screen).
+ */
+export interface MediaReaction {
+  kind: 'gif';
+  source: 'klipy';
+  /** KLIPY's id for the GIF, as a string; the key is `klipy:<providerId>`. */
+  providerId: string;
+  /** KLIPY's slug for the GIF: what its Items API looks it up by. */
+  slug: string;
+  /** Size of the GIF, so a thumbnail keeps its shape before (or without) the image. */
+  width: number;
+  height: number;
+  /** When this person reacted (ms). */
+  reactedAt: number;
+}
+
+/** One person's media reactions, keyed by `klipy:<providerId>`. */
+export type UserMediaReactions = Record<string, MediaReaction>;
+
+/**
+ * Media reactions on a post or a conversation message, keyed by user id so Firestore rules can
+ * let each person write only their own key.
+ */
+export type MediaReactions = Record<string, UserMediaReactions>;
+
 export interface Comment {
   id: string;
   authorId: string;
@@ -223,6 +253,8 @@ export interface Post {
   timestamp: number;
   lastEditedAt: number | null;
   reactions: Reaction[];
+  /** GIF reactions; absent until someone reacts with one (posts made before them don't have it). */
+  mediaReactions?: MediaReactions;
   conversationEnrollees: string[];
   markedForDeletionAt: number | null;
   status: PostStatus;
@@ -267,6 +299,8 @@ export interface Message {
   /** Original top-level comment when replying at depth 2. */
   grandparentId?: string | null;
   reactions: Record<string, string[]>;
+  /** GIF reactions on a conversation message (not private-note messages); absent until someone reacts with one. */
+  mediaReactions?: MediaReactions;
   /** System messages (e.g. "joined with 🎉") have no real author interaction. */
   isSystem?: boolean;
   /**
@@ -434,8 +468,13 @@ export interface PostReactionNotification extends BaseAppNotification {
   reactorFirstName: string;
   /** Last name of the member who reacted. */
   reactorLastName: string;
-  /** The emoji that was added as a reaction. */
+  /**
+   * The emoji that was added as a reaction. For a GIF reaction it is the fallback '🖼️', so
+   * versions without GIF reactions still read it.
+   */
   emoji: string;
+  /** 'gif' when the reaction is a GIF (the push says "reacted with a GIF"); null for an emoji. */
+  mediaKind: 'gif' | null;
 }
 
 /** Written when someone sends a message in a post conversation — targets the Host. */
@@ -458,6 +497,11 @@ export interface CommentReplyNotification extends BaseAppNotification {
   postId: string;
   /** The ID of the parent message that was replied to. */
   parentMessageId: string;
+  /**
+   * The ID of the reply itself, so a tap opens the conversation scrolled to it. Null on
+   * notifications written before this field existed (they open the conversation at the bottom).
+   */
+  messageId: string | null;
   /** First name of the reply sender. */
   senderFirstName: string;
   /** Last name of the reply sender. */
@@ -582,6 +626,8 @@ export interface PostReactionInboxItem extends BaseUserInboxItem {
   reactorFirstName: string;
   reactorLastName: string;
   emoji: string;
+  /** 'gif' when the reaction is a GIF; null for an emoji (older items don't have it). */
+  mediaKind: 'gif' | null;
 }
 
 export interface ConversationMessageInboxItem extends BaseUserInboxItem {
@@ -598,6 +644,8 @@ export interface CommentReplyInboxItem extends BaseUserInboxItem {
   surface: 'notifications';
   postId: string;
   parentMessageId: string;
+  /** The reply itself (see CommentReplyNotification.messageId); null on older items. */
+  messageId: string | null;
   senderFirstName: string;
   senderLastName: string;
   messagePreview: string;
@@ -743,4 +791,32 @@ export interface FeedbackSubmission {
   /** Free-form description written by the user. */
   text: string;
   createdAt: number;
+}
+
+// ── Account deletion ─────────────────────────────────────────────────────────
+
+/**
+ * - `requested`: the person asked for deletion in the app; the account keeps working until it is deleted.
+ * - `processing`: we have started deleting it (written by `scripts/accountDeletion.ts`; cannot be cancelled).
+ * - `deleted`: everything is gone; the request stays as our record.
+ * - `cancelled`: the person changed their mind (they may request again).
+ */
+export type AccountDeletionStatus = 'requested' | 'processing' | 'deleted' | 'cancelled';
+
+/**
+ * A person's request to delete their account. Stored at `accountDeletionRequests/{uid}`.
+ * The person creates and cancels it; only the Admin SDK (`scripts/accountDeletion.ts`) moves it to
+ * `processing` or `deleted`. Holds no personal details beyond the uid, so it can outlive the account.
+ */
+export interface AccountDeletionRequest {
+  status: AccountDeletionStatus;
+  /** Epoch ms of the latest request (set again if someone cancels and requests again). */
+  requestedAt: number;
+  platform: 'ios' | 'android';
+  /** App version the request was made on. */
+  appVersion: string;
+  /** Epoch ms the person cancelled; null otherwise. */
+  cancelledAt: number | null;
+  /** Epoch ms we finished (or started) deleting; null until then. Written by the Admin SDK only. */
+  processedAt: number | null;
 }

@@ -9,7 +9,7 @@ set -uo pipefail
 target="${1:?sha, branch or PR number}"; timeout_min="${2:-240}"
 if [[ "$target" =~ ^[0-9]+$ ]]; then sha=$(gh pr view "$target" --json headRefOid --jq .headRefOid)
 elif git rev-parse -q --verify "origin/$target" >/dev/null 2>&1; then git fetch -q origin "$target"; sha=$(git rev-parse "origin/$target")
-else sha="$target"; fi
+else sha=$(git rev-parse -q --verify "$target^{commit}" 2>/dev/null || echo "$target"); fi  # gh run list --commit needs the full sha: a short one matched no runs (2026-12-16)
 echo "Watching runs on ${sha:0:7} (up to $timeout_min min)"
 deadline=$(( $(date +%s) + timeout_min * 60 )); seen_at=0
 while :; do

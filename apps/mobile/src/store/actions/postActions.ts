@@ -15,10 +15,11 @@ import type {
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import {
   createPost,
+  getPost,
   updatePost,
   joinConversation as firestoreJoinConversation,
   addReactionToPost,
-  removeReactionsFromPostByUser,
+  togglePostMediaReaction as firestoreTogglePostMediaReaction,
   removeReactionFromPostByUserAndEmoji,
   addComment,
   createAppNotification,
@@ -26,13 +27,14 @@ import {
 } from '@/services/firebase/firestore';
 import { uploadPostMedia } from '@/services/firebase/storage';
 import { deletePostMediaByUrl } from '@/services/firebase/storage';
+import { messageDrafts } from '@/lib/drafts';
 import { generateId } from '@/utils/generateId';
 import {
   addPost,
   updateReactionsOptimistic,
-  removeReactionsByUserOptimistic,
   removeReactionByUserAndEmojiOptimistic,
   revertReactionsOptimistic,
+  setPostMediaReactionOptimistic,
   addConversationEnrollee,
   removeConversationEnrollee,
   removePost,
@@ -42,6 +44,7 @@ import {
   setPostUploadQueued,
   setPostUploadProgress,
   setPostUploadFinalizing,
+  setPostUploadWaiting,
   setPostUploadError,
   clearPostUploadProgress,
 } from '@/store/slices/uploadsSlice';
@@ -51,9 +54,28 @@ import {
 } from '@/store/slices/commentsSlice';
 import { POST_UPLOAD_QUEUE_KEY } from '@/models/constants';
 import { buildTextPreview } from '@/lib/message/messagePreview.utils';
+import {
+  MEDIA_REACTION_FALLBACK_EMOJI,
+  MEDIA_REACTION_LIMIT_MESSAGE,
+  buildMediaReactionKey,
+  toggleOwnMediaReactions,
+  type MediaReactionChoice,
+} from '@/lib/reaction/mediaReaction';
+import {
+  MAX_UPLOAD_RETRIES,
+  applyJobFailure,
+  decideAfterMarkErrorFailure,
+  decideAfterPostCreateFailure,
+  decideAfterUploadFailure,
+  decideQueuedPostState,
+  removeJob,
+} from '@/lib/media/uploadQueue';
 import { isDemoActive } from './globalActions';
 import { track } from '@/lib/analytics/analytics';
 import { postMediaType } from '@/lib/analytics/helpers';
+import { userFacing } from '@/lib/errors/friendlyError';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
+import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 // ── Post notification helper ───────────────────────────────────────────────
 
@@ -197,7 +219,6 @@ interface QueuedPostUploadJob {
   queuedAt: number;
 }
 
-const MAX_UPLOAD_RETRIES = 3;
 let queueProcessing = false;
 const pendingReactionKeys = new Set<string>();
 
@@ -247,10 +268,67 @@ async function sendPostReadyNotificationFromQueue(): Promise<void> {
   }
 }
 
+async function deleteUploadedMedia(urls: string[]): Promise<void> {
+  await Promise.all(
+    urls.map(async (url) => {
+      try {
+        await deletePostMediaByUrl(url);
+      } catch {
+        // ignore cleanup failures
+      }
+    }),
+  );
+}
+
+/**
+ * The end of a job that ran out of attempts: mark its post `error` and clean up. Returns when the
+ * job should leave the queue. The mark can fail; the job is then kept for a later try only when
+ * that could still work (offline, or a few more tries), never because the post is gone, and a
+ * kept job goes to the back of the queue (see `runUploadQueue`), so it can't hold up the rest.
+ */
+async function giveUpOnQueuedUpload(
+  job: QueuedPostUploadJob,
+  dispatch: Dispatch<UnknownAction>,
+  uploadedUrls: string[],
+): Promise<void> {
+  try {
+    await updatePost(job.postId, { status: 'error' });
+  } catch (markError) {
+    if (decideAfterMarkErrorFailure(markError, job.retries) !== 'drop') {
+      throw markError;
+    }
+    // The post is gone, or marking it keeps failing: let the job go. If it is gone there is
+    // nothing left to tell anyone about, so its upload entry goes too.
+    dispatch(clearPostUploadProgress({ postId: job.postId }));
+    dispatch(removePost({ postId: job.postId }));
+    await deleteUploadedMedia(uploadedUrls);
+    return;
+  }
+  // The upload entry stays (with its error) so the app can tell the person why.
+  dispatch(updatePostFields({ postId: job.postId, data: { status: 'error' } }));
+  await deleteUploadedMedia(uploadedUrls);
+}
+
 async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dispatch<UnknownAction>): Promise<void> {
   const uploadedUrls: string[] = [];
   try {
+    // A job whose post was deleted (or never existed) has nothing to upload to. Dropping it here
+    // also clears its local state; nothing has been uploaded yet, so there are no files to remove.
+    if (decideQueuedPostState(await getPost(job.postId)) === 'drop') {
+      dispatch(clearPostUploadProgress({ postId: job.postId }));
+      dispatch(removePost({ postId: job.postId }));
+      return;
+    }
+
+    // Already given up on (marking the post failed last time): go straight to finishing that.
+    if (job.retries >= MAX_UPLOAD_RETRIES) {
+      throw new Error('Upload failed');
+    }
+
     dispatch(setPostUploadQueued({ postId: job.postId }));
+    // Start the stall clock: the Storage SDK can sit offline without sending anything or throwing,
+    // and only an 'uploading' entry is checked for a stall (shown as "Waiting for a connection").
+    dispatch(setPostUploadProgress({ postId: job.postId, progress: 0 }));
 
     const totalUploadSteps = job.media.reduce((count, mediaItem) => {
       const hasThumbnailStep = mediaItem.type.startsWith('video/') && Boolean(mediaItem.thumbnailUri);
@@ -336,32 +414,46 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
     await sendPostReadyNotificationFromQueue();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Upload failed';
-    dispatch(setPostUploadError({ postId: job.postId, errorMessage: message }));
 
+    // Being clearly offline isn't the post's fault: keep the job and try again when they're back
+    // (app foreground, the 30 s retry while the app is open, launch and the background task),
+    // without using up a retry. Timeouts and unknown errors do spend one, so a stuck job can't
+    // keep the posts behind it waiting forever (the queue also moves a failed job to the back).
+    const action = decideAfterUploadFailure(error, job.retries);
     track('post_upload_failed', {
       media_type: postMediaType(job.media.map((file) => file.type)),
       attempt: job.retries + 1,
-      will_retry: job.retries + 1 < MAX_UPLOAD_RETRIES,
+      will_retry: action !== 'give-up',
     });
-
-    if (job.retries + 1 >= MAX_UPLOAD_RETRIES) {
-      await updatePost(job.postId, { status: 'error' });
-      dispatch(updatePostFields({ postId: job.postId, data: { status: 'error' } }));
-      dispatch(clearPostUploadProgress({ postId: job.postId }));
-    } else {
+    dispatch(
+      action === 'wait'
+        ? setPostUploadWaiting({ postId: job.postId })
+        : setPostUploadError({ postId: job.postId, errorMessage: message }),
+    );
+    if (action !== 'give-up') {
       throw error;
     }
-
-    await Promise.all(
-      uploadedUrls.map(async (url) => {
-        try {
-          await deletePostMediaByUrl(url);
-        } catch {
-          // ignore cleanup failures
-        }
-      }),
-    );
+    await giveUpOnQueuedUpload(job, dispatch, uploadedUrls);
   }
+}
+
+// While a job is waiting (offline or a failed attempt with retries left) and the app is open,
+// look at the queue again every 30 s. No native network-state module is installed, so this
+// stands in for "on reconnect". It stops by itself when the queue is empty or the app leaves
+// the foreground (the foreground listener starts it again).
+const QUEUE_RETRY_INTERVAL_MS = 30_000;
+let queueRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleQueueRetry(dispatch: Dispatch<UnknownAction>): void {
+  if (queueRetryTimer) {
+    return;
+  }
+  queueRetryTimer = setTimeout(() => {
+    queueRetryTimer = null;
+    if (AppState.currentState === 'active') {
+      void runUploadQueue(dispatch);
+    }
+  }, QUEUE_RETRY_INTERVAL_MS);
 }
 
 async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> {
@@ -369,27 +461,69 @@ async function runUploadQueue(dispatch: Dispatch<UnknownAction>): Promise<void> 
     return;
   }
   queueProcessing = true;
+  let jobWaiting = false;
+  // Each job gets one attempt per run, so a failing job can't spin the loop; the retry timer
+  // (and the next foreground, launch or background task) gives it its next one.
+  const attempted = new Set<string>();
   try {
     while (true) {
       const queue = await readUploadQueue();
-      const next = queue[0];
+      const next = queue.find((job) => {
+        return !attempted.has(job.postId);
+      });
       if (!next) {
         break;
       }
+      attempted.add(next.postId);
 
       try {
         await processSingleQueuedUpload(next, dispatch);
-        await writeUploadQueue(queue.slice(1));
-      } catch {
-        const retryQueue = [...queue];
-        retryQueue[0] = { ...next, retries: next.retries + 1 };
-        await writeUploadQueue(retryQueue);
-        break;
+        // Read again: a post queued while this one uploaded must not be written over.
+        await writeUploadQueue(removeJob(await readUploadQueue(), next.postId));
+      } catch (error) {
+        // A failing job spends a retry and goes to the back so the jobs behind it still run.
+        // Offline, nothing would upload: stop and wait (no retry is spent).
+        const failure = applyJobFailure(await readUploadQueue(), next.postId, error);
+        await writeUploadQueue(failure.queue);
+        jobWaiting = true;
+        if (failure.stop) {
+          break;
+        }
       }
     }
   } finally {
     queueProcessing = false;
+    if (jobWaiting) {
+      scheduleQueueRetry(dispatch);
+    }
   }
+}
+
+/**
+ * The post document of an already queued upload was refused for real (not just offline, where the
+ * write is kept and sent later). Nothing can upload to it: take the job out of the queue and show
+ * the post as failed, the same end as any other upload that gave up.
+ */
+async function handleQueuedPostCreateFailure(
+  postId: string,
+  error: unknown,
+  dispatch: Dispatch<UnknownAction>,
+): Promise<void> {
+  if (decideAfterPostCreateFailure(error) === 'ignore') {
+    return;
+  }
+  try {
+    await writeUploadQueue(removeJob(await readUploadQueue(), postId));
+  } catch {
+    // the job finds no post to upload to and is dropped on its next run
+  }
+  dispatch(
+    setPostUploadError({
+      postId,
+      errorMessage: error instanceof Error ? error.message : 'Failed to create post',
+    }),
+  );
+  dispatch(updatePostFields({ postId, data: { status: 'error' } }));
 }
 
 export const uploadPost = createAsyncThunk(
@@ -443,7 +577,16 @@ export const uploadPost = createAsyncThunk(
       });
 
       dispatch(addPost(uploadingPost));
-      await createPost(uploadingPost);
+      if (hasMedia) {
+        // Offline, Firestore keeps this write and only settles the promise once the server has it,
+        // which could be minutes. The upload queue must not wait for that: start the write, queue
+        // the job now, and handle a real refusal (rules) when it comes.
+        void createPost(uploadingPost).catch((createError) => {
+          return handleQueuedPostCreateFailure(postId, createError, dispatch);
+        });
+      } else {
+        await createPost(uploadingPost);
+      }
       track('post_created', {
         media_type: postMediaType(media.map((file) => file.type)),
         media_count: media.length,
@@ -496,9 +639,7 @@ export const uploadPost = createAsyncThunk(
       } catch {
         // Ignore error if we fail to update post status
       }
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to create post',
-      );
+      return rejectWithError(err, 'Failed to create post', rejectWithValue);
     }
   },
 );
@@ -530,7 +671,7 @@ export const joinConversation = createAsyncThunk(
       return { postId, userId };
     } catch (err) {
       dispatch(removeConversationEnrollee({ postId, userId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -582,6 +723,7 @@ export const updatePostReactions = createAsyncThunk(
           reactorFirstName: currentUser.firstName,
           reactorLastName: currentUser.lastName,
           emoji: newReaction.emoji,
+          mediaKind: null,
         };
         createAppNotification(notification).catch(() => {});
       }
@@ -589,29 +731,86 @@ export const updatePostReactions = createAsyncThunk(
       return { postId, newReaction };
     } catch (err) {
       dispatch(revertReactionsOptimistic({ postId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     } finally {
       pendingReactionKeys.delete(reactionKey);
     }
   },
 );
 
-export const removeAllPostReactionsForUser = createAsyncThunk(
-  'posts/removeAllPostReactionsForUser',
+const pendingMediaReactionKeys = new Set<string>();
+
+/**
+ * Reacts to a post with a GIF, or takes the person's reaction with that GIF back (tap again).
+ * A person may react with several GIFs. Writes only their own key of `mediaReactions`; when a GIF is added to
+ * someone else's post the Host gets the usual reaction notification with the 🖼️ fallback emoji
+ * and `mediaKind: 'gif'`.
+ */
+export const togglePostMediaReaction = createAsyncThunk(
+  'posts/togglePostMediaReaction',
   async (
-    { postId, userId }: { postId: string; userId: string },
+    { postId, gif }: { postId: string; gif: MediaReactionChoice },
     { getState, dispatch, rejectWithValue },
   ) => {
-    dispatch(removeReactionsByUserOptimistic({ postId, userId }));
-    if (isDemoActive(getState)) {
-      return { postId, userId };
+    const state = getState() as RootState;
+    const currentUser = state.users.currentUser;
+    const post = state.posts.items.find((item) => item.id === postId);
+    if (!currentUser || !post) {
+      return rejectWithValue('Post not found');
     }
+
+    const pendingKey = `${postId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
+    if (pendingMediaReactionKeys.has(pendingKey)) {
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
+    }
+
+    const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);
+    // Only this one key is put back if the write fails, so a quick toggle on another GIF isn't undone.
+    const previousEntry = post.mediaReactions?.[currentUser.id]?.[mediaKey] ?? null;
+    const toggled = toggleOwnMediaReactions(post.mediaReactions?.[currentUser.id], gif, Date.now());
+    if (!toggled.ok) {
+      return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+    }
+    const rollBack = () => {
+      dispatch(setPostMediaReactionOptimistic({ postId, userId: currentUser.id, key: mediaKey, entry: previousEntry }));
+    };
+
+    pendingMediaReactionKeys.add(pendingKey);
+    dispatch(setPostMediaReactionOptimistic({ postId, userId: currentUser.id, key: mediaKey, entry: toggled.entry }));
+    if (isDemoActive(getState)) {
+      pendingMediaReactionKeys.delete(pendingKey);
+      return { postId, added: toggled.added };
+    }
+
     try {
-      await removeReactionsFromPostByUser(postId, userId);
-      return { postId, userId };
+      const result = await firestoreTogglePostMediaReaction(postId, currentUser.id, gif);
+      if (!result.ok) {
+        rollBack();
+        return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+      }
+
+      if (result.added && post.authorId !== currentUser.id) {
+        const notification: PostReactionNotification = {
+          id: generateId('nano'),
+          type: 'post_reaction',
+          actorId: currentUser.id,
+          target: { type: 'user', userId: post.authorId },
+          createdAt: Date.now(),
+          postId,
+          reactorFirstName: currentUser.firstName,
+          reactorLastName: currentUser.lastName,
+          emoji: MEDIA_REACTION_FALLBACK_EMOJI,
+          mediaKind: 'gif',
+        };
+        createAppNotification(notification).catch(() => {});
+      }
+
+      return { postId, added: result.added };
     } catch (err) {
-      dispatch(revertReactionsOptimistic({ postId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      rollBack();
+      return rejectWithError(err, 'Failed to update reaction', rejectWithValue);
+    } finally {
+      pendingMediaReactionKeys.delete(pendingKey);
     }
   },
 );
@@ -631,7 +830,7 @@ export const removePostReactionEmojiForUser = createAsyncThunk(
       return { postId, userId, emoji };
     } catch (err) {
       dispatch(revertReactionsOptimistic({ postId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -653,7 +852,7 @@ export const updatePostComments = createAsyncThunk(
       return { postId, newComment };
     } catch (err) {
       dispatch(removeCommentOptimistic({ postId, commentId: newComment.id }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -674,9 +873,12 @@ export const deletePostAction = createAsyncThunk(
     try {
       await firestoreDeletePost(postId);
       dispatch(removePost({ postId }));
+      // Its drafts on this device (conversation, note threads, the note sheet) go with it.
+      const userId = (getState() as RootState).users.currentUser?.id;
+      if (userId) void messageDrafts.clearForPost(userId, postId);
       return postId;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -715,7 +917,7 @@ export const editPostContent = createAsyncThunk(
     }
 
     if (existingPost.authorId !== user.id) {
-      return rejectWithValue('Only the author can edit this post');
+      return rejectWithValue(userFacing('Only the person who posted this can edit it.'));
     }
 
     const channelChanged = existingPost.channelId !== channelId;
@@ -851,7 +1053,7 @@ export const editPostContent = createAsyncThunk(
         }),
       );
 
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to edit post');
+      return rejectWithError(err, 'Failed to edit post', rejectWithValue);
     }
   },
 );

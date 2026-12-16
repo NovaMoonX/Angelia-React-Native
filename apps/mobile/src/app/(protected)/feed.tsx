@@ -38,9 +38,13 @@ import { EmojiPicker } from '@/components/EmojiPicker';
 import { NewPostsPill } from '@/components/NewPostsPill';
 import { hasUserReactedToPost, isPostExpiringSoon } from '@/lib/post/post.utils';
 import { getSuggestedReactionEmojis } from '@/lib/reaction/reaction.utils';
+import { buildMediaReactionKey, findMediaReactionGroup, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
+import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
+import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
+import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { formatTimeRemaining } from '@/lib/timeUtils';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import { updatePostReactions } from '@/store/actions/postActions';
+import { updatePostReactions, togglePostMediaReaction } from '@/store/actions/postActions';
 import { track } from '@/lib/analytics/analytics';
 import { saveStatus, clearStatus } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
@@ -49,12 +53,17 @@ import {
 	selectCurrentUserUploadAggregateProgress,
 	selectHasAnyPendingActivity,
 } from '@/store/crossSelectors/activitySelectors';
+import { WAITING_FOR_CONNECTION_BANNER } from '@/lib/media/uploadErrors';
+import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAutoCompleteTasks } from '@/hooks/useAutoCompleteTasks';
 import { useAuthorPostActivity } from '../../hooks/useAuthorPostActivity';
 import { useFeedReactionHint } from '@/hooks/useFeedReactionHint';
+import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
+import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
 import { useFeedModals } from '@/hooks/useFeedModals';
 import { useNewPostsPills } from '@/hooks/useNewPostsPills';
 
@@ -85,6 +94,7 @@ export default function FeedScreen() {
 	const insets = useSafeAreaInsets();
 	const dispatch = useAppDispatch();
 	const { addToast } = useToast();
+	const showError = useShowError();
 
 	const posts = useAppSelector((state) => state.posts.items);
 	const postsLoaded = useAppSelector((state) => state.posts.loaded);
@@ -95,6 +105,7 @@ export default function FeedScreen() {
 	const hasPendingActivity = useAppSelector(selectHasAnyPendingActivity);
 	const uploadingPosts = useAppSelector(selectCurrentUserUploadingPosts);
 	const uploadAggregateProgress = useAppSelector(selectCurrentUserUploadAggregateProgress);
+	const waitingUploadCount = useWaitingUploadIds().length;
 	const pendingTasks = useAppSelector((state) => state.tasks.items);
 	const { hasUnread: hasUnreadPostActivity, unreadPostIds } = useAuthorPostActivity();
 
@@ -148,7 +159,14 @@ export default function FeedScreen() {
 
 	// Centralized feed modal priority system.
 	const { activeModal, whatsNewEntries, mobileConfig, deviceVersion, targetVersion, closeOnboarding, closeWhatsNew, closeAppVersion, closeAppMessage, closeFeedbackForm } = useFeedModals();
-	const { showFeedReactionHint, dismissFeedReactionHint, markFeedReactionHintUsed } = useFeedReactionHint(currentUser?.id);
+	const {
+		showFeedReactionHint,
+		dismissFeedReactionHint,
+		markFeedReactionHintUsed,
+		rememberFeedReactionHintUsed,
+		hideFeedReactionHint,
+	} = useFeedReactionHint(currentUser?.id);
+	const { run: runMediaReactionToggle, isPending: isMediaReactionPending } = useMediaReactionToggle();
 
 	const [channelFilter, setChannelFilter] = useState<ChannelFilterState>({ mode: 'all', specificIds: [] });
 	const [channelFilterOpen, setChannelFilterOpen] = useState(false);
@@ -163,7 +181,12 @@ export default function FeedScreen() {
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [reactionPickerVisible, setReactionPickerVisible] = useState(false);
 	const [reactionTargetPostId, setReactionTargetPostId] = useState<string | null>(null);
+	// The tab the full picker opens on: the pill's GIF button opens it on GIFs.
+	const [reactionPickerTab, setReactionPickerTab] = useState<'emoji' | 'gif'>('emoji');
 	const [activeReactionPillPostId, setActiveReactionPeelPostId] = useState<string | null>(null);
+	// The GIF reaction whose sheet is open (a tap or long-press on a card's GIF chip): the post and its `mediaReactions` key.
+	const [feedMediaPreview, setFeedMediaPreview] = useState<{ postId: string; key: string } | null>(null);
+	const fixtureGifsAllowed = useAreFixtureGifsAllowed();
 	const [hasNotificationSettingsNotice, setHasNotificationSettingsNotice] = useState(false);
 	const didRunColdLaunchInitRef = useRef(false);
 	const didRunFilterEffectRef = useRef(false);
@@ -412,9 +435,10 @@ export default function FeedScreen() {
 		});
 	}, []);
 
-	const openFeedReactionPicker = useCallback((postId: string) => {
+	const openFeedReactionPicker = useCallback((postId: string, tab: 'emoji' | 'gif' = 'emoji') => {
 		reactionPickerOpenRef.current = true;
 		setReactionTargetPostId(postId);
+		setReactionPickerTab(tab);
 		setReactionPickerVisible(true);
 
 		const targetIndex = filteredPosts.findIndex((post) => {
@@ -460,12 +484,12 @@ export default function FeedScreen() {
 
 		try {
 			await dispatch(updatePostReactions({ postId, newReaction })).unwrap();
-			track('reaction_added', { target: 'post', source });
+			track('reaction_added', { target: 'post', kind: 'emoji', source });
 			if (showFeedReactionHint) {
 				await markFeedReactionHintUsed();
 			}
-		} catch {
-			addToast({ type: 'error', title: 'Could not add your reaction. Try again.' });
+		} catch (err) {
+			showError({ action: 'add your reaction', error: err, context: { postId } });
 		}
 	}, [
 		addToast,
@@ -495,12 +519,111 @@ export default function FeedScreen() {
 		submitFeedReaction,
 	]);
 
+	// A GIF picked in the picker's GIF tab: reacts to the post with it (one you already used stays).
+	const handleFeedGifSelect = useCallback(async (gif: GifResult) => {
+		const targetPostId = reactionTargetPostId;
+		const userId = currentUser?.id ?? null;
+		closeFeedReactionPicker();
+		if (!targetPostId || !userId) return;
+
+		const targetPost = posts.find((post) => post.id === targetPostId);
+		if (!targetPost) {
+			addToast({ type: 'error', title: 'That post is no longer available.' });
+			return;
+		}
+		const key = buildMediaReactionKey(gif.source, gif.providerId);
+		if (targetPost.mediaReactions?.[userId]?.[key]) return;
+
+		const choice = toMediaReactionChoice(gif);
+		await runMediaReactionToggle(mediaReactionPendingKey(targetPostId, choice), async () => {
+			try {
+				const result = await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: choice })).unwrap();
+				if (result.added) track('reaction_added', { target: 'post', kind: 'gif', source: 'picker' });
+				if (showFeedReactionHint) {
+					await markFeedReactionHintUsed();
+				}
+			} catch (err) {
+				if (isReactionInProgressRejection(err)) return;
+				showError({ action: 'add your reaction', error: err, context: { postId: targetPostId } });
+			}
+		});
+	}, [
+		addToast,
+		closeFeedReactionPicker,
+		currentUser?.id,
+		dispatch,
+		markFeedReactionHintUsed,
+		posts,
+		reactionTargetPostId,
+		runMediaReactionToggle,
+		showError,
+		showFeedReactionHint,
+	]);
+
+	const openFeedMediaReaction = useCallback((postId: string, key: string) => {
+		setActiveReactionPeelPostId(null);
+		setFeedMediaPreview({ postId, key });
+	}, []);
+
+	const closeFeedMediaReaction = useCallback(() => {
+		setFeedMediaPreview(null);
+	}, []);
+
+	// The open GIF reaction, read from the live post so the sheet stays current (it closes if the
+	// post or the GIF's last reaction goes away).
+	const previewedFeedMediaReaction = useMemo(() => {
+		if (!feedMediaPreview) return null;
+		const post = posts.find((item) => item.id === feedMediaPreview.postId);
+		const group = post
+			? findMediaReactionGroup(post.mediaReactions, currentUser?.id ?? null, feedMediaPreview.key, fixtureGifsAllowed)
+			: null;
+		return post && group ? { post, group } : null;
+	}, [currentUser?.id, feedMediaPreview, fixtureGifsAllowed, posts]);
+
+	// "React with this GIF" / "Remove my reaction" in a feed GIF's sheet: the same optimistic toggle
+	// (and rollback) as post detail. Hitting the 10-GIF limit says so instead.
+	// Adding marks the "Quick tip" card used. That is saved at once (so closing the app right after
+	// doesn't bring the card back), but hiding it would pull the list up by the card's height under
+	// the person while the sheet closes. So it is hidden when the feed loses focus (below), when
+	// nobody is looking at the list.
+	const feedHintUsedPendingRef = useRef(false);
+	useFocusEffect(
+		useCallback(() => {
+			return () => {
+				if (feedHintUsedPendingRef.current) {
+					feedHintUsedPendingRef.current = false;
+					hideFeedReactionHint();
+				}
+			};
+		}, [hideFeedReactionHint]),
+	);
+
+	// A second press of the same GIF while its write is in flight is ignored, and the sheet's button
+	// shows it is working meanwhile (`useMediaReactionToggle`).
+	const toggleFeedMediaReaction = useCallback((postId: string, gif: MediaReactionChoice) => {
+		return runMediaReactionToggle(mediaReactionPendingKey(postId, gif), async () => {
+			try {
+				const result = await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
+				if (result.added) track('reaction_added', { target: 'post', kind: 'gif', source: 'joined' });
+				if (result.added && showFeedReactionHint) {
+					feedHintUsedPendingRef.current = true;
+					void rememberFeedReactionHintUsed();
+				}
+			} catch (err) {
+				if (isReactionInProgressRejection(err)) return;
+				showError({ action: 'update your reaction', error: err, context: { postId } });
+			}
+		});
+	}, [dispatch, rememberFeedReactionHintUsed, runMediaReactionToggle, showError, showFeedReactionHint]);
+
 	const isChannelFiltered = channelFilter.mode === 'specific' && channelFilter.specificIds.length > 0;
 	const isFilterTriggerActive = isChannelFiltered || expiringSoonMenuFilter;
 
 	const hasActiveFilters = isChannelFiltered || priorityFilter.length > 0 || expiringSoonMenuFilter || expiringUnreactedQuickFilter;
 	const uploadingCount = uploadingPosts.length;
 	const uploadPercentLabel = Math.round(uploadAggregateProgress * 100);
+	// Every upload is waiting for a connection: say so instead of showing a stuck percentage.
+	const allUploadsWaiting = uploadingCount > 0 && waitingUploadCount === uploadingCount;
 
 	const clearFilters = useCallback(() => {
 		setChannelFilter({ mode: 'all', specificIds: [] });
@@ -699,11 +822,11 @@ export default function FeedScreen() {
 						addToast({ type: 'success', title: 'You set your first status! 🎉 Your people can see it.' });
 					}, 5000);
 				}
-			} catch {
-				addToast({ type: 'error', title: 'Failed to set status' });
+			} catch (err) {
+				showError({ action: 'set your status', error: err });
 			}
 		},
-		[dispatch, addToast, pendingTasks],
+		[dispatch, addToast, showError, pendingTasks],
 	);
 
 	const handleClearStatus = useCallback(async () => {
@@ -711,10 +834,10 @@ export default function FeedScreen() {
 			await dispatch(clearStatus()).unwrap();
 			addToast({ type: 'success', title: 'Status cleared' });
 			setStatusModalOpen(false);
-		} catch {
-			addToast({ type: 'error', title: 'Failed to clear status' });
+		} catch (err) {
+			showError({ action: 'clear your status', error: err });
 		}
-	}, [dispatch, addToast]);
+	}, [dispatch, addToast, showError]);
 
 	const handleOpenBetaFeedbackForm = useCallback(async () => {
 		const url = mobileConfig?.feedbackForm?.url ?? BETA_FEEDBACK_FORM_URL;
@@ -747,6 +870,7 @@ export default function FeedScreen() {
 						router.push(`/(protected)/post/${item.id}`);
 					}}
 					onLongPress={() => openFeedReactionPill(item.id)}
+					onOpenMediaReaction={openFeedMediaReaction}
 					reactionPill={
 						activeReactionPillPostId === item.id ? (
 							<ReactionPill
@@ -754,6 +878,8 @@ export default function FeedScreen() {
 								onSelect={(emoji) => {
 									void handleFeedReactionSelectFromPill(item.id, emoji);
 								}}
+								onOpenGifPicker={() => openFeedReactionPicker(item.id, 'gif')}
+								openGifPickerLabel='Add a GIF reaction'
 								onOpenPicker={() => openFeedReactionPicker(item.id)}
 								size='compact'
 								highlighted
@@ -768,6 +894,7 @@ export default function FeedScreen() {
 			activeReactionPillPostId,
 			currentUser?.id,
 			handleFeedReactionSelectFromPill,
+			openFeedMediaReaction,
 			openFeedReactionPill,
 			openFeedReactionPicker,
 			router,
@@ -946,23 +1073,27 @@ export default function FeedScreen() {
 						style={[styles.uploadingBanner, { backgroundColor: theme.secondary, borderColor: theme.border }]}
 					>
 						<Feather name='upload-cloud' size={14} color={theme.secondaryForeground} />
-						<Text style={[styles.uploadingBannerText, { color: theme.secondaryForeground }]}> 
-							{uploadingCount === 1
-								? `Uploading 1 post... ${uploadPercentLabel}%`
-								: `Uploading ${uploadingCount} posts... ${uploadPercentLabel}%`}
+						<Text style={[styles.uploadingBannerText, { color: theme.secondaryForeground }]} numberOfLines={1}>
+							{allUploadsWaiting
+								? WAITING_FOR_CONNECTION_BANNER
+								: uploadingCount === 1
+									? `Uploading 1 post... ${uploadPercentLabel}%`
+									: `Uploading ${uploadingCount} posts... ${uploadPercentLabel}%`}
 						</Text>
 						<Feather name='chevron-right' size={14} color={theme.secondaryForeground} />
-						<View style={[styles.uploadingProgressTrack, { backgroundColor: `${theme.secondaryForeground}33` }]}>
-							<View
-								style={[
-									styles.uploadingProgressFill,
-									{
-										backgroundColor: theme.secondaryForeground,
-										width: `${uploadPercentLabel}%`,
-									},
-								]}
-							/>
-						</View>
+						{!allUploadsWaiting && (
+							<View style={[styles.uploadingProgressTrack, { backgroundColor: `${theme.secondaryForeground}33` }]}>
+								<View
+									style={[
+										styles.uploadingProgressFill,
+										{
+											backgroundColor: theme.secondaryForeground,
+											width: `${uploadPercentLabel}%`,
+										},
+									]}
+								/>
+							</View>
+						)}
 					</Pressable>
 				)}
 
@@ -1304,8 +1435,24 @@ export default function FeedScreen() {
 			<EmojiPicker
 				visible={reactionPickerVisible}
 				onSelect={handleFeedReactionSelect}
+				onSelectGif={handleFeedGifSelect}
+				initialTab={reactionPickerTab}
 				onClose={closeFeedReactionPicker}
 				variant='compact'
+			/>
+			<MediaReactionSheet
+				visible={previewedFeedMediaReaction != null}
+				group={previewedFeedMediaReaction?.group ?? null}
+				currentUserId={currentUser?.id ?? null}
+				ownReactions={currentUser?.id ? previewedFeedMediaReaction?.post.mediaReactions?.[currentUser.id] : undefined}
+				onClose={closeFeedMediaReaction}
+				pending={previewedFeedMediaReaction != null
+					&& isMediaReactionPending(mediaReactionPendingKey(previewedFeedMediaReaction.post.id, previewedFeedMediaReaction.group.key))}
+				onToggle={() => {
+					if (previewedFeedMediaReaction) {
+						void toggleFeedMediaReaction(previewedFeedMediaReaction.post.id, previewedFeedMediaReaction.group.reaction);
+					}
+				}}
 			/>
 		</View>
 	);

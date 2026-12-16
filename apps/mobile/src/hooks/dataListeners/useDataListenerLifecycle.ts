@@ -81,6 +81,18 @@ export function useDataListenerLifecycle({
     }
 
     void dispatch(resumeQueuedPostUploads());
+
+    // A stored upload job is retried on app foreground too, not only on launch: someone who
+    // posted offline and comes back to the app shouldn't have to restart it.
+    const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        void dispatch(resumeQueuedPostUploads());
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
   }, [dispatch, hasFirebaseUser, isDemo]);
 
   useEffect(() => {

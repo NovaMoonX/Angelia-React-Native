@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAppSelector } from '@/store/hooks';
 import { submitFeedback } from '@/services/firebase/firestore';
 import { generateId } from '@/utils/generateId';
@@ -127,6 +128,7 @@ export function FeedbackSupportModal({ visible, onClose }: FeedbackSupportModalP
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { addToast } = useToast();
+  const showError = useShowError();
 
   const currentUser = useAppSelector((state) => state.users.currentUser);
 
@@ -203,12 +205,12 @@ export function FeedbackSupportModal({ visible, onClose }: FeedbackSupportModalP
       });
       addToast({ type: 'success', title: '🙌 Thanks for your feedback!' });
       onClose();
-    } catch {
-      addToast({ type: 'error', title: 'Could not send feedback. Please try again.' });
+    } catch (err) {
+      showError({ action: 'send your feedback', error: err });
     } finally {
       setSubmitting(false);
     }
-  }, [currentUser, selectedCategory, selectedSubcategory, text, addToast, onClose]);
+  }, [currentUser, selectedCategory, selectedSubcategory, text, addToast, showError, onClose]);
 
   const handleEmailSupport = useCallback(() => {
     Linking.openURL(`mailto:${SUPPORT_EMAIL}`);

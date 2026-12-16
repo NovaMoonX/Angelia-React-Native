@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConversationMessage } from '@/components/conversation/ConversationMessage';
 import { PendingImageStrip } from '@/components/conversation/PendingImageStrip';
 import { MessageActionSheet } from '@/components/conversation/MessageActionSheet';
+import { QuickReactionPopover } from '@/components/conversation/QuickReactionPopover';
 import { EmojiPicker } from '@/components/EmojiPicker';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { PrivateNoteScreenState } from '@/components/PrivateNoteScreenState';
@@ -29,13 +30,16 @@ import { usePrivateNoteThread } from '@/hooks/usePrivateNoteThread';
 import { usePrivateNoteById } from '@/hooks/usePrivateNoteById';
 import { useMessageActions } from '@/hooks/useMessageActions';
 import { useMessageImagePicker } from '@/hooks/useMessageImagePicker';
+import { useMessageDraft, useClearDraftsWhenPostIsGone } from '@/hooks/useMessageDraft';
+import { isConfirmedGone, privateNoteThreadDraftScope } from '@/lib/drafts';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import {
   editPrivateNoteThreadMessage,
   sendPrivateNoteReply,
 } from '@/store/actions/privateNoteThreadActions';
-import { markUserInboxReadForPost } from '@/services/firebase/firestore';
+import { getPrivateNote, markUserInboxReadForPost } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { isFromNotifications } from '@/lib/navigation/entryNavigation.utils';
 import { COMPOSER, KEYBOARD_BEHAVIOR } from '@/constants/layout';
@@ -56,6 +60,7 @@ export default function PrivateNoteThreadScreen() {
   const { theme } = useTheme();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
+  const showError = useShowError();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlashListRef<ThreadRow>>(null);
   const inputRef = useRef<TextInput>(null);
@@ -84,6 +89,36 @@ export default function PrivateNoteThreadScreen() {
     !!note &&
     !!currentUser &&
     (currentUser.id === note.hostId || currentUser.id === note.authorId);
+
+  // Unsent text and photos stay on this device until sent, emptied or discarded.
+  const isDemo = useAppSelector((state) => state.demo.isActive);
+  const { beginSend, clearDraft, discardDraft } = useMessageDraft({
+    userId: isDemo ? null : currentUser?.id,
+    scope: postId && noteId ? privateNoteThreadDraftScope(postId, noteId) : null,
+    text: messageText,
+    setText: setMessageText,
+    images: pendingImages,
+    restoreImages: restorePendingImages,
+    paused: !!editingMessage,
+  });
+  // The note is gone, or this person isn't part of it: its draft goes too. A missing note is
+  // checked with the server first (a failed or offline fetch also looks like "no note").
+  useClearDraftsWhenPostIsGone(postId);
+  useEffect(() => {
+    if (isDemo || !currentUser) return undefined;
+    if (note && !isParticipant) {
+      void discardDraft();
+      return undefined;
+    }
+    if (!noteLoaded || note || !postId || !noteId) return undefined;
+    let cancelled = false;
+    void isConfirmedGone(() => getPrivateNote(postId, noteId)).then((gone) => {
+      if (gone && !cancelled) void discardDraft();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, discardDraft, isDemo, isParticipant, note, noteId, noteLoaded, postId]);
 
   const goBack = useCallback(() => {
     isRoutingAwayRef.current = true;
@@ -193,6 +228,8 @@ export default function PrivateNoteThreadScreen() {
       if (!ok) {
         return;
       }
+      // The draft is given up for the edit, so it isn't back when the edit ends.
+      void clearDraft();
     }
 
     setEditingMessage(message);
@@ -201,7 +238,7 @@ export default function PrivateNoteThreadScreen() {
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
-  }, [clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
+  }, [clearDraft, clearPendingImages, confirm, currentUser, editingMessage, messageText, pendingImages.length]);
 
   const messageActions = useMessageActions({
     context: { kind: 'privateNote', postId: postId ?? '', noteId: noteId ?? '' },
@@ -237,6 +274,8 @@ export default function PrivateNoteThreadScreen() {
 
       // The optimistic message (with its photos) is already in the list while it uploads, so
       // empty the composer now and put it back if the send fails.
+      // Its saved draft goes now; a failed send puts the text back, which saves it again.
+      beginSend();
       setMessageText('');
       clearPendingImages();
       requestAnimationFrame(() => {
@@ -252,15 +291,13 @@ export default function PrivateNoteThreadScreen() {
         throw err;
       }
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to send message',
-      });
+      showError({ action: 'send your message', error: err, context: { postId, noteId } });
     } finally {
       setIsSending(false);
     }
   }, [
     addToast,
+    showError,
     clearPendingImages,
     dispatch,
     editingMessage,
@@ -270,6 +307,7 @@ export default function PrivateNoteThreadScreen() {
     pendingImages,
     postId,
     restorePendingImages,
+    beginSend,
   ]);
 
   const handleCancelEditing = useCallback(() => {
@@ -331,9 +369,7 @@ export default function PrivateNoteThreadScreen() {
             renderItem={({ item, index }) => (
               <ConversationMessage
                 message={item.message}
-                isThreaded={false}
                 isContinuation={isMessageContinuation(index > 0 ? rows[index - 1]?.message : null, item.message)}
-                isFollowedByContinuation={index + 1 < rows.length && isMessageContinuation(item.message, rows[index + 1].message)}
                 currentUserId={currentUser.id}
                 onSinglePress={() => {
                   Keyboard.dismiss();
@@ -343,7 +379,7 @@ export default function PrivateNoteThreadScreen() {
                 onToggleReaction={(emoji) => {
                   void messageActions.toggleReaction(item.message, emoji);
                 }}
-                onOpenReactionPicker={() => messageActions.openReactionPicker(item.message)}
+                onAddReaction={(anchor) => messageActions.openQuickReactions(item.message, anchor)}
                 onRemoveImage={(image) => {
                   void messageActions.removeImage(item.message, image, { confirmed: true });
                 }}
@@ -465,6 +501,16 @@ export default function PrivateNoteThreadScreen() {
             messageActions.openReactionPicker(messageActions.actionMessage);
           }
         }}
+      />
+
+      <QuickReactionPopover
+        visible={messageActions.quickReactionMessage != null}
+        message={messageActions.quickReactionMessage}
+        anchor={messageActions.quickReactionAnchor}
+        currentUserId={currentUser?.id ?? null}
+        onClose={messageActions.closeQuickReactions}
+        onSelectReaction={messageActions.handleSelectQuickReaction}
+        onOpenReactionPicker={messageActions.openFullPickerFromQuickReactions}
       />
 
       <EmojiPicker

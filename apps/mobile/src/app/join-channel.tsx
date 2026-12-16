@@ -18,9 +18,12 @@ import { Card } from '@/components/ui/Card';
 import { CodeInput, type CodeInputHandle } from '@/components/ui/CodeInput';
 import { Textarea } from '@/components/ui/Textarea';
 import { CircleInviteErrorModal } from '@/components/invite/CircleInviteErrorModal';
+import { ErrorDetailsLink } from '@/components/errors/ErrorDetailsLink';
+import { reportError } from '@/lib/errors/reportError';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import {
   getPublicChannelInvitePreview,
@@ -42,6 +45,7 @@ export default function JoinChannelScreen() {
   const { theme } = useTheme();
   const { firebaseUser } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ code?: string; autoLookup?: string; fromOnboarding?: string }>();
 
@@ -56,6 +60,7 @@ export default function JoinChannelScreen() {
   const [hostUser, setHostUser] = useState<User | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState('');
+  const [lookupReportId, setLookupReportId] = useState<string | null>(null);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [message, setMessage] = useState('');
   const [joinLoading, setJoinLoading] = useState(false);
@@ -84,6 +89,7 @@ export default function JoinChannelScreen() {
       const found = await getPublicChannelInvitePreview(trimmed);
       if (!found) {
         setLookupError('No circle found with this code. Double-check and try again.');
+        setLookupReportId(null);
         setShowErrorModal(true);
         setLookupLoading(false);
         return;
@@ -92,9 +98,11 @@ export default function JoinChannelScreen() {
       const host = await getPublicUserProfile(found.ownerId);
       setHostUser(host);
       setStep('confirm-channel');
-    } catch {
-      setLookupError('Something went wrong. Please try again.');
-      setShowErrorModal(true);
+    } catch (err) {
+      const shown = reportError({ action: 'look up that Circle', error: err, context: { codeLength: trimmed.length } });
+      // A lookup that failed (offline, refused) is not "Circle not found": show the friendly line inline.
+      setLookupError(shown.text);
+      setLookupReportId(shown.reportId);
     } finally {
       setLookupLoading(false);
     }
@@ -111,6 +119,7 @@ export default function JoinChannelScreen() {
       .then((found) => {
         if (!found) {
           setLookupError('No circle found with this code. Double-check and try again.');
+          setLookupReportId(null);
           setShowErrorModal(true);
           return;
         }
@@ -120,9 +129,10 @@ export default function JoinChannelScreen() {
           setStep('confirm-channel');
         });
       })
-      .catch(() => {
-        setLookupError('Something went wrong. Please try again.');
-        setShowErrorModal(true);
+      .catch((err) => {
+        const shown = reportError({ action: 'look up that Circle', error: err, context: { codeLength: initialCode.length } });
+        setLookupError(shown.text);
+        setLookupReportId(shown.reportId);
       })
       .finally(() => setLookupLoading(false));
     // params values captured at mount; this effect is intentionally mount-only
@@ -163,14 +173,11 @@ export default function JoinChannelScreen() {
       addToast({ type: 'success', title: 'Join request sent!' });
       router.replace('/(protected)/feed');
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to send join request',
-      });
+      showError({ action: 'send your join request', error: err, context: { channelId: preview.channelId } });
     } finally {
       setJoinLoading(false);
     }
-  }, [channel, isAuthenticated, currentUser, dispatch, message, addToast, router, preview]);
+  }, [channel, isAuthenticated, currentUser, dispatch, message, addToast, showError, router, preview]);
 
   const handleBack = useCallback(() => {
     if (step === 'confirm-channel') {
@@ -269,6 +276,9 @@ export default function JoinChannelScreen() {
               />
               {lookupError ? (
                 <Text style={styles.errorText}>{lookupError}</Text>
+              ) : null}
+              {lookupError ? (
+                <ErrorDetailsLink reportId={lookupReportId} />
               ) : null}
             </View>
 

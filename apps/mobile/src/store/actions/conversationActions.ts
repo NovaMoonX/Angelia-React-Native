@@ -11,6 +11,7 @@ import {
   addMessage as firestoreAddMessage,
   updateMessageText as firestoreUpdateMessageText,
   toggleMessageReaction as firestoreToggleMessageReaction,
+  toggleMessageMediaReaction as firestoreToggleMessageMediaReaction,
   deleteMessage as firestoreDeleteMessage,
   removeMessageImage as firestoreRemoveMessageImage,
   createAppNotification,
@@ -20,10 +21,17 @@ import {
   updateMessageTextOptimistic,
   updateMessageImagesOptimistic,
   updateMessageReactionsOptimistic,
+  updateMessageMediaReactionOptimistic,
   removeMessageOptimistic,
   setMessages,
 } from '@/store/slices/conversationSlice';
 import { toggleMessageReactionMap } from '@/lib/message/messageReaction.utils';
+import {
+  MEDIA_REACTION_LIMIT_MESSAGE,
+  buildMediaReactionKey,
+  toggleOwnMediaReactions,
+  type MediaReactionChoice,
+} from '@/lib/reaction/mediaReaction';
 import { generateId } from '@/utils/generateId';
 import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 import {
@@ -37,6 +45,9 @@ import { isGifMimeType } from '@/lib/media/gif';
 import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
 import { track } from '@/lib/analytics/analytics';
+import { userFacing } from '@/lib/errors/friendlyError';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
+import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 const pendingMessageReactionKeys = new Set<string>();
 
@@ -158,6 +169,7 @@ export const sendMessage = createAsyncThunk(
           createdAt: Date.now(),
           postId,
           parentMessageId: parentMessage.id,
+          messageId,
           senderFirstName: user.firstName,
           senderLastName: user.lastName,
           messagePreview,
@@ -194,9 +206,7 @@ export const sendMessage = createAsyncThunk(
         dispatch(removeMessageOptimistic({ postId, messageId: joinMessage.id }));
       }
       void deleteMessageImages(uploadedImages);
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to send message',
-      );
+      return rejectWithError(err, 'Failed to send message', rejectWithValue);
     }
   },
 );
@@ -234,9 +244,7 @@ export const sendJoinMessage = createAsyncThunk(
       await firestoreAddMessage(postId, message);
       return message;
     } catch (err) {
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to send join message',
-      );
+      return rejectWithError(err, 'Failed to send join message', rejectWithValue);
     }
   },
 );
@@ -262,7 +270,7 @@ export const editMessage = createAsyncThunk(
 
     const trimmedText = text.trim();
     if (!trimmedText) {
-      return rejectWithValue('Message text cannot be empty');
+      return rejectWithValue(userFacing('Add a few words before sending.'));
     }
 
     const existingMessages = state.conversation.messagesByPost[postId] ?? [];
@@ -274,10 +282,10 @@ export const editMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only edit your own messages');
+      return rejectWithValue(userFacing('You can only edit your own messages.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be edited');
+      return rejectWithValue(userFacing("Messages from Angelia can't be edited."));
     }
 
     const previousText = targetMessage.text;
@@ -293,9 +301,7 @@ export const editMessage = createAsyncThunk(
       return { postId, messageId, text: trimmedText };
     } catch (err) {
       dispatch(updateMessageTextOptimistic({ postId, messageId, text: previousText }));
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to edit message',
-      );
+      return rejectWithError(err, 'Failed to edit message', rejectWithValue);
     }
   },
 );
@@ -324,7 +330,7 @@ export const toggleConversationMessageReaction = createAsyncThunk(
 
     const reactionKey = `${postId}:${messageId}:${emoji}`;
     if (pendingMessageReactionKeys.has(reactionKey)) {
-      return rejectWithValue('Reaction already in progress');
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
     }
 
     const previousReactions = targetMessage.reactions ?? {};
@@ -343,9 +349,74 @@ export const toggleConversationMessageReaction = createAsyncThunk(
       return { postId, messageId, emoji };
     } catch (err) {
       dispatch(updateMessageReactionsOptimistic({ postId, messageId, reactions: previousReactions }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+      return rejectWithError(err, 'Failed to update reaction', rejectWithValue);
     } finally {
       pendingMessageReactionKeys.delete(reactionKey);
+    }
+  },
+);
+
+const pendingMessageMediaReactionKeys = new Set<string>();
+
+/**
+ * Reacts to a conversation message with a GIF, or takes the person's reaction with that GIF back.
+ * Writes only their own key of `mediaReactions`. No notification (message emoji reactions don't send one either).
+ */
+export const toggleConversationMessageMediaReaction = createAsyncThunk(
+  'conversation/toggleMessageMediaReaction',
+  async (
+    { postId, messageId, gif }: { postId: string; messageId: string; gif: MediaReactionChoice },
+    { getState, dispatch, rejectWithValue },
+  ) => {
+    const state = getState() as RootState;
+    const user = state.users.currentUser;
+    if (!user) {
+      return rejectWithValue('User not authenticated');
+    }
+
+    const targetMessage = (state.conversation.messagesByPost[postId] ?? []).find((message) => {
+      return message.id === messageId;
+    });
+    if (!targetMessage || targetMessage.isSystem) {
+      return rejectWithValue('Message not found');
+    }
+
+    const pendingKey = `${postId}:${messageId}:${buildMediaReactionKey(gif.source, gif.providerId)}`;
+    if (pendingMessageMediaReactionKeys.has(pendingKey)) {
+      return rejectWithValue(REACTION_IN_PROGRESS_MESSAGE);
+    }
+
+    const mediaKey = buildMediaReactionKey(gif.source, gif.providerId);
+    // Only this one key is put back if the write fails, so a quick toggle on another GIF isn't undone.
+    const previousEntry = targetMessage.mediaReactions?.[user.id]?.[mediaKey] ?? null;
+    const toggled = toggleOwnMediaReactions(targetMessage.mediaReactions?.[user.id], gif, Date.now());
+    if (!toggled.ok) {
+      return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+    }
+    const rollBack = () => {
+      dispatch(updateMessageMediaReactionOptimistic({ postId, messageId, userId: user.id, key: mediaKey, entry: previousEntry }));
+    };
+
+    pendingMessageMediaReactionKeys.add(pendingKey);
+    dispatch(updateMessageMediaReactionOptimistic({ postId, messageId, userId: user.id, key: mediaKey, entry: toggled.entry }));
+
+    if (isDemoActive(getState)) {
+      pendingMessageMediaReactionKeys.delete(pendingKey);
+      return { postId, messageId };
+    }
+
+    try {
+      const result = await firestoreToggleMessageMediaReaction(postId, messageId, user.id, gif);
+      if (!result.ok) {
+        rollBack();
+        return rejectWithValue(MEDIA_REACTION_LIMIT_MESSAGE);
+      }
+      return { postId, messageId };
+    } catch (err) {
+      rollBack();
+      return rejectWithError(err, 'Failed to update reaction', rejectWithValue);
+    } finally {
+      pendingMessageMediaReactionKeys.delete(pendingKey);
     }
   },
 );
@@ -368,10 +439,10 @@ export const deleteConversationMessage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only delete your own messages');
+      return rejectWithValue(userFacing('You can only delete your own messages.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be deleted');
+      return rejectWithValue(userFacing("Messages from Angelia can't be deleted."));
     }
 
     dispatch(removeMessageOptimistic({ postId, messageId }));
@@ -387,7 +458,7 @@ export const deleteConversationMessage = createAsyncThunk(
       return { postId, messageId };
     } catch (err) {
       dispatch(setMessages({ postId, messages: existingMessages }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to delete message');
+      return rejectWithError(err, 'Failed to delete message', rejectWithValue);
     }
   },
 );
@@ -415,10 +486,10 @@ export const removeConversationMessageImage = createAsyncThunk(
       return rejectWithValue('Message not found');
     }
     if (targetMessage.authorId !== user.id) {
-      return rejectWithValue('You can only unsend your own photos');
+      return rejectWithValue(userFacing('You can only unsend your own photos.'));
     }
     if (targetMessage.isSystem) {
-      return rejectWithValue('System messages cannot be changed');
+      return rejectWithValue(userFacing("Messages from Angelia can't be changed."));
     }
 
     const previousImages = targetMessage.images ?? [];
@@ -444,7 +515,7 @@ export const removeConversationMessageImage = createAsyncThunk(
       return { postId, messageId, storagePath };
     } catch (err) {
       dispatch(updateMessageImagesOptimistic({ postId, messageId, images: previousImages }));
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to unsend photo');
+      return rejectWithError(err, 'Failed to unsend photo', rejectWithValue);
     }
   },
 );

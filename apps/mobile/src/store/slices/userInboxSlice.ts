@@ -3,13 +3,20 @@ import type { UserInboxItem } from '@/models/types';
 import { resetAllState } from '../actions/globalActions';
 
 interface UserInboxState {
+  /** Unread items whose post / circle is loaded (what the inbox screens show). */
   items: UserInboxItem[];
   loaded: boolean;
+  /**
+   * The newest inbox items as stored, read ones included and not filtered for display;
+   * `null` until the first snapshot. Lets the tray sync see that an item has been read.
+   */
+  recentItems: UserInboxItem[] | null;
 }
 
 const initialState: UserInboxState = {
   items: [],
   loaded: false,
+  recentItems: null,
 };
 
 const userInboxSlice = createSlice({
@@ -20,6 +27,9 @@ const userInboxSlice = createSlice({
       state.items = action.payload;
       state.loaded = true;
     },
+    setUserInboxRecentItems(state, action: PayloadAction<UserInboxItem[] | null>) {
+      state.recentItems = action.payload;
+    },
   },
   extraReducers: (builder) => {
     builder.addCase(resetAllState, () => {
@@ -28,5 +38,5 @@ const userInboxSlice = createSlice({
   },
 });
 
-export const { setUserInboxItems } = userInboxSlice.actions;
+export const { setUserInboxItems, setUserInboxRecentItems } = userInboxSlice.actions;
 export default userInboxSlice.reducer;

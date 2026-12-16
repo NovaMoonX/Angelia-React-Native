@@ -1,5 +1,12 @@
 import React, { useEffect } from 'react';
-import { ErrorBoundary as DefaultRouteErrorBoundary, Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import {
+	ErrorBoundary as DefaultRouteErrorBoundary,
+	Stack,
+	useGlobalSearchParams,
+	usePathname,
+	useSegments,
+	type ErrorBoundaryProps,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -13,9 +20,14 @@ import { ToastProvider } from '@/providers/ToastProvider';
 import { ActionModalProvider } from '@/providers/ActionModalProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { ErrorBoundary as RenderErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
-import { initAnalytics, reportError, track, trackScreen, watchDemoMode } from '@/lib/analytics/analytics';
+import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
+import { initAnalytics, reportError as reportCrash, track, trackScreen, watchDemoMode } from '@/lib/analytics/analytics';
 import { routePatternFromSegments } from '@/lib/analytics/track';
+import { startDebugAccess } from '@/lib/debugProfiles/debugAccess';
+import { formatRoute } from '@/lib/errors/errorReport';
+import { reportError, setCurrentRoute } from '@/lib/errors/reportError';
 import {
 	NOTIFICATION_ID,
 	WIND_DOWN_NOTIFICATION_ID,
@@ -87,7 +99,7 @@ Notifications.setNotificationHandler({
 export function ErrorBoundary(props: ErrorBoundaryProps) {
 	const { error } = props;
 	useEffect(() => {
-		reportError(error, 'error_boundary');
+		reportCrash(error, 'error_boundary');
 		track('error_screen_shown', { kind: 'error_boundary' });
 	}, [error]);
 	return <DefaultRouteErrorBoundary {...props} />;
@@ -107,8 +119,30 @@ function ScreenTracker() {
 	return null;
 }
 
+// Whether this account sees error Details (debug users), followed from the first render, outside React.
+startDebugAccess();
+
+/**
+ * Keeps the current screen (with its own params) for debug reports. Its own component, so a params change
+ * re-renders only this, never the navigator beside it. It records the route during render, not in an effect:
+ * it renders before the navigator, so a screen that crashes on its first render already reports itself, not
+ * the screen before it. Recording is a plain assignment, so it costs no extra render.
+ */
+function RouteTrackerForReports() {
+	const pathname = usePathname();
+	const params = useGlobalSearchParams();
+	setCurrentRoute(formatRoute(pathname, params));
+	return null;
+}
+
+function handleRootCrash(error: Error, errorInfo: React.ErrorInfo) {
+	return reportError({ action: 'show this screen', error, componentStack: errorInfo.componentStack ?? null }).reportId;
+}
+
 function NavigationLayout() {
 	const { resolvedTheme, theme } = useTheme();
+
+	useCheckForUpdatesOnForeground();
 
 	useEffect(() => {
 		void setAudioModeAsync({
@@ -122,6 +156,7 @@ function NavigationLayout() {
 		<>
 			<StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
 			<ScreenTracker />
+			<RouteTrackerForReports />
 			<Stack
 				screenOptions={{
 					headerStyle: { backgroundColor: theme.background },
@@ -162,7 +197,10 @@ export default function RootLayout() {
 			<ReduxProvider store={store}>
 				<SafeAreaProvider>
 					<ThemeProvider>
-						<RenderErrorBoundary fallback={null}>
+						<RenderErrorBoundary
+							onError={handleRootCrash}
+							fallback={({ reset, reportId }) => <RootCrashScreen reportId={reportId} onRetry={reset} />}
+						>
 							<ToastProvider>
 								<ActionModalProvider>
 									<AuthProvider>

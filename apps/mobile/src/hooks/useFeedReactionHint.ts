@@ -9,6 +9,10 @@ interface UseFeedReactionHintResult {
   showFeedReactionHint: boolean;
   dismissFeedReactionHint: () => Promise<void>;
   markFeedReactionHintUsed: () => Promise<void>;
+  /** Writes "used" to storage only, leaving the card on screen (so the list doesn't jump); pair with `hideFeedReactionHint`. */
+  rememberFeedReactionHintUsed: () => Promise<void>;
+  /** Hides the card for now (state only). */
+  hideFeedReactionHint: () => void;
 }
 
 export function useFeedReactionHint(currentUserId: string | null | undefined): UseFeedReactionHintResult {
@@ -48,16 +52,26 @@ export function useFeedReactionHint(currentUserId: string | null | undefined): U
     await AsyncStorage.setItem(FEED_REACTION_HINT_DISMISSED_KEY(userId), 'true').catch(() => {});
   }, [currentUserId]);
 
-  const markFeedReactionHintUsed = useCallback(async () => {
+  const rememberFeedReactionHintUsed = useCallback(async () => {
     const userId = currentUserId ?? null;
-    setShowFeedReactionHint(false);
     if (!userId) return;
     await AsyncStorage.setItem(FEED_REACTION_HINT_USED_KEY(userId), 'true').catch(() => {});
   }, [currentUserId]);
+
+  const hideFeedReactionHint = useCallback(() => {
+    setShowFeedReactionHint(false);
+  }, []);
+
+  const markFeedReactionHintUsed = useCallback(async () => {
+    hideFeedReactionHint();
+    await rememberFeedReactionHintUsed();
+  }, [hideFeedReactionHint, rememberFeedReactionHintUsed]);
 
   return {
     showFeedReactionHint,
     dismissFeedReactionHint,
     markFeedReactionHintUsed,
+    rememberFeedReactionHintUsed,
+    hideFeedReactionHint,
   };
 }

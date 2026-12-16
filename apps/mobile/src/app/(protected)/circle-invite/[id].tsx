@@ -4,12 +4,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { VersionLine } from '@/components/VersionLine';
 import { Card } from '@/components/ui/Card';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectAllUsersMapById } from '@/store/slices/usersSlice';
 import { respondToCircleInviteRequest } from '@/store/actions/inviteActions';
-import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { navigateBackFromEntry } from '@/lib/navigation/entryNavigation.utils';
 import { getCircleInviteRequest } from '@/services/firebase/firestore';
@@ -19,7 +20,7 @@ export default function CircleInviteScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const showError = useShowError();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -52,8 +53,8 @@ export default function CircleInviteScreen() {
     try {
       await dispatch(respondToCircleInviteRequest({ request, accept })).unwrap();
       setResult(accept ? 'accepted' : 'declined');
-    } catch {
-      addToast({ type: 'error', title: 'Something went wrong. Try again!' });
+    } catch (err) {
+      showError({ action: 'respond to that invite', error: err, context: { requestId: request.id } });
     } finally {
       setLoading(false);
     }
@@ -111,6 +112,7 @@ export default function CircleInviteScreen() {
               View Notifications
             </Button>
           </View>
+          <VersionLine />
         </View>
       </>
     );
