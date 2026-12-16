@@ -63,6 +63,7 @@ export function RecentSearchesList({ searches, availableHeight, onPick, onRemove
           <Pressable
             onPress={() => { onPick(search); }}
             accessibilityRole="button"
+            accessibilityLabel={search}
             accessibilityHint="Searches GIFs for this"
             style={styles.rowMain}
           >
