@@ -237,10 +237,24 @@ async function readUploadQueue(): Promise<QueuedPostUploadJob[]> {
   }
 }
 
-/** Where the files of every queued post upload live (the share sweep keeps the ones still waiting). */
+/**
+ * Where the files of every queued post upload live (the share sweep keeps the ones still waiting).
+ * Unlike `readUploadQueue`, this fails closed: a storage error, text that isn't JSON or a stored
+ * value that isn't a list throws instead of reading as "no jobs", because the sweep deletes whatever
+ * this doesn't list. Only a missing queue means no jobs.
+ */
 export async function readQueuedUploadMediaUris(): Promise<string[]> {
-  const queue = await readUploadQueue();
-  return queue.flatMap((job) => { return (job.media ?? []).map((file) => { return file.uri; }); });
+  const raw = await AsyncStorage.getItem(POST_UPLOAD_QUEUE_KEY);
+  if (!raw) {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    throw new Error('The upload queue could not be read');
+  }
+  return (parsed as QueuedPostUploadJob[]).flatMap((job) => {
+    return (job.media ?? []).map((file) => { return file.uri; });
+  });
 }
 
 async function writeUploadQueue(queue: QueuedPostUploadJob[]): Promise<void> {

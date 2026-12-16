@@ -4,6 +4,7 @@ import {
   SHARE_FILE_MAX_AGE_MS,
   selectStaleShareFiles,
   shareContainerDirOf,
+  staleFilesToDelete,
   type ShareContainerEntry,
 } from '../shareContainerPaths';
 
@@ -90,5 +91,28 @@ describe('selectStaleShareFiles', () => {
 
   it('selects nothing from an empty folder', () => {
     assert.deepEqual(selectStaleShareFiles([], { nowMs: NOW, referencedUris: [] }), []);
+  });
+});
+
+describe('staleFilesToDelete', () => {
+  it('selects the old unreferenced files once the references are read', async () => {
+    const result = await staleFilesToDelete([entry('held.mov'), entry('orphan.mov')], {
+      nowMs: NOW,
+      getReferencedUris: async () => [`${DIR}held.mov`],
+    });
+    assert.deepEqual(names(result), ['orphan.mov']);
+  });
+
+  it('selects nothing, and throws, when the references cannot be read (an unreadable queue is not an empty one)', async () => {
+    const old = [entry('queued-offline.mov'), entry('orphan.mov')];
+    await assert.rejects(
+      staleFilesToDelete(old, {
+        nowMs: NOW,
+        getReferencedUris: async () => {
+          throw new Error('The upload queue could not be read');
+        },
+      }),
+      /could not be read/,
+    );
   });
 });

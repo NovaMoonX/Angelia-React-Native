@@ -4,8 +4,8 @@ import { getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 import { deleteSharedFiles } from '@/lib/share/sharedFileCleanup';
 import { shareContainerUris } from '@/lib/share/sharedFiles';
 import {
-  selectStaleShareFiles,
   shareContainerDirOf,
+  staleFilesToDelete,
   type ShareContainerEntry,
 } from '@/lib/share/shareContainerPaths';
 
@@ -58,9 +58,10 @@ export async function sweepShareContainer(getReferencedUris: () => Promise<strin
       }),
     );
 
-    const stale = selectStaleShareFiles(
+    // Throws when what is still in use can't be read, so nothing is deleted (the catch below).
+    const stale = await staleFilesToDelete(
       entries.filter((entry): entry is ShareContainerEntry => { return entry != null; }),
-      { nowMs: Date.now(), referencedUris: await getReferencedUris() },
+      { nowMs: Date.now(), getReferencedUris },
     );
     await deleteSharedFiles(stale.map((entry) => { return entry.uri; }));
   } catch {

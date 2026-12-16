@@ -52,3 +52,16 @@ export function selectStaleShareFiles(
     return !nameVariants(entry.name).some((name) => { return referencedNames.has(name); });
   });
 }
+
+/**
+ * What the launch sweep may delete from `entries`. The references are read first and a failed read
+ * throws, so the caller deletes nothing: with no list of what is still in use, every file would look
+ * unused. (An empty list from a read that worked is fine.)
+ */
+export async function staleFilesToDelete(
+  entries: ShareContainerEntry[],
+  options: { nowMs: number; getReferencedUris: () => Promise<string[]>; maxAgeMs?: number },
+): Promise<ShareContainerEntry[]> {
+  const referencedUris = await options.getReferencedUris();
+  return selectStaleShareFiles(entries, { nowMs: options.nowMs, referencedUris, maxAgeMs: options.maxAgeMs });
+}
