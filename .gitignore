@@ -85,6 +85,8 @@ apps/mobile/scripts/*
 # The deletion alert: its owner setup (gcloud only, no keys) and the emulator check of its Function.
 !apps/mobile/scripts/setupDeletionAlert.sh
 !apps/mobile/scripts/testDeletionAlert.ts
+# The debug list's rules, proven with user tokens against the emulator only (npm run test:rules:debug-profiles).
+!apps/mobile/scripts/testDebugProfilesRules.mjs
 
 # Firebase emulator logs and local QA output (screenshots, Maestro runs)
 *-debug.log

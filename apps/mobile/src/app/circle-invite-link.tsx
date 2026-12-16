@@ -19,6 +19,9 @@ import { CircleInviteErrorModal } from '@/components/invite/CircleInviteErrorMod
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
+import { ErrorDetailsLink } from '@/components/errors/ErrorDetailsLink';
+import { reportError } from '@/lib/errors/reportError';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import {
   getPublicChannelInvitePreview,
@@ -43,6 +46,7 @@ export default function CircleInviteLinkScreen() {
   const { theme } = useTheme();
   const { firebaseUser } = useAuth();
   const { addToast } = useToast();
+  const showError = useShowError();
   const insets = useSafeAreaInsets();
 
   const isDemo = useAppSelector((state) => state.demo.isActive);
@@ -52,6 +56,8 @@ export default function CircleInviteLinkScreen() {
   const [hostUser, setHostUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [showErrorModal, setShowErrorModal] = useState(false);
+  // The invite couldn't be looked up (offline, refused): said in place, not as "Circle not found".
+  const [lookupFailure, setLookupFailure] = useState<{ text: string; reportId: string } | null>(null);
   const [message, setMessage] = useState('');
   const [joinLoading, setJoinLoading] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -75,6 +81,7 @@ export default function CircleInviteLinkScreen() {
     }
 
     setLoading(true);
+    setLookupFailure(null);
     try {
       let found = await getPublicChannelInvitePreview(normalizedCode);
 
@@ -112,9 +119,12 @@ export default function CircleInviteLinkScreen() {
       } else {
         setIsSubscribed(false);
       }
-    } catch {
+    } catch (err) {
+      // A failed lookup is not "Circle not found" (offline says nothing about the Circle): say what happened.
+      // Said once, in place (no toast too), with "Details" for debug users under it.
+      const shown = reportError({ action: 'open that invite', error: err, context: { channelId, codeLength: normalizedCode.length } });
       setPreview(null);
-      setShowErrorModal(true);
+      setLookupFailure({ text: shown.text, reportId: shown.reportId });
     } finally {
       setLoading(false);
     }
@@ -172,14 +182,11 @@ export default function CircleInviteLinkScreen() {
       addToast({ type: 'success', title: 'Join request sent!' });
       router.replace('/(protected)/feed');
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to send join request',
-      });
+      showError({ action: 'send your join request', error: err, context: { channelId: preview.channelId } });
     } finally {
       setJoinLoading(false);
     }
-  }, [preview, channel, isAuthenticated, currentUser, dispatch, router, message, addToast]);
+  }, [preview, channel, isAuthenticated, currentUser, dispatch, router, message, addToast, showError]);
 
   const hostName = hostUser
     ? `${hostUser.firstName} ${hostUser.lastName}`
@@ -299,6 +306,22 @@ export default function CircleInviteLinkScreen() {
               variant="tertiary"
               onPress={() => router.replace(isAuthenticated ? '/(protected)/feed' : '/auth')}
               style={{ marginTop: 12 }}
+            >
+              {isAuthenticated ? 'Go to Feed' : 'Back'}
+            </Button>
+          </>
+        ) : lookupFailure ? (
+          <>
+            <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
+              {lookupFailure.text}
+            </Text>
+            <ErrorDetailsLink reportId={lookupFailure.reportId} />
+            <Button onPress={() => void loadInvite()} size="lg" style={styles.cta}>
+              Try again
+            </Button>
+            <Button
+              variant="tertiary"
+              onPress={() => router.replace(isAuthenticated ? '/(protected)/feed' : '/auth')}
             >
               {isAuthenticated ? 'Go to Feed' : 'Back'}
             </Button>

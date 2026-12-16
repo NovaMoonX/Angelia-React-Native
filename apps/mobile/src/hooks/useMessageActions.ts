@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useAppDispatch } from '@/store/hooks';
 import { useActionModal } from '@/hooks/useActionModal';
-import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import {
   deleteConversationMessage,
   removeConversationMessageImage,
@@ -22,7 +22,6 @@ import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress
 import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
 import type { AnchorRect } from '@/lib/ui/anchoredPopover';
 import type { Message, MessageImage } from '@/models/types';
-import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 export type MessageActionContext =
   | { kind: 'conversation'; postId: string }
@@ -43,7 +42,15 @@ export function useMessageActions({
 }: UseMessageActionsOptions) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
-  const { addToast } = useToast();
+  const showError = useShowError();
+  /** The ids a debug report needs for a failure on `message`. */
+  const reportIds = useCallback((message: Message) => {
+    return {
+      postId: context.postId,
+      noteId: context.kind === 'conversation' ? null : context.noteId,
+      messageId: message.id,
+    };
+  }, [context]);
 
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [emojiPickerMessage, setEmojiPickerMessage] = useState<Message | null>(null);
@@ -130,12 +137,9 @@ export function useMessageActions({
       ).unwrap();
     } catch (err) {
       if (isReactionInProgressRejection(err)) return;
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to update reaction',
-      });
+      showError({ action: 'update your reaction', error: err, context: { ...reportIds(message), emoji } });
     }
-  }, [addToast, context, currentUserId, dispatch]);
+  }, [showError, reportIds, context, currentUserId, dispatch]);
 
   /** "React with this GIF" / "Remove my reaction" in a GIF's sheet, or a GIF picked in the picker: adds yours or takes it back. */
   const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice) => {
@@ -149,13 +153,10 @@ export function useMessageActions({
         ).unwrap();
       } catch (err) {
         if (isReactionInProgressRejection(err)) return;
-        addToast({
-          type: 'error',
-          title: reactionErrorText(err, REACTION_FAILED_TEXT),
-        });
+        showError({ action: 'update your GIF reaction', error: err, context: { ...reportIds(message), gif: gif.providerId } });
       }
     });
-  }, [addToast, context, currentUserId, dispatch, runMediaReactionToggle]);
+  }, [showError, reportIds, context, currentUserId, dispatch, runMediaReactionToggle]);
 
   /** A GIF picked in the picker's GIF tab: reacts with it (picking one you already used keeps it). */
   const handleSelectGif = useCallback((gif: GifResult) => {
@@ -247,12 +248,9 @@ export function useMessageActions({
         messageId: message.id,
       })).unwrap();
     } catch (err) {
-      addToast({
-        type: 'error',
-        title: err instanceof Error ? err.message : 'Failed to delete message',
-      });
+      showError({ action: 'delete your message', error: err, context: reportIds(message) });
     }
-  }, [addToast, confirm, context, currentUserId, dispatch]);
+  }, [showError, reportIds, confirm, context, currentUserId, dispatch]);
 
   const dispatchRemoveImage = useCallback((message: Message, storagePath: string) => {
     if (context.kind === 'conversation') {
@@ -302,12 +300,9 @@ export function useMessageActions({
         });
         return;
       }
-      addToast({
-        type: 'error',
-        title: typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to unsend photo',
-      });
+      showError({ action: 'unsend that photo', error: err, context: { ...reportIds(message), storagePath: image.storagePath } });
     }
-  }, [addToast, confirm, currentUserId, dispatchRemoveImage, handleDelete]);
+  }, [showError, reportIds, confirm, currentUserId, dispatchRemoveImage, handleDelete]);
 
   const actionOptions = useMemo((): MessageActionOption[] => {
     if (!actionMessage || !currentUserId) {

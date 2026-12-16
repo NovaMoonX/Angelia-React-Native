@@ -57,6 +57,7 @@ import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import { selectAllChannels } from '@/store/slices/channelsSlice';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAutoCompleteTasks } from '@/hooks/useAutoCompleteTasks';
 import { useAuthorPostActivity } from '../../hooks/useAuthorPostActivity';
 import { useFeedReactionHint } from '@/hooks/useFeedReactionHint';
@@ -75,7 +76,6 @@ import {
 } from '@/models/constants';
 import { selectEmojiSkinTone } from '@/store/slices/usersSlice';
 import type { Post, PostTier, Reaction, UserStatus } from '@/models/types';
-import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 const INITIAL_PAGE = 10;
 const LOAD_MORE = 3;
@@ -93,6 +93,7 @@ export default function FeedScreen() {
 	const insets = useSafeAreaInsets();
 	const dispatch = useAppDispatch();
 	const { addToast } = useToast();
+	const showError = useShowError();
 
 	const posts = useAppSelector((state) => state.posts.items);
 	const postsLoaded = useAppSelector((state) => state.posts.loaded);
@@ -485,8 +486,8 @@ export default function FeedScreen() {
 			if (showFeedReactionHint) {
 				await markFeedReactionHintUsed();
 			}
-		} catch {
-			addToast({ type: 'error', title: 'Could not add your reaction. Try again.' });
+		} catch (err) {
+			showError({ action: 'add your reaction', error: err, context: { postId } });
 		}
 	}, [
 		addToast,
@@ -540,7 +541,7 @@ export default function FeedScreen() {
 				}
 			} catch (err) {
 				if (isReactionInProgressRejection(err)) return;
-				addToast({ type: 'error', title: reactionErrorText(err, REACTION_FAILED_TEXT) });
+				showError({ action: 'add your reaction', error: err, context: { postId: targetPostId } });
 			}
 		});
 	}, [
@@ -552,6 +553,7 @@ export default function FeedScreen() {
 		posts,
 		reactionTargetPostId,
 		runMediaReactionToggle,
+		showError,
 		showFeedReactionHint,
 	]);
 
@@ -605,10 +607,10 @@ export default function FeedScreen() {
 				}
 			} catch (err) {
 				if (isReactionInProgressRejection(err)) return;
-				addToast({ type: 'error', title: reactionErrorText(err, REACTION_FAILED_TEXT) });
+				showError({ action: 'update your reaction', error: err, context: { postId } });
 			}
 		});
-	}, [addToast, dispatch, rememberFeedReactionHintUsed, runMediaReactionToggle, showFeedReactionHint]);
+	}, [dispatch, rememberFeedReactionHintUsed, runMediaReactionToggle, showError, showFeedReactionHint]);
 
 	const isChannelFiltered = channelFilter.mode === 'specific' && channelFilter.specificIds.length > 0;
 	const isFilterTriggerActive = isChannelFiltered || expiringSoonMenuFilter;
@@ -816,11 +818,11 @@ export default function FeedScreen() {
 						addToast({ type: 'success', title: 'You set your first status! 🎉 Your people can see it.' });
 					}, 5000);
 				}
-			} catch {
-				addToast({ type: 'error', title: 'Failed to set status' });
+			} catch (err) {
+				showError({ action: 'set your status', error: err });
 			}
 		},
-		[dispatch, addToast, pendingTasks],
+		[dispatch, addToast, showError, pendingTasks],
 	);
 
 	const handleClearStatus = useCallback(async () => {
@@ -828,10 +830,10 @@ export default function FeedScreen() {
 			await dispatch(clearStatus()).unwrap();
 			addToast({ type: 'success', title: 'Status cleared' });
 			setStatusModalOpen(false);
-		} catch {
-			addToast({ type: 'error', title: 'Failed to clear status' });
+		} catch (err) {
+			showError({ action: 'clear your status', error: err });
 		}
-	}, [dispatch, addToast]);
+	}, [dispatch, addToast, showError]);
 
 	const handleOpenBetaFeedbackForm = useCallback(async () => {
 		const url = mobileConfig?.feedbackForm?.url ?? BETA_FEEDBACK_FORM_URL;

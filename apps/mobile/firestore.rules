@@ -715,6 +715,33 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // The admin: this email, signed in and verified, or the `admin` custom claim. Mirrors ADMIN_EMAIL in
+    // src/lib/debugProfiles/debugProfiles.ts and apps/web/src/lib/admin.ts; change all three together.
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('admin', false) == true
+        || (request.auth.token.get('email', '') == 'nova@moondreams.dev'
+          && request.auth.token.get('email_verified', false) == true)
+      );
+    }
+
+    // Debug users: emails whose owners see the full report behind an error (src/lib/debugProfiles).
+    // Only the admin lists, adds and removes them (the website's /admin page). A signed-in person may read
+    // only their own entry, and only with a verified email, so nobody learns who else is listed.
+    match /debugProfiles/{emailLower} {
+      allow read: if isAdmin();
+      allow get: if isSignedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && emailLower == request.auth.token.get('email', '').lower();
+      allow create, update: if isAdmin()
+        && emailLower == emailLower.lower()
+        && request.resource.data.keys().hasOnly(['email', 'addedAt', 'addedBy'])
+        && request.resource.data.email == emailLower
+        && request.resource.data.addedAt is int
+        && request.resource.data.addedBy == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
     // Default: deny all reads and writes not explicitly allowed above.
     // This prevents accidental open-read rules from exposing private data.
     match /{document=**} {

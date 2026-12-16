@@ -46,6 +46,7 @@ import { buildMessagePreview } from '@/lib/message/messagePreview.utils';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useActionModal } from '@/hooks/useActionModal';
 import { usePostComments } from '@/hooks/usePostComments';
 import { useMessageActions } from '@/hooks/useMessageActions';
@@ -72,6 +73,7 @@ export default function ConversationScreen() {
   const navigation = useNavigation();
   const { theme } = useTheme();
   const { addToast } = useToast();
+  const showError = useShowError();
   const { confirm } = useActionModal();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlashListRef<LinearConversationRow>>(null);
@@ -364,15 +366,13 @@ export default function ConversationScreen() {
       if (!editingTarget) {
         setReplyingTo(replyingTo);
       }
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      addToast({
-        type: 'error',
-        title: editingTarget
-          ? `Failed to update: ${errorMessage}`
-          : `Failed to send: ${errorMessage}`,
+      showError({
+        action: editingTarget ? 'update your message' : 'send your message',
+        error: err,
+        context: { postId, messageId: editingTarget?.id ?? null, replyToId: replyingTo?.id ?? null },
       });
     }
-  }, [messageText, postId, editingMessage, dispatch, addToast, replyingTo, pendingImages, clearPendingImages, restorePendingImages, beginSend]);
+  }, [messageText, postId, editingMessage, dispatch, addToast, showError, replyingTo, pendingImages, clearPendingImages, restorePendingImages, beginSend]);
 
   const handleJoinConversation = useCallback(async () => {
     if (!postId || !currentUser) return;
@@ -381,10 +381,10 @@ export default function ConversationScreen() {
       await dispatch(
         joinConversation({ postId, userId: currentUser.id }),
       ).unwrap();
-    } catch {
-      addToast({ type: 'error', title: 'Failed to join conversation' });
+    } catch (err) {
+      showError({ action: 'join the conversation', error: err, context: { postId } });
     }
-  }, [postId, currentUser, dispatch, addToast]);
+  }, [postId, currentUser, dispatch, showError]);
 
   const dismissMessageActionsHint = useCallback(() => {
     setShowMessageActionsHint(false);

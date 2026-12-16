@@ -1,12 +1,16 @@
-import React, { createContext, useCallback, useRef, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Keyboard,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { DebugReportSheet } from '@/components/errors/DebugReportSheet';
+import { useCanSeeDebugDetails } from '@/hooks/useCanSeeDebugDetails';
 
 interface ToastOptions {
   title: string;
@@ -16,6 +20,8 @@ interface ToastOptions {
   onPress?: () => void;
   /** Optional override for auto-dismiss timing in milliseconds. */
   autoDismissMs?: number;
+  /** The debug report behind an error toast (`useShowError`); debug users get a "Details" link that opens it. */
+  reportId?: string;
 }
 
 interface ToastItem extends ToastOptions {
@@ -44,6 +50,8 @@ const TOAST_ICONS: Record<string, string> = {
   info: 'ℹ️',
 };
 
+/** Where the toasts sit from the top of the window (before any keyboard pan is added back). */
+const TOAST_TOP = 60;
 const SWIPE_OUT_DISTANCE = 500;
 const AUTO_DISMISS_DEFAULT_MS = 4000;
 const AUTO_DISMISS_INTERACTIVE_MS = 8000;
@@ -51,7 +59,16 @@ const MOVE_ACTIVATION_THRESHOLD = 20;
 const SWIPE_TRIGGER_THRESHOLD = 28;
 const DISMISS_SWIPE_DURATION_MS = 150;
 
-function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: string) => void }) {
+function Toast({
+  item,
+  onDismiss,
+  onOpenReport,
+}: {
+  item: ToastItem;
+  onDismiss: (id: string) => void;
+  /** Set only when this toast has a report and the viewer may see it. */
+  onOpenReport: ((reportId: string) => void) | null;
+}) {
   const opacity = useRef(new Animated.Value(1)).current;
   const translateY = useRef(new Animated.Value(0)).current;
   const translateX = useRef(new Animated.Value(0)).current;
@@ -67,8 +84,8 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: string) =
     if (item.autoDismissMs != null) {
       return Math.max(500, item.autoDismissMs);
     }
-    return item.onPress ? AUTO_DISMISS_INTERACTIVE_MS : AUTO_DISMISS_DEFAULT_MS;
-  }, [item.autoDismissMs, item.onPress]);
+    return item.onPress || onOpenReport ? AUTO_DISMISS_INTERACTIVE_MS : AUTO_DISMISS_DEFAULT_MS;
+  }, [item.autoDismissMs, item.onPress, onOpenReport]);
 
   const clearAutoDismissTimer = useCallback(() => {
     if (timerRef.current) {
@@ -267,6 +284,9 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: string) =
             }
           }}
           disabled={!item.onPress}
+          // A Pressable is one accessibility element that swallows what is inside it, so VoiceOver and TalkBack
+          // could not reach Details. Without an onPress there is nothing to activate: let the children be reached.
+          accessible={!!item.onPress}
         >
           <Text style={styles.toastIcon}>{TOAST_ICONS[item.type]}</Text>
           <View style={styles.toastTextContainer}>
@@ -274,6 +294,24 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: string) =
             {item.description && (
               <Text style={[styles.toastDescription, { color: colors.text }]}>{item.description}</Text>
             )}
+            {onOpenReport && item.reportId ? (
+              <Pressable
+                onPress={() => {
+                  if (isDismissingRef.current || !item.reportId) {
+                    return;
+                  }
+                  onOpenReport(item.reportId);
+                  dismissRef.current();
+                }}
+                hitSlop={12}
+                style={styles.toastDetails}
+                accessibilityRole="button"
+                accessibilityLabel="Error details"
+                accessibilityHint="Opens the full report of what failed, to copy"
+              >
+                <Text style={[styles.toastDetailsText, { color: colors.text }]}>Details</Text>
+              </Pressable>
+            ) : null}
           </View>
         </Pressable>
         <Pressable
@@ -303,9 +341,18 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: string) =
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [openReportId, setOpenReportId] = useState<string | null>(null);
   const counterRef = useRef(0);
+  const canSeeDetails = useCanSeeDebugDetails();
 
   const addToast = useCallback((options: ToastOptions) => {
+    // Android pans the whole window up when the keyboard opens (`softwareKeyboardLayoutMode: 'pan'`), which
+    // carries a toast pinned near the top off screen, and the layout tree can't see that pan (measureInWindow
+    // reads the same y before and after on RN 0.83), so the toast can't be moved to follow it. An error must be
+    // seen: close the keyboard so the window settles and the toast shows. The typed text stays in its field.
+    if (Platform.OS === 'android' && options.type === 'error' && Keyboard.isVisible()) {
+      Keyboard.dismiss();
+    }
     counterRef.current += 1;
     const id = `toast-${counterRef.current}`;
     setToasts((prev) => [...prev, { ...options, id }]);
@@ -318,11 +365,25 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ addToast }}>
       {children}
-      <View style={styles.toastContainer} pointerEvents="box-none">
+      <View
+        style={styles.toastContainer}
+        pointerEvents="box-none"
+      >
         {toasts.map((item) => (
-          <Toast key={item.id} item={item} onDismiss={dismissToast} />
+          <Toast
+            key={item.id}
+            item={item}
+            onDismiss={dismissToast}
+            onOpenReport={canSeeDetails && item.reportId ? setOpenReportId : null}
+          />
         ))}
       </View>
+      <DebugReportSheet
+        reportId={openReportId}
+        onClose={() => {
+          setOpenReportId(null);
+        }}
+      />
     </ToastContext.Provider>
   );
 }
@@ -330,7 +391,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   toastContainer: {
     position: 'absolute',
-    top: 60,
+    top: TOAST_TOP,
     left: 16,
     right: 16,
     zIndex: 9999,
@@ -374,6 +435,16 @@ const styles = StyleSheet.create({
   toastDescription: {
     fontSize: 12,
     marginTop: 2,
+  },
+  toastDetails: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingVertical: 4,
+  },
+  toastDetailsText: {
+    fontSize: 12,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   toastClose: {
     fontSize: 16,

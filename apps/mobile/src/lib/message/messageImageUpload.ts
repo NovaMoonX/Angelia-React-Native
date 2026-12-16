@@ -4,6 +4,7 @@ import { deleteMessageImages, uploadMessageImage } from '@/services/firebase/sto
 import { compressImage } from '@/utils/compressImage';
 import { generateId } from '@/utils/generateId';
 import { getInfoAsync } from 'expo-file-system/legacy';
+import { userFacing, UserFacingError } from '@/lib/errors/friendlyError';
 
 /** Longest side `compressImage` caps still images at (keep in sync with src/utils/compressImage.ts). */
 const COMPRESSED_MAX_DIMENSION = 1920;
@@ -25,7 +26,7 @@ const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
 export const LAST_CONTENT = 'LAST_CONTENT';
 
 /** Thrown for problems the person can fix; its message is safe to show as is. */
-export class MessageImageError extends Error {}
+export class MessageImageError extends UserFacingError {}
 
 /** The images an optimistic message shows while it uploads: the local file in place of a download URL. */
 export function toOptimisticMessageImages(pending: PendingMessageImage[], isDemo = false): MessageImage[] {
@@ -44,10 +45,10 @@ export function toOptimisticMessageImages(pending: PendingMessageImage[], isDemo
 export function validateMessageContent(text: string, images: PendingMessageImage[] | undefined): string | null {
   const imageCount = images?.length ?? 0;
   if (!text.trim() && imageCount === 0) {
-    return 'Message cannot be empty';
+    return userFacing('Message cannot be empty');
   }
   if (imageCount > MAX_MESSAGE_IMAGES) {
-    return `You can add up to ${MAX_MESSAGE_IMAGES} photos to a message.`;
+    return userFacing(`You can add up to ${MAX_MESSAGE_IMAGES} photos to a message.`);
   }
   return null;
 }
@@ -115,7 +116,8 @@ export async function uploadPendingMessageImages(
   const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
   if (failure) {
     await deleteMessageImages(uploaded);
-    throw new Error(readableUploadError(failure.reason));
+    // The words are for the person; the raw failure rides along as `cause` for the debug report.
+    throw new UserFacingError(readableUploadError(failure.reason), failure.reason);
   }
   // Fulfilled results keep the picked order.
   return results.map((result) => (result as PromiseFulfilledResult<MessageImage>).value);

@@ -12,7 +12,7 @@ import { getPostExpiryInfo } from '@/lib/post/post.utils';
 import { PostCard } from '@/components/PostCard';
 import { MediaReactionSheet } from '@/components/gif/MediaReactionSheet';
 import { mediaReactionPendingKey, useMediaReactionToggle } from '@/hooks/useMediaReactionToggle';
-import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useAreFixtureGifsAllowed } from '@/hooks/useResolvedGifs';
 import { findMediaReactionGroup, type MediaReactionChoice } from '@/lib/reaction/mediaReaction';
 import { isReactionInProgressRejection } from '@/lib/reaction/reactionInProgress';
@@ -27,7 +27,6 @@ import { WAITING_FOR_CONNECTION_MESSAGE } from '@/lib/media/uploadErrors';
 import { useWaitingUploadIds } from '@/hooks/useWaitingUploadIds';
 import type { Post } from '@/models/types';
 import { dismissPushesForInboxSurface } from '@/services/notifications';
-import { reactionErrorText, REACTION_FAILED_TEXT } from '@/lib/reaction/reactionErrorText';
 
 type SortOrder = 'newest' | 'oldest';
 
@@ -52,7 +51,7 @@ export default function PostActivityScreen() {
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const [refreshing, setRefreshing] = useState(false);
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const showError = useShowError();
   const fixtureGifsAllowed = useAreFixtureGifsAllowed();
   // The GIF reaction whose sheet is open (a tap on a GIF chip on a card), as post id and `mediaReactions` key.
   const [mediaPreview, setMediaPreview] = useState<{ postId: string; key: string } | null>(null);
@@ -216,10 +215,10 @@ export default function PostActivityScreen() {
         await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
       } catch (err) {
         if (isReactionInProgressRejection(err)) return;
-        addToast({ type: 'error', title: reactionErrorText(err, REACTION_FAILED_TEXT) });
+        showError({ action: 'update your reaction', error: err, context: { postId } });
       }
     });
-  }, [addToast, dispatch, runMediaReactionToggle]);
+  }, [dispatch, runMediaReactionToggle, showError]);
 
   const renderSummaryCard = useCallback(({ item }: { item: (typeof filtered)[number] }) => {
     const detail = unreadDetailsByPostId[item.post.id];

@@ -1,38 +1,50 @@
 import React from 'react';
 
 interface Props {
-  /** What to show after a crash: a node, or a function given the error and a `reset` that tries the children again. */
-  fallback: React.ReactNode | ((args: { error: Error; reset: () => void }) => React.ReactNode);
+  /**
+   * What to show after a crash: a node, or a function given the error, a `reset` that tries the children
+   * again, and the debug report's id when `onError` made one.
+   */
+  fallback: React.ReactNode | ((args: { error: Error; reset: () => void; reportId: string | null }) => React.ReactNode);
+  /** Called once per crash; return a debug report id (`reportError`) to hand to the fallback. */
+  onError?: (error: Error, errorInfo: React.ErrorInfo) => string | null | void;
   children: React.ReactNode;
 }
 
 interface State {
   error: Error | null;
+  reportId: string | null;
 }
 
 export class ErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { error: null };
+    this.state = { error: null, reportId: null };
   }
 
-  static getDerivedStateFromError(error: unknown): State {
+  static getDerivedStateFromError(error: unknown): Partial<State> {
     return { error: error instanceof Error ? error : new Error(String(error)) };
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary caught:', error, errorInfo);
+    try {
+      const reportId = this.props.onError?.(error, errorInfo) ?? null;
+      if (reportId) this.setState({ reportId });
+    } catch {
+      // Reporting must never be what breaks the crash screen.
+    }
   }
 
   reset = () => {
-    this.setState({ error: null });
+    this.setState({ error: null, reportId: null });
   };
 
   render() {
-    const { error } = this.state;
+    const { error, reportId } = this.state;
     if (error) {
       const { fallback } = this.props;
-      return typeof fallback === 'function' ? fallback({ error, reset: this.reset }) : fallback;
+      return typeof fallback === 'function' ? fallback({ error, reset: this.reset, reportId }) : fallback;
     }
     return this.props.children;
   }

@@ -24,6 +24,8 @@ import { useActionModal } from '@/hooks/useActionModal';
 import { describeUploadFailure, type UploadFailure } from '@/lib/media/uploadErrors';
 import type { MediaFile } from '@/components/PostCreateMediaUploader';
 import { VersionLine } from '@/components/VersionLine';
+import { ErrorDetailsLink } from '@/components/errors/ErrorDetailsLink';
+import { reportError } from '@/lib/errors/reportError';
 import type { PostTier, UserStatus } from '@/models/types';
 
 // How long to wait before revealing the upload UI (prevents flash on quick uploads)
@@ -70,6 +72,7 @@ export default function PostUploadingScreen() {
 
   const [phase, setPhase] = useState<UploadPhase>('pending');
   const [failure, setFailure] = useState<UploadFailure | null>(null);
+  const [failureReportId, setFailureReportId] = useState<string | null>(null);
   const { confirm } = useActionModal();
   const phaseRef = useRef<UploadPhase>('pending');
   const uploadStartedRef = useRef(false);
@@ -281,16 +284,24 @@ export default function PostUploadingScreen() {
 
         // Plain words, never the raw error text ("[storage/unauthorized] ...").
         const described = describeUploadFailure(err, { isEdit: isEditMode, hasMedia: media.length > 0 });
+        // The raw error goes only into the debug report behind "Details" (debug users).
+        const { reportId } = reportError({
+          action: isEditMode ? 'save your changes' : 'upload your post',
+          error: err,
+          context: { postId: params.postId ?? null, mediaCount: media.length },
+          shown: described.message,
+        });
 
         if (phaseRef.current === 'background') {
           // Already sent to background — can't show error UI; toast if in-app
           if (appStateRef.current === 'active') {
-            addToast({ type: 'error', title: described.message });
+            addToast({ type: 'error', title: described.message, reportId });
           }
           return;
         }
 
         setFailure(described);
+        setFailureReportId(reportId);
         setPhaseAndRef('error');
         // If error happened before UI was revealed, we still need to show it
         runReveal();
@@ -317,6 +328,7 @@ export default function PostUploadingScreen() {
     cleanupRef.current?.();
     uploadStartedRef.current = false;
     setFailure(null);
+    setFailureReportId(null);
     opacity.setValue(0);
     scale.setValue(0.85);
     setPhaseAndRef('pending');
@@ -423,6 +435,7 @@ export default function PostUploadingScreen() {
           <Text style={[styles.errorMsg, { color: theme.mutedForeground }]}>
             {failure?.message ?? (isEditMode ? "Couldn't save your changes." : "Couldn't upload your post.")}
           </Text>
+          <ErrorDetailsLink reportId={failureReportId} />
           {failure?.canRetry === false ? (
             // A refusal can't be fixed by trying again; the person can go back and change the post.
             <Pressable

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { cancelAccountDeletion } from '@/services/firebase/firestore';
 import { ACCOUNT_DELETION_WINDOW_DAYS } from '@/models/constants';
 import type { AccountDeletionRequest } from '@/models/types';
@@ -31,6 +32,7 @@ interface AccountDeletionStatusCardProps {
 export function AccountDeletionStatusCard({ uid, request, pendingSync = false, style }: AccountDeletionStatusCardProps) {
   const { theme } = useTheme();
   const { addToast } = useToast();
+  const showError = useShowError();
   const [cancelling, setCancelling] = useState(false);
 
   const isProcessing = request.status === 'processing';
@@ -42,8 +44,8 @@ export function AccountDeletionStatusCard({ uid, request, pendingSync = false, s
     try {
       await cancelAccountDeletion(uid);
       addToast({ type: 'success', title: 'Request cancelled. Your account stays put.' });
-    } catch {
-      addToast({ type: 'error', title: "Couldn't cancel the request. Try again?" });
+    } catch (err) {
+      showError({ action: 'cancel the request', error: err });
     } finally {
       setCancelling(false);
     }

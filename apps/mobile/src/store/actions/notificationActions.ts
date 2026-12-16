@@ -29,6 +29,7 @@ import {
 } from '@/models/constants';
 import type { RootState } from '@/store';
 import { isDemoActive } from './globalActions';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 /**
  * Loads the user's notification settings from Firestore (creating defaults on
@@ -94,7 +95,7 @@ export const initNotifications = createAsyncThunk(
 
       return settings;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -167,7 +168,7 @@ export const saveNotificationSettings = createAsyncThunk(
     } catch (err) {
       // Roll back the optimistic update on failure by restoring the full settings
       dispatch(setCurrentUserNotificationSettings(current));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -193,7 +194,7 @@ export const cleanUpNotifications = createAsyncThunk(
       await deleteLocalFcmToken();
       await cancelDailyPrompt();
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
     return null;
   },

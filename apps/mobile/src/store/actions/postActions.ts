@@ -71,6 +71,8 @@ import {
   removeJob,
 } from '@/lib/media/uploadQueue';
 import { isDemoActive } from './globalActions';
+import { userFacing } from '@/lib/errors/friendlyError';
+import { rejectWithError } from '@/lib/errors/rejectWithError';
 import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
 
 // ── Post notification helper ───────────────────────────────────────────────
@@ -606,9 +608,7 @@ export const uploadPost = createAsyncThunk(
       } catch {
         // Ignore error if we fail to update post status
       }
-      return rejectWithValue(
-        err instanceof Error ? err.message : 'Failed to create post',
-      );
+      return rejectWithError(err, 'Failed to create post', rejectWithValue);
     }
   },
 );
@@ -640,7 +640,7 @@ export const joinConversation = createAsyncThunk(
       return { postId, userId };
     } catch (err) {
       dispatch(removeConversationEnrollee({ postId, userId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -700,7 +700,7 @@ export const updatePostReactions = createAsyncThunk(
       return { postId, newReaction };
     } catch (err) {
       dispatch(revertReactionsOptimistic({ postId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     } finally {
       pendingReactionKeys.delete(reactionKey);
     }
@@ -777,7 +777,7 @@ export const togglePostMediaReaction = createAsyncThunk(
       return { postId, added: result.added };
     } catch (err) {
       rollBack();
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to update reaction');
+      return rejectWithError(err, 'Failed to update reaction', rejectWithValue);
     } finally {
       pendingMediaReactionKeys.delete(pendingKey);
     }
@@ -799,7 +799,7 @@ export const removePostReactionEmojiForUser = createAsyncThunk(
       return { postId, userId, emoji };
     } catch (err) {
       dispatch(revertReactionsOptimistic({ postId }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -821,7 +821,7 @@ export const updatePostComments = createAsyncThunk(
       return { postId, newComment };
     } catch (err) {
       dispatch(removeCommentOptimistic({ postId, commentId: newComment.id }));
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -847,7 +847,7 @@ export const deletePostAction = createAsyncThunk(
       if (userId) void messageDrafts.clearForPost(userId, postId);
       return postId;
     } catch (err) {
-      return rejectWithValue(err instanceof Error ? err.message : err);
+      return rejectWithError(err, rejectWithValue);
     }
   },
 );
@@ -886,7 +886,7 @@ export const editPostContent = createAsyncThunk(
     }
 
     if (existingPost.authorId !== user.id) {
-      return rejectWithValue('Only the author can edit this post');
+      return rejectWithValue(userFacing('Only the person who posted this can edit it.'));
     }
 
     const channelChanged = existingPost.channelId !== channelId;
@@ -1022,7 +1022,7 @@ export const editPostContent = createAsyncThunk(
         }),
       );
 
-      return rejectWithValue(err instanceof Error ? err.message : 'Failed to edit post');
+      return rejectWithError(err, 'Failed to edit post', rejectWithValue);
     }
   },
 );

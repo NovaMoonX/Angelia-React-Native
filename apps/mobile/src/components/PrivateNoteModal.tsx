@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
+import { useShowError } from '@/hooks/useShowError';
 import { useMessageDraft } from '@/hooks/useMessageDraft';
 import { newPrivateNoteDraftScope } from '@/lib/drafts';
 import { sendPrivateNote } from '@/store/actions/privateNoteActions';
@@ -34,6 +35,7 @@ export function PrivateNoteModal({
 	const dispatch = useAppDispatch();
 	const { theme } = useTheme();
 	const { addToast } = useToast();
+	const showError = useShowError();
 	const insets = useSafeAreaInsets();
 
 	const [text, setText] = useState('');
@@ -73,13 +75,13 @@ export function PrivateNoteModal({
 			await dispatch(sendPrivateNote({ postId, hostId: postAuthorId, text })).unwrap();
 			onClose();
 			addToast({ type: 'success', title: 'Note sent!' });
-		} catch {
+		} catch (err) {
 			setText((current) => current || text);
-			addToast({ type: 'error', title: 'Failed to send note' });
+			showError({ action: 'send your note', error: err, context: { postId } });
 		} finally {
 			setSending(false);
 		}
-	}, [text, postAuthorId, postId, dispatch, onClose, addToast, beginSend]);
+	}, [text, postAuthorId, postId, dispatch, onClose, addToast, showError, beginSend]);
 
 	const sheetContent = (
 		<Pressable style={styles.backdrop} onPress={handleClose}>
