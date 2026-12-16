@@ -10,6 +10,7 @@ import {
 import { FlashList } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useBackReturnsToSharedComposer } from '@/hooks/useBackReturnsToSharedComposer';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -48,6 +49,7 @@ export default function GalleryScreen() {
     existingChannel?: string;
     existingTier?: string;
     existingPendingStatus?: string;
+    shareId?: string;
     pickMode?: string;
   }>();
 
@@ -80,9 +82,12 @@ export default function GalleryScreen() {
         existingChannel: params.existingChannel,
         existingTier: params.existingTier,
         existingPendingStatus: params.existingPendingStatus,
+        shareId: params.shareId,
       },
     });
   };
+
+  useBackReturnsToSharedComposer(params.shareId, returnToComposer);
 
   const openPicker = async () => {
     if (preparing) {
@@ -105,6 +110,7 @@ export default function GalleryScreen() {
           existingChannel: params.existingChannel,
           existingTier: params.existingTier,
           existingPendingStatus: params.existingPendingStatus,
+          shareId: params.shareId,
         },
       });
       return;
@@ -230,6 +236,7 @@ export default function GalleryScreen() {
         existingChannel: params.existingChannel,
         existingTier: params.existingTier,
         existingPendingStatus: params.existingPendingStatus,
+        shareId: params.shareId,
       },
     });
   };

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.keyboardimageinput'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.keyboardimageinput"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // ViewCompat.setOnReceiveContentListener and ContentInfoCompat
+  implementation 'androidx.core:core-ktx:1.15.0'
+}

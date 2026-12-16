@@ -30,6 +30,7 @@ import {
 } from '@/lib/message/messageImageUpload';
 import { deleteMessageImages } from '@/services/firebase/storage';
 import { isGifMimeType } from '@/lib/media/gif';
+import { deleteKeyboardImageFiles } from '@/lib/message/keyboardImageFiles';
 import { isDemoActive } from './globalActions';
 import { track } from '@/lib/analytics/analytics';
 import { userFacing } from '@/lib/errors/friendlyError';
@@ -107,6 +108,8 @@ export const sendPrivateNoteReply = createAsyncThunk(
           messageId: message.id,
           images: uploadedImages,
         }));
+        // Sent: the uploaded copy is what the message shows now, so the cached copy can go.
+        deleteKeyboardImageFiles(pendingImages.map((image) => image.uri));
       }
 
       const recipientUserId =

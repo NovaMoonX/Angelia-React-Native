@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/analytics-crash-reporting (store build 1.0.11, not over the air) → feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air)  
-**Last updated:** December 15, 2026
+**Branches:** feature/gif-recent-searches (over the air) → feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air) → feature/share-intent → feature/keyboard-gifs → feature/analytics-crash-reporting (store build 1.0.11, not over the air)  
+**Last updated:** December 16, 2026
 
 ---
 
@@ -10,8 +10,10 @@
 - [ ] Run `npm install`
 - [ ] Run `npm run env:pull` if this is a fresh clone or env values changed
 - [ ] Rebuild the native app before the first test pass on this branch
+- [ ] **Share-to-Angelia (Feature 24) adds a native package and an iOS share extension.** Re-run `npm install`, then `npm run prebuild:clean` and rebuild both dev clients (`npm run ios`, `npm run android`). Don't commit `ios/` or `android/`. The extension needs a signing team: if Xcode complains, set the team on the `AngeliaShare` target. An older dev client still runs but won't show Angelia in the share sheet
 - [ ] **Analytics and Crashlytics add native packages** (`@react-native-firebase/analytics`, `/crashlytics`) and a new config plugin: run `npm install`, then a **fresh** `npm run prebuild:clean` and a new dev-client or release build on both platforms (an old build crashes or ignores them). Feature 27 needs the Firebase project to have Google Analytics enabled and both config files re-downloaded (`RELEASE_TASKS.md`)
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
+- [ ] **`feature/keyboard-gifs` adds a native module** (`modules/keyboard-image-input`, autolinked): do a fresh native build (`npm run prebuild:clean`, then `npm run android` / `npm run ios`); a JS reload or an older dev build won't show it. Feature 26 needs Gboard on the Android emulator (see its Setup)
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
 - [ ] Deploy Cloud Functions, `firestore.rules`, and `firestore.indexes.json` before testing inbox writes and queries
 - [ ] Deploy Cloud Functions including `syncPublicChannelInvitePreview` (keeps `publicChannelInvites` previews in sync from the server) — see `apps/mobile/functions/README.md`
@@ -44,6 +46,12 @@ Use the iPhone when:
 | # | Feature | Section |
 |---|---|---|
 | 1 | Every error in plain words (no `[firestore/…]` codes); debug users get Details with a copyable report, Account → Error reports, and the website's `/admin` list | [Feature 23](#feature-23-friendly-errors-and-debug-users) |
+
+**New in `feature/share-intent`** (ships in 1.0.11; test these before merge):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Share photos, GIFs and videos to Angelia from the share sheet; the draft you were writing is preserved | [Feature 24](#feature-24-share-photos-and-videos-to-angelia) |
 
 **New in `feature/gif-reactions`** (test these before merge):
 
@@ -93,6 +101,12 @@ Use the iPhone when:
 | # | Feature | Section |
 |---|---|---|
 | 1 | The add-reaction button opens a quick row of reactions floating over the button (with "more" for the full picker), like iMessage | [Feature 11](#feature-11-emoji-reactions-skin-tones-and-scaling) |
+
+**New in `feature/keyboard-gifs`:**
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Keyboard GIFs, stickers and pasted images attach to conversation and private-note messages | [Feature 26](#feature-26-keyboard-gifs-stickers-and-pasted-images) |
 
 **From `feature/emoji-reactions-skin-tones`:**
 
@@ -1049,6 +1063,172 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ---
 
+## Feature 24: Share Photos and Videos to Angelia
+
+**Branch:** feature/share-intent. **Devices:** iPhone and Android (the share sheet differs). **Durable reference:** [docs/2026/12/11/SHARE_INTENT.md](../../docs/2026/12/11/SHARE_INTENT.md). Needs a rebuilt dev client (see "Before You Start Testing"). Run on the emulators, signed in as Alex.
+
+### Setup
+
+- Put on the device: 1 photo, 6+ photos, a short video, a GIF, a photo over 10 MB, and a video over 1 minute.
+- To start from a known draft: open a new post, type "my draft", leave it with the system back (it auto-saves).
+
+### Share one photo, many photos, a video, a GIF
+
+- [ ] Photos / Gallery → select 1 photo → Share → **Angelia** → the app opens a new post with the photo attached (and the keyboard up)
+- [ ] Pick a Circle, add words, Post → it posts like any post, with the photo
+- [ ] Select 5 photos → Share → Angelia → all 5 attached (5/5)
+- [ ] Select 6 or more photos → Share → Angelia → the first 5 attached, a "Maximum 5 files per post" notice shows
+- [ ] Share a video → attached with its thumbnail; Post → plays on the post
+- [ ] Share a GIF → attached; the post's GIF stays animated (not a still)
+- [ ] Share a photo and a video together → both attached, in order
+- [ ] Share a photo over 10 MB → skipped with the "over 10MB" notice; if it was the only file, no post opens
+- [ ] Share a video of 20-100 MB that is under a minute → attached (the 10 MB limit is for photos and GIFs only)
+- [ ] Share a video over 1 minute (or over 150 MB) → skipped with a notice that says how long it is / how to trim; if it was the only file, no post opens
+- [ ] iPhone: share a 4K video under a minute that is over 150 MB → skipped with "This video is too big to share (… MB, limit 150 MB). Open Angelia and pick it from your gallery instead; Angelia makes it smaller there."; then pick the same video from the gallery in Angelia → it is accepted. Android: the notice still says "Try a shorter clip."
+- [ ] Android: share an item the source can't hand over (some cloud-only or protected items) → "Couldn't open 1 of the items you shared." (not "can only take photos and videos"). Try both shapes with adb: `adb shell am start -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM "content://com.example.bogus.provider/missing/item42" -n com.angelia.app/.MainActivity` and the same with `/missing/1.jpg` → both say "Couldn't open 1 of the items you shared."; no blank tile in a composer
+- [ ] A shared post whose file disappears before the upload queue reaches it (delete the cached file, or the copy in the share container) → the post shows as failed at once (no retries, no red error screen in dev), and the shared copy is deleted
+- [ ] iPhone: share 5-6 photos → if preparing takes over a second, a "Getting your photos and videos ready…" toast shows and goes away when the post opens (or fails); photos are prepared two at a time
+- [ ] The too-big-video toast (three lines) stays about 7 seconds
+- [ ] Share 3 long videos at once → they open one after another without the app stalling; all 3 attached in order
+- [ ] Share a long video, and straight away (before it finishes opening) share a single photo → the shared post that opens has only the photo (the older share doesn't replace it later)
+- [ ] Select 6 photos and share → all 6 reach the app on iPhone (the first 5 attached)
+- [ ] Posting fails (airplane mode) from a shared post → "Try again" posts the same photos once back online; Discard leaves the saved draft alone
+- [ ] Share from another app (Safari image, Files) → same
+- [ ] iPhone: the share sheet shows "Angelia Share" with the app icon; Android: "Angelia" is in the share list
+
+### With a draft in progress (no composer open)
+
+- [ ] With the saved "my draft" from Setup, share a photo → a clean post with only the photo (not "my draft")
+- [ ] Cancel the shared post (Discard) → back to the feed; New post → "my draft" is still there
+- [ ] Share again, Post it → New post → "my draft" is **still** there (posting the shared one doesn't clear it)
+
+### With the composer open (mid-post)
+
+- [ ] New post, type "half written" and add a photo; leave Angelia (home button), share a photo from Photos → Angelia → the shared post opens **on top**; "half written" isn't in it
+- [ ] Cancel (Discard) → you're back on the half-written post, text and photo intact
+- [ ] Share again, Post it → after the upload screen you're back on the half-written post, intact
+- [ ] On the shared post, swipe back (iPhone) or press the system back (Android) → asks "Discard this post?"; No keeps it, Yes returns to the half-written post
+- [ ] On the shared post, tap the camera / gallery icon, add a photo → you return to the **shared** post (not the half-written one), with the files and the photo
+
+### Signed out
+
+- [ ] Sign out, share a photo → Angelia opens on the start screen with no post yet
+- [ ] Sign in → the shared post opens with the photo; the start screen doesn't flash back over it
+- [ ] Share while the Google sign-in sheet is up (Android) → after sign-in the post opens
+
+- [ ] Covered by the slice tests (hard to time by hand): a share captured while Alex is signed in is dropped when Alex signs out or another account signs in; one captured while signed out opens for whoever signs in
+- [ ] Sign out, share two different photos in a row → one shared post opens after sign-in with the second, and a "Replaced the photos and videos you shared earlier" notice showed
+
+### While the earlier post's Post countdown is running
+
+- [ ] On a half-written post tap Post, and during the 3-second countdown share a photo from Photos → the shared post opens on top, the countdown is gone, nothing posts; Cancel on the shared post → the half-written post is intact and doesn't post by itself
+
+### Leaving the shared post by the side doors
+
+- [ ] On the shared post open the camera, gallery or audio recorder, then press back (Android) or swipe back (iPhone) → you return to the **shared** post with its files (not to what was underneath)
+- [ ] iPhone: after posting or discarding a shared video, its copy is gone from the app's share container (no new files accumulate under `Containers/Shared/AppGroup/` in the simulator)
+- [ ] Shared post, upload fails, error screen up → leave it without its buttons (the screen has no swipe-back, so: press Android back, or open another screen with a deep link such as a notification, then go back) → the video's copy is gone from the share container too; a shared post whose upload fails after it was sent to the background does the same
+- [ ] (Not reachable for new posts: a new post is only queued, so a storage refusal never reaches the upload screen. The "Back" label for a refused shared post stays in the code for edits.)
+- [ ] iPhone: put an old file (modified more than a day ago) into the share container, force-quit and reopen Angelia → it is deleted at launch; a file under a day old, `Library` and hidden files stay
+
+### Cold start and background
+
+- [ ] Force-quit Angelia, share a photo → the app launches and lands on the shared post (back leaves to the feed)
+- [ ] Angelia in the background on the feed, share a photo → the shared post opens on top of the feed
+- [ ] Share a photo, then without posting go back to Photos and share another → a second shared post opens on top of the first; Cancel on it returns to the first, with its photo
+
+### Edge cases
+
+- [ ] Share text or a link (Safari URL, Notes text) → Angelia isn't offered on iPhone; on Android it isn't in the list
+- [ ] Share when the daily-reminder or another screen is open (Account, a post) → the shared post opens on top and Cancel returns there
+- [ ] Share during the upload screen → waits, then the shared post opens after the upload finishes
+
+---
+
+## Feature 25: GIF Recent Searches
+
+**Branch:** feature/gif-recent-searches (JS only, ships over the air; no native build needed). **Devices:** Android + iPhone (the keyboard, the scroll cue on the list and the icon edges differ by platform). Searches live on the phone only (AsyncStorage, per account): nothing is written to Firestore, and KLIPY already receives the search text, so the privacy policy is unchanged. Two accounts help for the sign-out checks.
+
+### Setup
+
+- [ ] `npm run seed:reset`, `npm run start:emulators`; sign in as Alex. The GIF picker is in the post's emoji picker (GIF tab), in a conversation message's reactions, on the feed, on the new post screen and in the media reaction sheet. Use any one for the main checks, then spot-check the others
+
+### Android
+
+- [ ] First time (no searches yet): tap the search box → the picker is exactly as before (Trending / Recents chips, grid), no "Recent searches"
+- [ ] Type "party" and tap the keyboard's search key → results show at once, and the search is kept. Close the picker, open it again, tap the search box → **Recent searches** lists "party" with a clock icon at the left and an ✕ at the right
+- [ ] Type "hug", pick one of its GIFs → "hug" is kept, at the top; a search you only typed (no search key, no GIF picked) is not kept
+- [ ] Search "PARTY" (other case) and press search → the list keeps one "PARTY" at the top, not two
+- [ ] Type "a" and press search → nothing is kept (under 2 characters); type "  cat  " → kept as "cat"
+- [ ] Tap a row → its text is in the box and its results show; the list is gone. Close the picker and reopen it, tap the box → that search is now at the top
+- [ ] Tap a row's ✕ → only that row goes (TalkBack reads "Remove <search>"); the list stays open; remove the last one → the normal picker returns
+- [ ] With the box focused and empty, type any letter → the normal picker returns; clear the box (✕ in the box) while focused → the list returns; tap outside the box so the keyboard closes → the normal picker returns
+- [ ] With the list showing, press the Android back key (it closes the keyboard) → the normal picker returns, not a stuck list
+- [ ] Tap the "Recent searches" heading, or the blank space below the rows → the keyboard stays up and the list stays
+- [ ] Tap a row → the keyboard closes, and the results get the whole sheet
+- [ ] Recents chip still shows the GIFs you reacted with, as before
+- [ ] Make 11 different searches → the list shows the 8 newest, newest first; remove one → the next oldest (up to 10 kept) takes the 8th place
+
+### iPhone
+
+- [ ] The heading and rows start level with the search box's left edge, and each ✕ ends level with the box's right edge (clock and ✕ ink, not their boxes)
+- [ ] In a short sheet with the keyboard up (the feed or a conversation, iPhone SE or a small window) with 5 or more searches → the list scrolls, and a part row shows at the bottom (the list does not end on a whole row); the scroll bar flashes when it opens; scroll to the last search
+- [ ] Large text (Settings → Accessibility → Display & Text Size → Larger Text): rows grow, nothing is cut off, the ✕ is still tappable
+- [ ] Light and dark: the heading, clock and ✕ read clearly
+
+### Sign-out and accounts
+
+- [ ] Sign out, sign back in as the same account → the GIF search box shows no recent searches. Sign in as another account → none from the first one
+
+### Edge cases
+
+- [ ] Demo mode: searches work while the picker is open, and nothing is kept once it closes (demo mode saves nothing on the phone)
+- [ ] KLIPY limit on (GIFs "taking a break") → no search box, so no list
+- [ ] Offline: the list still shows and runs a search (which then says "Couldn't load GIFs" with "Try again")
+
+---
+
+## Feature 26: Keyboard GIFs, Stickers, and Pasted Images
+
+**Branch:** feature/keyboard-gifs. **Devices:** Android (Gboard) first, then iPhone for paste. Native build required (see "Before You Start Testing"). Durable reference: [docs/2026/12/14/KEYBOARD_GIFS.md](../../docs/2026/12/14/KEYBOARD_GIFS.md).
+
+**Setup:** Android emulator with a Google Play image, Gboard as the keyboard (Settings → System → Keyboard → On-screen keyboard; sign in to Google Play and let Gboard update if its GIF and sticker panels are empty). Seed (`npm run seed`), sign in as Alex, open a conversation. On iPhone, copy a GIF from Safari (long-press → Copy) or a keyboard's GIF button.
+
+### Android (Gboard)
+
+- [ ] Conversation → tap the input → Gboard's emoji panel → **GIF** tab (or the GIF button in the toolbar) is **enabled** (before: greyed, "This app does not support images here") → pick a GIF → it appears as a thumbnail in the strip above the input, aligned with the input, and the text field is unchanged
+- [ ] Send it (with and without text) → the message shows the GIF, **animated**, and it opens full screen animated
+- [ ] Gboard → emoji panel → **Stickers** → pick a sticker (a transparent one) → it attaches; send → the sticker keeps its **transparent background** in the message (no black or white box)
+- [ ] Copy an image elsewhere (Chrome → long-press an image → Copy image) → long-press the input → **Paste** (or tap the clipboard chip above the keyboard) → it attaches as a photo
+- [ ] Copy plain text → paste → the text pastes into the field as before and nothing is attached
+- [ ] Private note thread (Jamie → Alex, or open one from a post you hosted) → GIF, sticker and pasted image all attach and send the same way
+- [ ] Add 5 photos/GIFs, then pick a 6th GIF from the keyboard → toast "A message can have up to 5 photos." and the strip stays at 5
+- [ ] Insert 2 GIFs in a row quickly → both land in the strip, no duplicates, no crash
+- [ ] Copy an image (Chrome → Copy image) → long-press the input → **Paste** → the image attaches **and** the floating Paste / Select toolbar closes at once (before: it stayed up, even after sending); copy text → Paste → closes as before
+- [ ] With the keyboard open, add a 6th photo from the keyboard (or paste a 6th) → the keyboard **closes** and the toast "A message can have up to 5 photos." shows at the top (before: it was hidden under the keyboard); the typed text is still in the field
+
+### Edge cases
+
+- [ ] Long-press a message → Edit → pick a GIF from the keyboard → toast "Photos can't be added while you're editing a message." and nothing attaches; cancel the edit → the GIF button works again (the keyboard closes so the toast is visible; same for the "over 15MB" skipped-photo toast)
+- [ ] Insert a GIF, remove it with its ✕, insert it again → it re-attaches
+- [ ] Turn off the network, insert a GIF and send → the message disappears, your text and the GIF come back in the composer, and a toast explains (same as a photo)
+- [ ] Open the post composer (New post) → Gboard's GIF button is **still disabled** there (known: post captions aren't covered; see Known Limitations)
+- [ ] Leave and reopen the conversation, focus the input → the GIF button is enabled again (re-attaches on each mount)
+- [ ] With a GIF attached and some text typed, leave the conversation (back) and reopen it → the text is restored from the draft (Feature 22); the keyboard GIF button still works and a new GIF attaches (attachments themselves are not part of the draft)
+- [ ] Send a message with a keyboard GIF → the draft is cleared; reopening the conversation shows an empty composer
+- [ ] Sign out and back in → no keyboard-images cache is left behind and no old draft shows
+
+### iPhone (paste)
+
+- [ ] Copy a GIF from Safari → conversation input → long-press → **Paste** appears → tap it → the GIF attaches (animated after sending)
+- [ ] Copy a photo from Photos (the clipboard holds only the image) → long-press the input → **Paste** appears (before: only AutoFill / Select) → tap it → it attaches as a photo
+- [ ] Same with an empty input and with text already typed; copy a screenshot or an image from Files → Paste appears too
+- [ ] With only text on the clipboard, Paste still pastes text, and other text inputs (search, sign-in, post caption) show Paste only for text
+- [ ] Copy text → paste → pastes as text; nothing attaches
+- [ ] Same in a private note thread
+
+---
+
 ## Feature 27: Usage and crash reports
 
 **Branch:** feature/analytics-crash-reporting (#114). **Ships with store build 1.0.11, not over the air.** **Devices:** Android + iPhone (DebugView is per device, so do both). Needs a native build with the new packages and the Firebase project's Google Analytics enabled. Standard and steps: `docs/analytics.md`.
@@ -1080,6 +1260,8 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ## Known Limitations / Notes
 
+- **Share-to-Angelia:** a share held while signed out lives in memory only (lost if the app is killed first). Older app versions don't show Angelia in the share sheet. Details in the feature doc.
+- **Legacy circle previews:** custom circles created before 1.0.10 need the one-time `backfillPublicChannelInvitePreviews` Cloud Function (or a host edit/code refresh) before invite links show preview data. See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 - **Circle invite previews:** `syncPublicChannelInvitePreview` writes them on any circle write, whichever version the Host uses. A circle that predates it and is never written again keeps whatever preview it already has (the 2026-12-11 backfill covered existing circles). See `docs/2026/06/11/CIRCLE_JOIN_LINKS.md`.
 
 - **Video phase 1:** Android gallery and shared originals can still be large until on-device compression ships in 1.0.11 (iOS converts them now); both platforms share one 150 MB cap because the iOS export preset has no fixed bitrate. The Storage rules cap is loose (200 MB) on purpose so 1.0.10's uploads still pass. A background upload that finally fails shows a message but has no "Try again" or "Discard" card yet; those are on the post-creation screen only. The share extension has not adopted the video checks yet.
@@ -1091,3 +1273,4 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - Private note threads are flat lists (no nested reply threading like post conversations).
 - Expiring warning windows remain 3 days (daily) and 7 days (custom) — unchanged from prior behavior.
 - **Account deletion** is a request: nothing is deleted until the owner runs `scripts/accountDeletion.ts` (docs/2026/12/13/ACCOUNT_DELETION.md). Older app versions don't show the option.
+- **Keyboard GIFs (Feature 26):** only the conversation and private-note composers accept them; the post caption field and other inputs still show Gboard's GIF button disabled. Needs the 1.0.11 store build (native module), not an over-the-air update. iPhone keyboards paste instead of inserting, so iPhone needs a copy then Paste.

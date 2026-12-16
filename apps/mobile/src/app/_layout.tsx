@@ -14,12 +14,14 @@ import { Provider as ReduxProvider } from 'react-redux';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setAudioModeAsync } from 'expo-audio';
+import { ShareIntentProvider } from 'expo-share-intent';
 import { store } from '@/store';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { ToastProvider } from '@/providers/ToastProvider';
 import { ActionModalProvider } from '@/providers/ActionModalProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { ErrorBoundary as RenderErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { ShareIntentHandler } from '@/components/ShareIntentHandler';
 import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
 import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
@@ -157,6 +159,7 @@ function NavigationLayout() {
 			<StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
 			<ScreenTracker />
 			<RouteTrackerForReports />
+			<ShareIntentHandler />
 			<Stack
 				screenOptions={{
 					headerStyle: { backgroundColor: theme.background },
@@ -176,6 +179,7 @@ function NavigationLayout() {
 				<Stack.Screen name='invite/[channelId]/[inviteCode]' options={{ headerShown: false }} />
 				<Stack.Screen name='connect-request' options={{ headerShown: false }} />
 				<Stack.Screen name='scan-qr' options={{ headerShown: false, animation: 'slide_from_bottom' }} />
+				<Stack.Screen name='share-intent' options={{ headerShown: false, animation: 'none' }} />
 				<Stack.Screen name='(protected)' options={{ headerShown: false }} />
 				<Stack.Screen name='+not-found' options={{ title: 'Not Found' }} />
 			</Stack>
@@ -194,24 +198,27 @@ export default function RootLayout() {
 
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
-			<ReduxProvider store={store}>
-				<SafeAreaProvider>
-					<ThemeProvider>
-						<RenderErrorBoundary
-							onError={handleRootCrash}
-							fallback={({ reset, reportId }) => <RootCrashScreen reportId={reportId} onRetry={reset} />}
-						>
-							<ToastProvider>
-								<ActionModalProvider>
-									<AuthProvider>
-										<NavigationLayout />
-									</AuthProvider>
-								</ActionModalProvider>
-							</ToastProvider>
-						</RenderErrorBoundary>
-					</ThemeProvider>
-				</SafeAreaProvider>
-			</ReduxProvider>
+			{/* Outermost, so the share sheet's files are picked up before anything else mounts. */}
+			<ShareIntentProvider>
+				<ReduxProvider store={store}>
+					<SafeAreaProvider>
+						<ThemeProvider>
+							<RenderErrorBoundary
+								onError={handleRootCrash}
+								fallback={({ reset, reportId }) => <RootCrashScreen reportId={reportId} onRetry={reset} />}
+							>
+								<ToastProvider>
+									<ActionModalProvider>
+										<AuthProvider>
+											<NavigationLayout />
+										</AuthProvider>
+									</ActionModalProvider>
+								</ToastProvider>
+							</RenderErrorBoundary>
+						</ThemeProvider>
+					</SafeAreaProvider>
+				</ReduxProvider>
+			</ShareIntentProvider>
 		</GestureHandlerRootView>
 	);
 }

@@ -21,6 +21,16 @@ export function isNotFoundError(error: unknown): boolean {
   return text.includes('not-found') || text.includes('not_found') || text.includes('no document to update');
 }
 
+/**
+ * The file to upload is gone (`storage/file-not-found`, or the app's own check before uploading):
+ * the phone no longer has it, so no retry can work.
+ */
+export function isMissingFileError(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  const text = `${typeof code === 'string' ? code : ''} ${error instanceof Error ? error.message : String(error ?? '')}`.toLowerCase();
+  return text.includes('storage/file-not-found');
+}
+
 /** What to do with a queued job before uploading, given its post document (`null` = no such document). */
 export function decideQueuedPostState(post: { markedForDeletionAt?: number | null } | null): 'upload' | 'drop' {
   if (!post) {
@@ -49,9 +59,13 @@ export function decideAfterPostCreateFailure(error: unknown): 'ignore' | 'fail' 
 
 /**
  * After an upload attempt fails: `wait` when clearly offline (keep the job, spend no retry),
- * `give-up` when this was the last allowed attempt, otherwise `retry` (spend one).
+ * `give-up` when the file is gone or this was the last allowed attempt, otherwise `retry` (spend one).
  */
 export function decideAfterUploadFailure(error: unknown, retries: number): 'wait' | 'retry' | 'give-up' {
+  // A file that is gone stays gone: give up now instead of spending retries (and waiting offline).
+  if (isMissingFileError(error)) {
+    return 'give-up';
+  }
   if (classifyUploadError(error) === 'offline') {
     return 'wait';
   }

@@ -77,7 +77,7 @@ export function useMessageImagePicker() {
       let skipped = 0;
       const picked: PendingMessageImage[] = [];
       for (const asset of result.assets) {
-        if (asset.fileSize && asset.fileSize > maxBytes) {
+        if (asset.fileSize && asset.fileSize >= maxBytes) {
           skipped += 1;
           trackMediaRefused('message', 'too_large', resolveImageMimeType(asset.mimeType, asset.fileName));
           continue;
@@ -116,6 +116,28 @@ export function useMessageImagePicker() {
     }
   }, [addToast, showError]);
 
+  /** How many more images fit right now (never a render behind, unlike `remaining`). */
+  const getRoom = useCallback(() => MAX_MESSAGE_IMAGES - imagesRef.current.length, []);
+
+  /**
+   * Adds images that arrived another way than the picker (the keyboard's GIF button, a paste).
+   * Updates the ref right away, so a second insert a moment later plans against the new count
+   * instead of one render behind (which would let `slice` drop the extra without a word).
+   */
+  const addPending = useCallback((incoming: PendingMessageImage[]) => {
+    if (incoming.length === 0) {
+      return;
+    }
+    const have = new Set(imagesRef.current.map((image) => image.uri));
+    const fresh = incoming.filter((image) => !have.has(image.uri));
+    if (fresh.length === 0) {
+      return;
+    }
+    const next = [...imagesRef.current, ...fresh].slice(0, MAX_MESSAGE_IMAGES);
+    imagesRef.current = next;
+    setImages(next);
+  }, []);
+
   const removeImage = useCallback((uri: string) => {
     setImages((prev) => prev.filter((image) => image.uri !== uri));
   }, []);
@@ -135,5 +157,5 @@ export function useMessageImagePicker() {
     });
   }, []);
 
-  return { images, remaining, canAddMore, pickImages, removeImage, clear, restore };
+  return { images, remaining, canAddMore, pickImages, getRoom, addPending, removeImage, clear, restore };
 }

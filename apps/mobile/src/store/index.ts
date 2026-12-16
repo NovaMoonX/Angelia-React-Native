@@ -14,6 +14,7 @@ import uploadsReducer from './slices/uploadsSlice';
 import appConfigReducer from './slices/appConfigSlice';
 import postLeaveSuggestionsReducer from './slices/postLeaveSuggestionsSlice';
 import userInboxReducer from './slices/userInboxSlice';
+import shareIntentReducer from './slices/shareIntentSlice';
 
 export const store = configureStore({
   reducer: {
@@ -32,6 +33,7 @@ export const store = configureStore({
     appConfig: appConfigReducer,
     postLeaveSuggestions: postLeaveSuggestionsReducer,
     userInbox: userInboxReducer,
+    shareIntent: shareIntentReducer,
   },
   middleware: (getDefaultMiddleware) => {
     return getDefaultMiddleware({

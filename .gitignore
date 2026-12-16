@@ -54,6 +54,8 @@ apps/mobile/android/
 
 # root-level ios/ leftover from pre-mono-repo restructure
 ios/
+# ...but not the iOS source of our own Expo modules (apps/mobile/modules/<name>/ios/): it is source, not generated.
+!apps/mobile/modules/**/ios/
 
 # scripts (contain secrets / local tooling)
 scripts/
@@ -76,6 +78,7 @@ apps/mobile/scripts/*
 !apps/mobile/scripts/checkReleaseAccess.ts
 !apps/mobile/scripts/checkWhatsNew.ts
 !apps/mobile/scripts/rollbackAppVersion.ts
+!apps/mobile/scripts/setupShareExtension.sh
 !apps/mobile/scripts/distributeTestFlight.ts
 # Account deletion: the admin script and its emulator checks. They hold no keys (Application Default Credentials in production).
 !apps/mobile/scripts/accountDeletion.ts
