@@ -66,6 +66,7 @@ export class UserFacingError extends Error {
 // ---- Reading the code ---------------------------------------------------------------------------
 
 const BRACKETED_CODE = /\[([a-z]+\/[a-z0-9-]+)\]/i;
+const BRACKETED_CODE_PREFIX = /^\s*\[[a-z]+\/[a-z0-9-]+\]\s*/i;
 
 /**
  * The Firebase-style code behind an error, from `error.code` ("firestore/permission-denied", or a bare
@@ -174,10 +175,18 @@ const KIND_BY_INTERNAL_MESSAGE: Record<string, FailureKind> = {
 /** Network failures that arrive with no code: fetch's TypeError and the native networking layer. */
 const OFFLINE_MESSAGES = ['network request failed', 'the internet connection appears to be offline', 'unable to resolve host'];
 
+/**
+ * Android reports "offline" from Firestore as code `firestore/unknown` (native code `unknown`) with the bare
+ * message `UNAVAILABLE`, not as `firestore/unavailable`. Matched whole, after the "[firestore/unknown] " prefix.
+ */
+function isNativeUnavailable(message: string): boolean {
+  return message.replace(BRACKETED_CODE_PREFIX, '').trim().toUpperCase() === 'UNAVAILABLE';
+}
+
 const REASONS: Record<Exclude<FailureKind, 'auth' | 'userFacing'>, string> = {
   offline: 'Check your connection and try again.',
   timeout: 'It took too long to hear back. Check your connection and try again.',
-  permission: "It looks like you don't have access to that right now. If it keeps happening, let us know.",
+  permission: "It looks like you don't have access to that right now. If it keeps happening, let us know with Share Beta Feedback in Account.",
   signedOut: 'Your sign-in needs a refresh. Sign out and back in, then try again.',
   notFound: 'It may have been deleted.',
   alreadyExists: "It's already there.",
@@ -201,6 +210,7 @@ function classify(error: unknown, code: string | null): FailureKind {
     if (kind) return kind;
   }
   if (message && KIND_BY_INTERNAL_MESSAGE[message]) return KIND_BY_INTERNAL_MESSAGE[message];
+  if (isNativeUnavailable(message)) return 'offline';
   const lowerMessage = message.toLowerCase();
   if (OFFLINE_MESSAGES.some((pattern) => {
     return lowerMessage.includes(pattern);

@@ -20,6 +20,8 @@ import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { useShowError } from '@/hooks/useShowError';
+import { ErrorDetailsLink } from '@/components/errors/ErrorDetailsLink';
+import { reportError } from '@/lib/errors/reportError';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import {
   getPublicChannelInvitePreview,
@@ -55,7 +57,7 @@ export default function CircleInviteLinkScreen() {
   const [loading, setLoading] = useState(true);
   const [showErrorModal, setShowErrorModal] = useState(false);
   // The invite couldn't be looked up (offline, refused): said in place, not as "Circle not found".
-  const [lookupFailure, setLookupFailure] = useState<string | null>(null);
+  const [lookupFailure, setLookupFailure] = useState<{ text: string; reportId: string } | null>(null);
   const [message, setMessage] = useState('');
   const [joinLoading, setJoinLoading] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -119,13 +121,14 @@ export default function CircleInviteLinkScreen() {
       }
     } catch (err) {
       // A failed lookup is not "Circle not found" (offline says nothing about the Circle): say what happened.
-      const shown = showError({ action: 'open that invite', error: err, context: { channelId, codeLength: normalizedCode.length } });
+      // Said once, in place (no toast too), with "Details" for debug users under it.
+      const shown = reportError({ action: 'open that invite', error: err, context: { channelId, codeLength: normalizedCode.length } });
       setPreview(null);
-      setLookupFailure(shown.text);
+      setLookupFailure({ text: shown.text, reportId: shown.reportId });
     } finally {
       setLoading(false);
     }
-  }, [normalizedCode, channelId, isAuthenticated, viewerUserId, showError]);
+  }, [normalizedCode, channelId, isAuthenticated, viewerUserId]);
 
   useEffect(() => {
     void loadInvite();
@@ -310,8 +313,9 @@ export default function CircleInviteLinkScreen() {
         ) : lookupFailure ? (
           <>
             <Text style={[styles.subtitle, { color: theme.mutedForeground }]}>
-              {lookupFailure}
+              {lookupFailure.text}
             </Text>
+            <ErrorDetailsLink reportId={lookupFailure.reportId} />
             <Button onPress={() => void loadInvite()} size="lg" style={styles.cta}>
               Try again
             </Button>

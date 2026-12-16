@@ -273,7 +273,7 @@ export function AuthForm({ methods, action, onActionChange, onEmailSubmit, onGoo
         {error ? (
           <Text style={styles.error}>{error}</Text>
         ) : null}
-        {error ? <ErrorDetailsLink reportId={errorReportId} /> : null}
+        {error ? <ErrorDetailsLink reportId={errorReportId} style={styles.errorDetails} /> : null}
       </View>
     );
   }
@@ -370,7 +370,7 @@ export function AuthForm({ methods, action, onActionChange, onEmailSubmit, onGoo
         {error ? (
           <Text style={styles.error}>{error}</Text>
         ) : null}
-        {error ? <ErrorDetailsLink reportId={errorReportId} /> : null}
+        {error ? <ErrorDetailsLink reportId={errorReportId} style={styles.errorDetails} /> : null}
 
         <Button
           onPress={handleSubmit}
@@ -415,6 +415,11 @@ const styles = StyleSheet.create({
     color: '#DC2626',
     fontSize: 13,
     textAlign: 'center',
+  },
+  // The form's gap is 16 and the link has 4pt of padding; the link belongs to the red line above it, so
+  // pull it up to sit ~12pt below.
+  errorDetails: {
+    marginTop: -8,
   },
   toggleRow: {
     flexDirection: 'row',

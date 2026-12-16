@@ -40,11 +40,11 @@ export default function ErrorReportsScreen() {
           <Text style={[styles.rowTitle, { color: theme.foreground }]} numberOfLines={2}>
             {item.shown.title}
           </Text>
-          <Text style={[styles.rowDetail, { color: theme.mutedForeground }]} numberOfLines={1}>
+          <Text style={[styles.rowDetail, { color: theme.mutedForeground }]} numberOfLines={2}>
             {formatTime(item.at)} · {item.error.code ?? 'no code'}
           </Text>
         </View>
-        <Feather name="chevron-right" size={16} color={theme.mutedForeground} />
+        <Feather name="chevron-right" size={16} color={theme.mutedForeground} style={styles.chevron} />
       </Pressable>
     );
   };
@@ -64,7 +64,7 @@ export default function ErrorReportsScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
           ListHeaderComponent={
             <Text style={[styles.lead, { color: theme.mutedForeground }]}>
-              Errors shown since the app opened, newest first. Tap one to open its full report, which you can copy.
+              Errors since the app opened, newest first. Tap one to copy it.
             </Text>
           }
           ListEmptyComponent={
@@ -103,6 +103,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     minHeight: Platform.select({ android: 56, default: 52 }),
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  // The glyph has built-in padding: pull it out so its ink ends on the same right edge as the text above.
+  chevron: {
+    marginRight: -4,
   },
   rowText: {
     flex: 1,

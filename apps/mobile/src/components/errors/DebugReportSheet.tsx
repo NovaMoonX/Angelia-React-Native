@@ -27,6 +27,7 @@ export function DebugReportSheet({ reportId, onClose }: DebugReportSheetProps) {
       isOpen={Boolean(report)}
       onClose={onClose}
       title="Error details"
+      scrollHint
       footer={
         <CopyButton textToCopy={text} variant="primary" style={styles.copyButton}>
           Copy report
@@ -34,7 +35,7 @@ export function DebugReportSheet({ reportId, onClose }: DebugReportSheetProps) {
       }
     >
       <Text style={[styles.lead, { color: theme.mutedForeground }]}>
-        What failed, for tracking it down. Copy it and pass it on.
+        For tracking it down. Copy it and pass it on.
       </Text>
       <View style={[styles.reportBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
         <Text selectable style={[styles.reportText, { color: theme.foreground }]}>

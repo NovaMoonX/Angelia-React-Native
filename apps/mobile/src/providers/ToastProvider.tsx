@@ -1,7 +1,9 @@
-import React, { createContext, useCallback, useRef, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Keyboard,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -48,6 +50,8 @@ const TOAST_ICONS: Record<string, string> = {
   info: 'ℹ️',
 };
 
+/** Where the toasts sit from the top of the window (before any keyboard pan is added back). */
+const TOAST_TOP = 60;
 const SWIPE_OUT_DISTANCE = 500;
 const AUTO_DISMISS_DEFAULT_MS = 4000;
 const AUTO_DISMISS_INTERACTIVE_MS = 8000;
@@ -341,11 +345,57 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const counterRef = useRef(0);
   const canSeeDetails = useCanSeeDebugDetails();
 
+  // Android pans the whole window up when the keyboard opens (`softwareKeyboardLayoutMode: 'pan'`), which
+  // carries a toast pinned near the top off screen. Measure how far the window has panned and move the toasts
+  // down by that much, so they stay where they were: in view, above the keyboard.
+  const containerRef = useRef<View>(null);
+  const restingTopRef = useRef<number | null>(null);
+  const panShiftRef = useRef(0);
+  const [panShift, setPanShift] = useState(0);
+
+  const syncPanShift = useCallback(() => {
+    containerRef.current?.measureInWindow((_x, y) => {
+      if (restingTopRef.current == null) {
+        // Measured with the keyboard down: where the container sits when nothing is panned.
+        restingTopRef.current = y - panShiftRef.current;
+        return;
+      }
+      const next = Math.max(0, Math.round(restingTopRef.current + panShiftRef.current - y));
+      if (next !== panShiftRef.current) {
+        panShiftRef.current = next;
+        setPanShift(next);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+    syncPanShift();
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
+      // The pan settles just after the keyboard finishes opening.
+      setTimeout(syncPanShift, 120);
+    });
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+      panShiftRef.current = 0;
+      setPanShift(0);
+    });
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, [syncPanShift]);
+
   const addToast = useCallback((options: ToastOptions) => {
     counterRef.current += 1;
     const id = `toast-${counterRef.current}`;
     setToasts((prev) => [...prev, { ...options, id }]);
-  }, []);
+    if (Platform.OS === 'android') {
+      // A toast raised with the keyboard already open: re-measure the pan once it is laid out.
+      setTimeout(syncPanShift, 50);
+    }
+  }, [syncPanShift]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -354,7 +404,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ addToast }}>
       {children}
-      <View style={styles.toastContainer} pointerEvents="box-none">
+      <View
+        ref={containerRef}
+        collapsable={false}
+        style={[styles.toastContainer, panShift > 0 && { transform: [{ translateY: panShift }] }]}
+        pointerEvents="box-none"
+      >
         {toasts.map((item) => (
           <Toast
             key={item.id}
@@ -377,7 +432,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   toastContainer: {
     position: 'absolute',
-    top: 60,
+    top: TOAST_TOP,
     left: 16,
     right: 16,
     zIndex: 9999,
@@ -425,6 +480,7 @@ const styles = StyleSheet.create({
   toastDetails: {
     alignSelf: 'flex-start',
     marginTop: 4,
+    paddingVertical: 4,
   },
   toastDetailsText: {
     fontSize: 12,

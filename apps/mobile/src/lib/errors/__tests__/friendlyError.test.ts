@@ -72,6 +72,24 @@ describe('friendlyError', () => {
     }
   });
 
+  it('reads Android’s offline Firestore error (code unknown, message UNAVAILABLE) as offline', () => {
+    const shapes: unknown[] = [
+      { code: 'firestore/unknown', message: 'UNAVAILABLE' },
+      Object.assign(new Error('[firestore/unknown] UNAVAILABLE'), { code: 'unknown' }),
+      '[firestore/unknown] UNAVAILABLE',
+    ];
+    for (const shape of shapes) {
+      const shown = friendlyError(shape, 'send your message');
+      assert.equal(shown.kind, 'offline');
+      assert.match(shown.text, /Check your connection/);
+      assert.doesNotMatch(shown.text, RAW_CODE);
+    }
+  });
+
+  it('keeps other firestore/unknown failures neutral', () => {
+    assert.equal(friendlyError(rnfbError('firestore/unknown', 'something else'), 'save that').kind, 'unknown');
+  });
+
   it('does not read a word inside an unknown message as a kind', () => {
     // "not found" inside some other sentence is not proof of a deleted thing.
     assert.equal(friendlyError(new Error('Config value not found in bundle'), 'load that').kind, 'unknown');

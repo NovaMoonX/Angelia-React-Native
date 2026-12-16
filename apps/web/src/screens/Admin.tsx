@@ -252,7 +252,7 @@ function DebugUsersSection({ user }: { user: User }) {
           return (
             <li key={profile.email} className='flex items-center justify-between gap-3 px-4 py-3'>
               <span className='min-w-0'>
-                <span className='block truncate font-medium text-foreground'>{profile.email}</span>
+                <span className='block break-all font-medium text-foreground'>{profile.email}</span>
                 <span className='block text-xs text-foreground/60'>
                   Added {new Date(profile.addedAt).toLocaleDateString()}
                 </span>
@@ -305,7 +305,7 @@ function DebugUsersSection({ user }: { user: User }) {
               }}
             />
           </div>
-          <Button type='submit' loading={isSaving} disabled={!email.trim()}>
+          <Button type='submit' size='sm' loading={isSaving} disabled={!email.trim()}>
             Add
           </Button>
         </div>
@@ -383,7 +383,7 @@ export default function Admin() {
 
   return (
     <div className='page flex flex-col items-center overflow-y-auto'>
-      <div className='w-full max-w-3xl px-6 py-16 md:py-24 space-y-12'>
+      <div className='w-full max-w-3xl px-6 pt-16 pb-28 md:py-24 space-y-12'>
         <header className='flex items-start justify-start'>
           <Link to='/' className='flex items-center gap-3 hover:opacity-80 transition-opacity'>
             <AngeliaLogo className='w-12 h-12 md:w-14 md:h-14' />

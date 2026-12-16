@@ -21,9 +21,9 @@ The owner, 2026-12-15: "fix our error messages so all of them are consumer frien
 
 | Kind | Codes | Message |
 |---|---|---|
-| offline | `*/unavailable`, `auth/network-request-failed`, `storage/retry-limit-exceeded`, "Network request failed" | Check your connection and try again. |
+| offline | `*/unavailable`, Android's `firestore/unknown` with the message `UNAVAILABLE`, `auth/network-request-failed`, `storage/retry-limit-exceeded`, "Network request failed" | Check your connection and try again. |
 | timeout | `*/deadline-exceeded` | It took too long to hear back. Check your connection and try again. |
-| permission | `*/permission-denied`, `storage/unauthorized` | It looks like you don't have access to that right now. If it keeps happening, let us know. |
+| permission | `*/permission-denied`, `storage/unauthorized` | It looks like you don't have access to that right now. If it keeps happening, let us know with Share Beta Feedback in Account. |
 | signedOut | `*/unauthenticated`, `storage/unauthenticated`, `auth/user-token-expired`, `auth/requires-recent-login`, "User not authenticated" | Your sign-in needs a refresh. Sign out and back in, then try again. |
 | notFound | `*/not-found`, `storage/object-not-found`, "Message not found" (and the app's other exact "… not found" rejections) | It may have been deleted. |
 | alreadyExists | `*/already-exists` | It's already there. |
@@ -52,7 +52,7 @@ What the copied report holds:
 Angelia error report
 What: unsend your message
 When: 2026-12-15T10:00:00.000Z
-Shown: Couldn't unsend your message. It looks like you don't have access to that right now. If it keeps happening, let us know.
+Shown: Couldn't unsend your message. It looks like you don't have access to that right now. If it keeps happening, let us know with Share Beta Feedback in Account.
 
 Error
   Code: firestore/permission-denied
@@ -127,7 +127,7 @@ Sign-in gated (email and password, or Google). The admin sees **Debug users**: a
 
 ## Offline is not "not found"
 
-`join-channel` and `circle-invite-link` open the "Circle not found" modal only when the lookup answered and found nothing. A lookup that failed (offline, refused) shows the friendly line instead: inline on the code screen, and on the invite screen as a toast plus the line with **Try again**.
+`join-channel` and `circle-invite-link` open the "Circle not found" modal only when the lookup answered and found nothing. A lookup that failed (offline, refused) shows the friendly line instead: inline on the code screen, and on the invite screen as the same line (no toast too) with **Try again**, and **Details** under it for debug users.
 
 ## Deploy
 

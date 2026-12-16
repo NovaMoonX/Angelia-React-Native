@@ -991,18 +991,20 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - Debug list: run the website with `VITE_USE_FIREBASE_EMULATORS=true npm run dev` in `apps/web`, open `/admin`, and sign in as the admin (create `nova@moondreams.dev` in the Auth emulator UI with a verified email, or give any fixture account the `admin` claim there).
 
 ### Friendly words, never codes
-- [ ] With the GIF reaction rule forced to fail on purpose (see Setup; GIF reactions work normally otherwise): react to a message with a GIF → the toast reads "Couldn't update your GIF reaction" / "It looks like you don't have access to that right now. If it keeps happening, let us know." No `[firestore/permission-denied]` anywhere
+- [ ] With the GIF reaction rule forced to fail on purpose (see Setup; GIF reactions work normally otherwise): react to a message with a GIF → the toast reads "Couldn't update your GIF reaction" / "It looks like you don't have access to that right now. If it keeps happening, let us know with Share Beta Feedback in Account." No `[firestore/permission-denied]` anywhere
 - [ ] Airplane mode, then delete a Circle you host / update notification settings → "Couldn't … " / "Check your connection and try again."
 - [ ] Feed, post detail and Post activity: with the GIF reaction rule forced to fail (or airplane mode), react with a GIF from the feed's GIF sheet or picker → "Couldn't update your reaction" (or "Couldn't add your reaction") with a plain reason, never a code; tapping the same GIF twice quickly shows nothing for the second tap.
 - [ ] A purpose-written message still shows as is: react with an 11th different GIF → "You can react with up to 10 different GIFs on one post or message."
 - [ ] Invite someone already in your Circle → "This person is already in your Circle."
 - [ ] Sign in with a wrong password → "Incorrect email or password. Please try again." (same as before)
 - [ ] Join by code while offline → the code screen shows "Couldn't look up that Circle. Check your connection and try again." inline, and the "Circle not found" modal does **not** open. Typing a code that matches no Circle still opens that modal
-- [ ] Open a Circle invite link (`angelia://invite/<channelId>/<code>`) while offline → the screen says "Couldn't open that invite. Check your connection and try again." with **Try again** and a Back / Go to Feed button, and a toast; no "Circle not found" modal. An expired or wrong code still opens the modal
+- [ ] Open a Circle invite link (`angelia://invite/<channelId>/<code>`) while offline → the screen says "Couldn't open that invite. Check your connection and try again." once, in place (no toast too), with **Try again** and a Back / Go to Feed button, and **Details** under the sentence for a debug user; no "Circle not found" modal. An expired or wrong code still opens the modal
 - [ ] Mark an invite task done by sharing it, with the task update forced to fail (airplane mode after the share sheet opens) → "Couldn't mark that task done"; cancelling the share sheet still does nothing
 - [ ] Record a video and make it fail (stop it at once, or deny the microphone) → "Couldn't record that video"; an audio recording that stops with no file says "Couldn't save that recording"; a profile photo that fails to upload still shows its warning toast, and the failure is in Error reports
 - [ ] Forgot password with airplane mode on still says the email was sent (on purpose, it never reveals whether an email is registered), and Error reports has "send the password reset email" for a debug user
 - [ ] A Firestore `failed-precondition` (for example a missing index) reads "Try again in a moment.", not "Something else changed at the same moment"
+- [ ] Android, airplane mode: send a message in a conversation → the same "Check your connection and try again." line as on iPhone (Android reports offline as `firestore/unknown` with `UNAVAILABLE`; the report's Code line shows it for a debug user)
+- [ ] Android, keyboard open: type in the composer, then cause a failure (airplane mode and send, or the forced rule) → the error toast shows at the top of the visible screen, above the keyboard, with **Details** reachable; it does not slide off the top
 - [ ] With VoiceOver or TalkBack on, an error toast with **Details**: swiping reaches the title, the words and Details as separate stops, and Details can be activated
 - [ ] Start a voice recording when the microphone fails (or deny it mid-way) → "Couldn't start recording" with no "Step: …" text
 
@@ -1013,6 +1015,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] The Screen line never holds what someone wrote or a link: fail a post upload on `/post/uploading` and the line reads `/post/uploading?mode=…&channelId=…&text=…&mediaJson=…` (keys with `…`, no values); an invite opens as `/invite/<channelId>/…` and `/circle-invite-link?channelId=…&inviteCode=…`; a sign-in `redirect` shows as `redirect=…`
 - [ ] A thunk failure (react, edit or delete a message while the rule is forced to fail) still has the raw error in its report: Type, Native code or Cause and the Stack are present, not just the message
 - [ ] **Copy report** shows "Copied!"; pasting into Notes gives the same text
+- [ ] Sign-in failure (wrong password, debug user): **Details** sits about 12pt under the red line, closer to it than to the button below
 - [ ] The post upload failure screen ("Hmm, that didn't post") shows **Details** under its message; the background upload failure toast has **Details** too
 - [ ] Account shows an **Error reports** row (debug users only) above What's new; it lists the errors since the app opened, newest first, each opening its report
 - [ ] Crash screen: force a render error (dev only, e.g. throw in a screen) → "Something went wrong" shows **Details** (opens the crash report with the component stack) instead of the raw message
@@ -1030,7 +1033,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Signed in as a non-admin (Alex): "This page is only for the Angelia admin." and Sign out
 - [ ] As the admin: add `sam@angelia.test` → it appears in the list with today's date; adding it again says it's already there; `not-an-email` says "Enter a valid email address."
 - [ ] Remove asks "Remove this email?" (red Remove); confirming takes it off the list
-- [ ] Phone width (375px) and dark mode: nothing overflows; the input and Add stack
+- [ ] Phone width (375px) and dark mode: nothing overflows; the input and Add stack; a long email wraps instead of cutting off; the last list row clears the floating theme toggle when scrolled to the bottom. On desktop the Add button is the input's height
 
 ### Edge cases
 - [ ] Two failures in a row: each toast's Details opens its own report
