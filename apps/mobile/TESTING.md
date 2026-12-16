@@ -1,7 +1,7 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air)  
-**Last updated:** December 15, 2026
+**Branches:** feature/gif-recent-searches (over the air) → feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air)  
+**Last updated:** December 16, 2026
 
 ---
 
@@ -1039,6 +1039,46 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - [ ] Two failures in a row: each toast's Details opens its own report
 - [ ] Error reports keeps the last 25; closing the app fully empties it
 - [ ] Demo mode: errors still read in plain words; no Error reports row (unless dev build)
+
+---
+
+## Feature 24: GIF Recent Searches
+
+**Branch:** feature/gif-recent-searches (JS only, ships over the air; no native build needed). **Devices:** Android + iPhone (the keyboard, the scroll cue on the list and the icon edges differ by platform). Searches live on the phone only (AsyncStorage, per account): nothing is written to Firestore, and KLIPY already receives the search text, so the privacy policy is unchanged. Two accounts help for the sign-out checks.
+
+### Setup
+
+- [ ] `npm run seed:reset`, `npm run start:emulators`; sign in as Alex. The GIF picker is in the post's emoji picker (GIF tab), in a conversation message's reactions, on the feed, on the new post screen and in the media reaction sheet. Use any one for the main checks, then spot-check the others
+
+### Android
+
+- [ ] First time (no searches yet): tap the search box → the picker is exactly as before (Trending / Recents chips, grid), no "Recent searches"
+- [ ] Type "party" and tap the keyboard's search key → results show at once, and the search is kept. Close the picker, open it again, tap the search box → **Recent searches** lists "party" with a clock icon at the left and an ✕ at the right
+- [ ] Type "hug", pick one of its GIFs → "hug" is kept, at the top; a search you only typed (no search key, no GIF picked) is not kept
+- [ ] Search "PARTY" (other case) and press search → the list keeps one "PARTY" at the top, not two
+- [ ] Type "a" and press search → nothing is kept (under 2 characters); type "  cat  " → kept as "cat"
+- [ ] Tap a row → its text is in the box and its results show; the list is gone
+- [ ] Tap a row's ✕ → only that row goes (TalkBack reads "Remove <search>"); the list stays open; remove the last one → the normal picker returns
+- [ ] With the box focused and empty, type any letter → the normal picker returns; clear the box (✕ in the box) while focused → the list returns; tap outside the box so the keyboard closes → the normal picker returns
+- [ ] Recents chip still shows the GIFs you reacted with, as before
+- [ ] Make 11 different searches → the list shows the 8 newest, newest first; remove one → the next oldest (up to 10 kept) takes the 8th place
+
+### iPhone
+
+- [ ] The heading and rows start level with the search box's left edge, and each ✕ ends level with the box's right edge (clock and ✕ ink, not their boxes)
+- [ ] In a short sheet with the keyboard up (the feed or a conversation, iPhone SE or a small window) with 5 or more searches → the list scrolls, and a part row shows at the bottom (the list does not end on a whole row); the scroll bar flashes when it opens; scroll to the last search
+- [ ] Large text (Settings → Accessibility → Display & Text Size → Larger Text): rows grow, nothing is cut off, the ✕ is still tappable
+- [ ] Light and dark: the heading, clock and ✕ read clearly
+
+### Sign-out and accounts
+
+- [ ] Sign out, sign back in as the same account → the GIF search box shows no recent searches. Sign in as another account → none from the first one
+
+### Edge cases
+
+- [ ] Demo mode: searches work while the picker is open, and nothing is kept once it closes (demo mode saves nothing on the phone)
+- [ ] KLIPY limit on (GIFs "taking a break") → no search box, so no list
+- [ ] Offline: the list still shows and runs a search (which then says "Couldn't load GIFs" with "Try again")
 
 ---
 

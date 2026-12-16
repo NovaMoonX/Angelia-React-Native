@@ -18,6 +18,7 @@ import { ensureDailyChannelExists } from '@/store/actions/channelActions';
 import { resetAllState } from '@/store/actions/globalActions';
 import { clearAllPresentedNotifications } from '@/services/notifications';
 import { messageDrafts } from '@/lib/drafts';
+import { clearRecentGifSearches } from '@/lib/gif/recentSearchStorage';
 import type { User } from '@/models/types';
 import { DEBUG_DETAILS_ANSWER_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
@@ -106,7 +107,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         dispatch(resetAllState());
         // Signed out (by any route): the account's unsent drafts leave the device with it.
-        if (signedInUidRef.current) void messageDrafts.clearAllForUser(signedInUidRef.current);
+        if (signedInUidRef.current) {
+          void messageDrafts.clearAllForUser(signedInUidRef.current);
+          // Their recent GIF searches go with them.
+          void clearRecentGifSearches(signedInUidRef.current);
+        }
         signedInUidRef.current = null;
         // Signed out: the previous account's pushes and badge don't belong on screen.
         void clearAllPresentedNotifications();
@@ -144,6 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const uid = getAuth().currentUser?.uid;
     await firebaseSignOut(getAuth());
     if (uid) await messageDrafts.clearAllForUser(uid);
+    if (uid) await clearRecentGifSearches(uid);
     await AsyncStorage.multiRemove([
       DEMO_MODE_KEY,
       FEED_LAST_SEEN_TIMESTAMP_KEY,
