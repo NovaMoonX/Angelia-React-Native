@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EVENTS, EVENT_NAMES, type ParamSpec } from '../events';
-import { MAX_PARAMS, createTrack, routePatternFromSegments, sanitizeEvent, type LoggedParams } from '../track';
+import { MAX_PARAMS, createTrack, isTrackedScreen, routePatternFromSegments, sanitizeEvent, type LoggedParams } from '../track';
 import {
   applyOrder,
   parseShareReports,
@@ -166,6 +166,14 @@ describe('routePatternFromSegments', () => {
     assert.equal(routePatternFromSegments(['invite', '[channelId]', '[inviteCode]']), '/invite/[channelId]/[inviteCode]');
     assert.equal(routePatternFromSegments(['(protected)', 'feed']), '/feed');
     assert.equal(routePatternFromSegments([]), '/');
+  });
+});
+
+describe('isTrackedScreen', () => {
+  it('skips the index route, a splash that redirects, and keeps real screens', () => {
+    assert.equal(isTrackedScreen(routePatternFromSegments([])), false);
+    assert.equal(isTrackedScreen('/feed'), true);
+    assert.equal(isTrackedScreen('/post/[id]'), true);
   });
 });
 

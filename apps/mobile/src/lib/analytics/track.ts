@@ -108,3 +108,11 @@ export function routePatternFromSegments(segments: readonly string[]): string {
   const parts = segments.filter((segment) => !/^\(.*\)$/.test(segment));
   return `/${parts.join('/')}`;
 }
+
+/** Route patterns that are never reported: "/" is the index route, a splash that redirects on to the real first screen. */
+const UNTRACKED_SCREENS: readonly string[] = ['/'];
+
+/** Whether a route pattern is a screen worth a `screen_view`. */
+export function isTrackedScreen(routePattern: string): boolean {
+  return !UNTRACKED_SCREENS.includes(routePattern);
+}
