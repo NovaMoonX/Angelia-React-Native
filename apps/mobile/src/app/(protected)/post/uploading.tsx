@@ -223,6 +223,7 @@ export default function PostUploadingScreen() {
           text: params.text || '',
           media,
           tier,
+          origin: isFromShare ? 'share' : 'composer',
         }));
 
     request

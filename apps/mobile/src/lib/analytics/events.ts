@@ -124,13 +124,13 @@ export const EVENTS = {
 
   // Posting
   post_created: {
-    question: 'What do people post (media type, tier, circle kind), and how many make a post at all?',
+    question: 'What do people post (media type, tier, circle kind), where from (composer, onboarding, the share sheet), and how many make a post at all?',
     params: {
       media_type: MEDIA_TYPE,
       media_count: count,
       tier: oneOf('everyday', 'worth-knowing', 'big-news'),
       circle_kind: oneOf('daily', 'custom', 'connection'),
-      origin: oneOf('composer', 'onboarding'),
+      origin: oneOf('composer', 'onboarding', 'share'),
       has_text: flag,
     },
   },
@@ -143,10 +143,10 @@ export const EVENTS = {
     params: { media_type: MEDIA_TYPE, attempt: count, will_retry: flag },
   },
   media_attached: {
-    question: 'Which capture routes and media types do people use when they add something to a post or message?',
+    question: 'Which capture routes (camera, library, recorder, keyboard GIF and sticker buttons, paste) and media types do people use when they add something to a post or message?',
     params: {
       surface: oneOf('post', 'message'),
-      source: oneOf('camera', 'library', 'audio_recorder'),
+      source: oneOf('camera', 'library', 'audio_recorder', 'keyboard', 'paste'),
       media_type: ATTACH_MEDIA_TYPE,
       count,
     },

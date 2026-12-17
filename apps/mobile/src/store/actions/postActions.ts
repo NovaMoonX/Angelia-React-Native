@@ -74,6 +74,7 @@ import {
 import { isDemoActive } from './globalActions';
 import { track } from '@/lib/analytics/analytics';
 import { postMediaType } from '@/lib/analytics/helpers';
+import type { EventParams } from '@/lib/analytics/events';
 import { userFacing } from '@/lib/errors/friendlyError';
 import { rejectWithError } from '@/lib/errors/rejectWithError';
 import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
@@ -557,6 +558,9 @@ async function handleQueuedPostCreateFailure(
   dispatch(updatePostFields({ postId, data: { status: 'error' } }));
 }
 
+/** Where a post was made, as the analytics catalogue lists it. */
+type PostOrigin = EventParams<'post_created'>['origin'];
+
 export const uploadPost = createAsyncThunk(
   'posts/uploadPost',
   async (
@@ -566,7 +570,7 @@ export const uploadPost = createAsyncThunk(
       media,
       tier = 'everyday',
       origin = 'composer',
-    }: { channelId: string; text: string; media: MediaFile[]; tier?: PostTier; origin?: 'composer' | 'onboarding' },
+    }: { channelId: string; text: string; media: MediaFile[]; tier?: PostTier; origin?: PostOrigin },
     { rejectWithValue, getState, dispatch },
   ) => {
     const state = getState() as RootState;
