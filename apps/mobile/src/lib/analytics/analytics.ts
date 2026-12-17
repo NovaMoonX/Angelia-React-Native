@@ -8,7 +8,7 @@
  * SDKs themselves on or off. `track()` being quiet is not enough: Crashlytics and the native SDKs
  * collect on their own.
  */
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Updates from 'expo-updates';
 import {
@@ -29,7 +29,13 @@ import {
 } from '@react-native-firebase/crashlytics';
 import { USE_FIREBASE_EMULATORS } from '@/services/firebase/emulators';
 import { APP_VERSION, DEMO_MODE_KEY, SHARE_REPORTS_KEY } from '@/models/constants';
-import { applyOrder, parseShareReports, resolveCollectionEnabled, shouldDeleteUnsentReports } from './collection';
+import {
+  applyOrder,
+  parseShareReports,
+  resolveCollectionEnabled,
+  shouldDeleteUnsentReports,
+  shouldLogScreenNow,
+} from './collection';
 import { scrubbedError, type ErrorLabel } from './scrub';
 import { createTrack, type LoggedParams } from './track';
 
@@ -48,6 +54,10 @@ let crashCollectionWasOn: boolean | null = null;
 let errorHandlersInstalled = false;
 const queued: Array<{ name: string; params: LoggedParams }> = [];
 const queuedScreens: string[] = [];
+/** The screen the person is on, and the last one logged: a screen reached while the app isn't active waits (iOS refuses it). */
+let currentScreen: string | null = null;
+let lastLoggedScreen: string | null = null;
+let appStateWatched = false;
 
 const demoActive = () => demoFromStore || demoFromStorage;
 
@@ -229,8 +239,13 @@ export async function initAnalytics(): Promise<void> {
   const waitingScreens = queuedScreens.splice(0);
   if (enabled && !demoActive()) {
     waiting.forEach(({ name, params }) => send(name, params));
-    waitingScreens.forEach(sendScreen);
+    if (AppState.currentState === 'active') {
+      waitingScreens.forEach(sendScreen);
+      if (waitingScreens.length > 0) lastLoggedScreen = waitingScreens[waitingScreens.length - 1];
+    }
   }
+  watchAppState();
+  logScreenIfDue(); // a screen that waited because the app wasn't active, or past the queue's limit
 }
 
 // ── The person's choice and demo mode ──────────────────────────────────────
@@ -291,12 +306,33 @@ function sendScreen(routePattern: string): void {
   void logScreenView(getAnalytics(), { screen_name: routePattern, screen_class: routePattern }).catch(() => {});
 }
 
-/** Reports a screen by its route pattern (e.g. "/post/[id]"), never the real path. Waits for init like events. */
+/** Logs the current screen if it is due (see `shouldLogScreenNow`). */
+function logScreenIfDue(): void {
+  if (!ready || !enabled || demoActive()) return;
+  if (!shouldLogScreenNow(AppState.currentState, currentScreen, lastLoggedScreen)) return;
+  sendScreen(currentScreen as string);
+  lastLoggedScreen = currentScreen;
+}
+
+/** Once the app is active again, logs the screen it came back on if that wasn't logged. */
+function watchAppState(): void {
+  if (appStateWatched) return;
+  appStateWatched = true;
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') logScreenIfDue();
+  });
+}
+
+/**
+ * Reports a screen by its route pattern (e.g. "/post/[id]"), never the real path. Waits for init like events,
+ * and for the app to be active: iOS refuses a screen view otherwise, so it is logged when the app becomes active.
+ */
 export function trackScreen(routePattern: string): void {
+  currentScreen = routePattern;
   if (demoActive()) return;
   if (!ready) {
     if (queuedScreens.length < MAX_QUEUED) queuedScreens.push(routePattern);
     return;
   }
-  if (enabled) sendScreen(routePattern);
+  logScreenIfDue();
 }

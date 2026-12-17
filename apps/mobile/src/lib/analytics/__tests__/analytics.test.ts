@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EVENTS, EVENT_NAMES, type ParamSpec } from '../events';
 import { MAX_PARAMS, createTrack, routePatternFromSegments, sanitizeEvent, type LoggedParams } from '../track';
-import { applyOrder, parseShareReports, resolveCollectionEnabled, shouldDeleteUnsentReports } from '../collection';
+import {
+  applyOrder,
+  parseShareReports,
+  resolveCollectionEnabled,
+  shouldDeleteUnsentReports,
+  shouldLogScreenNow,
+} from '../collection';
 import { ERROR_LABELS, scrubbedError, stackFramesOnly } from '../scrub';
 import { attachMediaType, authFailureReason, countByKind, postMediaType, pushTypeFor } from '../helpers';
 
@@ -301,5 +307,25 @@ describe('scrubbedError', () => {
 
   it('has only fixed labels, none of them carrying data', () => {
     for (const label of ERROR_LABELS) assert.match(label, /^[a-z_]+$/);
+  });
+});
+
+describe('shouldLogScreenNow', () => {
+  it('logs a new screen while the app is active', () => {
+    assert.equal(shouldLogScreenNow('active', '/feed', null), true);
+    assert.equal(shouldLogScreenNow('active', '/post/[id]', '/feed'), true);
+  });
+  it('waits while the app is in the background or inactive (iOS refuses the view)', () => {
+    assert.equal(shouldLogScreenNow('background', '/conversation/[id]', '/feed'), false);
+    assert.equal(shouldLogScreenNow('inactive', '/conversation/[id]', '/feed'), false);
+  });
+  it('logs the waiting screen once the app is active and it differs from the last one logged', () => {
+    assert.equal(shouldLogScreenNow('active', '/conversation/[id]', '/feed'), true);
+  });
+  it('does not log a screen already logged (coming back to the same screen)', () => {
+    assert.equal(shouldLogScreenNow('active', '/feed', '/feed'), false);
+  });
+  it('does nothing without a current screen', () => {
+    assert.equal(shouldLogScreenNow('active', null, null), false);
   });
 });

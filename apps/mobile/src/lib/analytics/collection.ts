@@ -60,3 +60,13 @@ export function shouldDeleteUnsentReports(enabledNow: boolean, wasEnabled: boole
 export function applyOrder(enabledNow: boolean): Array<'user' | 'collection'> {
   return enabledNow ? ['collection', 'user'] : ['user', 'collection'];
 }
+
+/**
+ * Whether the current screen's `screen_view` goes out now. iOS refuses one while the app isn't active
+ * ("Cannot log screen view event when the app is not active"), which is what a deep link, push tap or
+ * share does when it opens a screen as the app returns from the background. So a screen reached then waits,
+ * and is logged when the app becomes active. A screen already logged (`lastLogged`) is never logged twice.
+ */
+export function shouldLogScreenNow(appState: string, current: string | null, lastLogged: string | null): boolean {
+  return appState === 'active' && current !== null && current !== lastLogged;
+}

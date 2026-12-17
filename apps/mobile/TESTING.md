@@ -1237,6 +1237,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 - [ ] Account → "Share usage and crash reports" is **on** for a fresh install; its text promises no name, messages or photos
 - [ ] Sign in → DebugView shows `login` (`method: email`) and `screen_view` for each screen as you move (`/feed`, `/post/[id]`, `/account`: a pattern, never a real id)
+- [ ] iPhone: open a conversation from a push/deep link while the app is in the background, then DebugView shows its screen_view.
 - [ ] Sign up a new account → `sign_up`, `onboarding_step_viewed` for each step, `onboarding_completed`, `email_verified` after verifying. A wrong password → `auth_failed` (`reason: wrong_credentials`), and nothing with the email in it
 - [ ] Create a post: text only → `post_created` (`media_type: none`); with a photo, a GIF and a video → `post_created` (`mixed`), then `post_upload_completed` with `duration_ms`; turn off Wi-Fi mid-upload → `post_upload_failed` (`will_retry: true`)
 - [ ] Attach: camera photo, library GIF, a recorded clip → `media_attached` (source and type); in a conversation, a GIF or sticker from the Android keyboard → `media_attached` (`surface: message`, `source: keyboard`), and an image pasted on iPhone (and Android) → `source: paste`; an image skipped for size or the photo limit sends no `media_attached`; a file over 10 MB, a recording to 3 minutes, a sixth file → `media_refused` (`too_large`, `too_long`, `too_many`)
