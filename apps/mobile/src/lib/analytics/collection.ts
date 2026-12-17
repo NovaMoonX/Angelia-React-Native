@@ -51,3 +51,12 @@ export function parseShareReports(stored: string | null | undefined): boolean {
 export function shouldDeleteUnsentReports(enabledNow: boolean, wasEnabled: boolean | null): boolean {
   return !enabledNow || wasEnabled !== true;
 }
+
+/**
+ * The order `apply()` takes to switch collection to `enabledNow`. The user id goes first when turning
+ * off: once an SDK is disabled it ignores `setUserId(null)` ("Analytics is disabled. User property not
+ * removed"), so the id would stay on the device. Turning on, collection comes first so the id is kept.
+ */
+export function applyOrder(enabledNow: boolean): Array<'user' | 'collection'> {
+  return enabledNow ? ['collection', 'user'] : ['user', 'collection'];
+}

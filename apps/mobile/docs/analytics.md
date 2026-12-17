@@ -117,7 +117,7 @@ The dev client has to be started on a **device or simulator you drive yourself**
 
 **Share usage and crash reports** is in Settings (Account) and on the About screen (so it can be turned off before there is an account). It is on by default and stored on the device only (`SHARE_REPORTS_KEY` in `src/models/constants.ts`, never sent to us). It turns off Analytics and Crashlytics together:
 
-- Off: the app calls `setAnalyticsCollectionEnabled(false)` and `setCrashlyticsCollectionEnabled(false)`, clears the user id, deletes any crash reports waiting on the device, and `track()` and screen views do nothing. Nothing more is sent from then on, including after a restart. If the choice can't be stored, the switch goes back and says so.
+- Off: the app calls `setAnalyticsCollectionEnabled(false)` and `setCrashlyticsCollectionEnabled(false)`, clears the user id (first, while collection is still on: a disabled SDK ignores the clear, see `applyOrder` in `collection.ts`), deletes any crash reports waiting on the device, and `track()` and screen views do nothing. Nothing more is sent from then on, including after a restart. If the choice can't be stored, the switch goes back and says so.
 - On: collection resumes and the signed-in user id is set again. Crash reports written while it was off are deleted first, so they never upload.
 
 Collection is also off, whatever the switch says:

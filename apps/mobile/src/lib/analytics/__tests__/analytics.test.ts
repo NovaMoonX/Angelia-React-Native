@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EVENTS, EVENT_NAMES, type ParamSpec } from '../events';
 import { MAX_PARAMS, createTrack, routePatternFromSegments, sanitizeEvent, type LoggedParams } from '../track';
-import { parseShareReports, resolveCollectionEnabled, shouldDeleteUnsentReports } from '../collection';
+import { applyOrder, parseShareReports, resolveCollectionEnabled, shouldDeleteUnsentReports } from '../collection';
 import { ERROR_LABELS, scrubbedError, stackFramesOnly } from '../scrub';
 import { attachMediaType, authFailureReason, countByKind, postMediaType, pushTypeFor } from '../helpers';
 
@@ -242,6 +242,15 @@ describe('shouldDeleteUnsentReports', () => {
   });
   it('keeps reports while collection stays on (a crash from an opted-in session is sent)', () => {
     assert.equal(shouldDeleteUnsentReports(true, true), false);
+  });
+});
+
+describe('applyOrder', () => {
+  it('clears the user id before turning collection off (a disabled SDK ignores the clear)', () => {
+    assert.deepEqual(applyOrder(false), ['user', 'collection']);
+  });
+  it('turns collection on before setting the user id', () => {
+    assert.deepEqual(applyOrder(true), ['collection', 'user']);
   });
 });
 

@@ -29,7 +29,7 @@ import {
 } from '@react-native-firebase/crashlytics';
 import { USE_FIREBASE_EMULATORS } from '@/services/firebase/emulators';
 import { APP_VERSION, DEMO_MODE_KEY, SHARE_REPORTS_KEY } from '@/models/constants';
-import { parseShareReports, resolveCollectionEnabled, shouldDeleteUnsentReports } from './collection';
+import { applyOrder, parseShareReports, resolveCollectionEnabled, shouldDeleteUnsentReports } from './collection';
 import { scrubbedError, type ErrorLabel } from './scrub';
 import { createTrack, type LoggedParams } from './track';
 
@@ -163,6 +163,14 @@ async function doApply(): Promise<void> {
   const target = computeEnabled();
   enabled = target;
 
+  // Turning off clears the user id first: a disabled SDK ignores the clear (see applyOrder).
+  for (const part of applyOrder(target)) {
+    if (part === 'user') await applyUser();
+    else await applyCollection(target);
+  }
+}
+
+async function applyCollection(target: boolean): Promise<void> {
   const holder: { module?: ReturnType<typeof getCrashlytics> } = {};
   await step('Crashlytics module', () => {
     holder.module = crashlytics();
@@ -193,11 +201,10 @@ async function doApply(): Promise<void> {
   }
 
   await step('Analytics collection', () => setAnalyticsCollectionEnabled(getAnalytics(), target));
-  await applyUser();
 }
 
 async function applyUser(): Promise<void> {
-  // setUserId(null) clears it; while collection is off nothing keeps the id.
+  // setUserId(null) clears it. Callers clear while collection is still on (doApply), or the SDK ignores it.
   const uid = enabled ? currentUid : null;
   await step('Analytics user id', () => setAnalyticsUserId(getAnalytics(), uid));
   // Crashlytics has no "clear": an empty id is how its docs reset it.
