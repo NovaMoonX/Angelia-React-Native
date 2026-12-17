@@ -2,10 +2,11 @@
 
 The one place that says what personal data Angelia sends where, and the answers to paste into the store privacy forms. Kept in step with the [privacy policy page](../../apps/web/src/screens/PrivacyPolicy.tsx) (live at https://angelia.moondreams.dev/privacy-policy) and [`APP_STORE_LISTING.txt`](../../APP_STORE_LISTING.txt).
 
-**Last reviewed: 2026-12-13** (against `main` plus `origin/feature/gif-reactions`, which adds KLIPY and is not released yet, and `feature/analytics-crash-reporting`, which adds Firebase Analytics and Crashlytics and is not released yet; owner's answers to the open questions recorded under Decisions).
+**Last reviewed: 2026-12-17** (against `main` plus `origin/feature/gif-reactions`, which adds KLIPY and is not released yet, and `feature/analytics-crash-reporting`, which adds Firebase Analytics and Crashlytics and is not released yet; owner's answers to the open questions recorded under Decisions).
 
 ## Changelog
 
+- 2026-12-17: policy effective date bumped to December 17, 2026, the day the analytics and GIF changes merge (the policy text changed on 2026-12-13 but the date stayed on the day it was drafted). No text or store answer changes.
 - 2026-12-13: account deletion in the app (`feature/account-deletion-request`). People request deletion in Account > Delete account and we delete within 14 days (the web Data Deletion page and policy section 8 now say so). The Play "request deletion" answer below names the in-app path. No new data type or third party: the request is a document with the uid, platform and app version, kept as our record.
 - 2026-12-13: policy page: GIF reactions store KLIPY's ID, slug and size only, no media links (the page said "ID and web addresses"). The table already says "chosen GIF"; no store answer changes.
 - 2026-12-13: Firebase Analytics and Crashlytics added (`feature/analytics-crash-reporting`, ships in 1.0.11): services table, Apple Usage Data and Diagnostics, Play App activity and App info and performance, the policy's "Usage data and crash reports" paragraph. The unused iOS location prompt is removed in the same build.

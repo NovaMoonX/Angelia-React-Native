@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { AngeliaLogo } from '@components/AngeliaLogo';
 
-const EFFECTIVE_DATE = 'December 13, 2026';
+const EFFECTIVE_DATE = 'December 17, 2026';
 const CONTACT_EMAIL = 'angelia-support@moondreams.dev';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
