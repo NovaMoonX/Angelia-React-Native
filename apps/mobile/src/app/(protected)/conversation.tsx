@@ -494,7 +494,7 @@ export default function ConversationScreen() {
           onOpenActions={() => messageActionsRef.current.openActions(item.message)}
           onAvatarPress={() => setProfileUserId(item.message.authorId)}
           onToggleReaction={(emoji) => {
-            void messageActionsRef.current.toggleReaction(item.message, emoji);
+            void messageActionsRef.current.toggleReaction(item.message, emoji, 'joined');
           }}
           onAddReaction={(anchor) => messageActionsRef.current.openQuickReactions(item.message, anchor)}
           onOpenMediaReaction={(key) => messageActionsRef.current.openMediaReactionPreview(item.message, key)}
@@ -766,7 +766,7 @@ export default function ConversationScreen() {
         onSelectAction={messageActions.handleSelectAction}
         onSelectReaction={(emoji) => {
           if (messageActions.actionMessage) {
-            void messageActions.toggleReaction(messageActions.actionMessage, emoji);
+            void messageActions.toggleReaction(messageActions.actionMessage, emoji, 'quick');
           }
         }}
         onOpenReactionPicker={() => {
@@ -811,7 +811,7 @@ export default function ConversationScreen() {
           && messageActions.isMediaReactionPending(mediaReactionPendingKey(previewedMediaReaction.message.id, previewedMediaReaction.group.key))}
         onToggle={() => {
           if (previewedMediaReaction) {
-            void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction);
+            void messageActions.toggleMediaReaction(previewedMediaReaction.message, previewedMediaReaction.group.reaction, 'joined');
           }
         }}
       />

@@ -379,7 +379,7 @@ export default function PrivateNoteThreadScreen() {
                 onOpenActions={() => messageActions.openActions(item.message)}
                 onAvatarPress={() => setProfileUserId(item.message.authorId)}
                 onToggleReaction={(emoji) => {
-                  void messageActions.toggleReaction(item.message, emoji);
+                  void messageActions.toggleReaction(item.message, emoji, 'joined');
                 }}
                 onAddReaction={(anchor) => messageActions.openQuickReactions(item.message, anchor)}
                 onRemoveImage={(image) => {
@@ -496,7 +496,7 @@ export default function PrivateNoteThreadScreen() {
         onSelectAction={messageActions.handleSelectAction}
         onSelectReaction={(emoji) => {
           if (messageActions.actionMessage) {
-            void messageActions.toggleReaction(messageActions.actionMessage, emoji);
+            void messageActions.toggleReaction(messageActions.actionMessage, emoji, 'quick');
           }
         }}
         onOpenReactionPicker={() => {

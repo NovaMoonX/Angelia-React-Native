@@ -574,7 +574,7 @@ export default function PostDetailScreen() {
 	};
 
 	// "React with this GIF" / "Remove my reaction" in a GIF's sheet (a tap on the chip opens the sheet), or a GIF picked in the picker.
-	const handleToggleMediaReaction = (gif: MediaReactionChoice, source: 'picker' | 'joined' = 'joined') => {
+	const handleToggleMediaReaction = (gif: MediaReactionChoice, source: 'picker' | 'joined') => {
 		return runMediaReactionToggle(mediaReactionPendingKey(post.id, gif), async () => {
 			try {
 				const result = await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
@@ -997,7 +997,7 @@ export default function PostDetailScreen() {
 				onClose={() => setMediaPreviewKey(null)}
 				pending={previewedMediaReaction != null && isMediaReactionPending(mediaReactionPendingKey(post.id, previewedMediaReaction.key))}
 				onToggle={() => {
-					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction);
+					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction, 'joined');
 				}}
 			/>
 

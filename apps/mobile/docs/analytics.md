@@ -84,6 +84,8 @@ Our rules, tested by `src/lib/analytics/__tests__/analytics.test.ts`:
 6. Run `npx tsx --test src/lib/analytics/__tests__/analytics.test.ts` (it checks names, limits, reserved names and that no param looks like personal data) and verify the event in DebugView (below).
 7. Fill in the PR's "Tracking" section (below).
 
+A param tied to where an action came from (such as `source` on `reaction_added`) is a required argument of the function that tracks it, never a default: a default silently reports the wrong place when a new call site forgets it, and a required one fails `npm run ts:check`.
+
 To use a param value in more than one place, give the app value a mapper in `src/lib/analytics/helpers.ts` (a pure function with a test), as for media types and auth errors.
 
 ## The PR's "Tracking" section

@@ -114,7 +114,7 @@ export function useMessageActions({
   const toggleReaction = useCallback(async (
     message: Message,
     emoji: string,
-    source: 'quick' | 'picker' | 'joined' = 'joined',
+    source: 'quick' | 'picker' | 'joined',
   ) => {
     if (!currentUserId || message.isSystem || !isPersistedMessage(message)) {
       return;
@@ -151,7 +151,7 @@ export function useMessageActions({
   }, [showError, reportIds, context, currentUserId, dispatch]);
 
   /** "React with this GIF" / "Remove my reaction" in a GIF's sheet, or a GIF picked in the picker: adds yours or takes it back. */
-  const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice, source: 'picker' | 'joined' = 'joined') => {
+  const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice, source: 'picker' | 'joined') => {
     if (!currentUserId || context.kind !== 'conversation' || message.isSystem || !isPersistedMessage(message)) {
       return;
     }
@@ -207,7 +207,7 @@ export function useMessageActions({
 
   const handleSelectQuickReaction = useCallback((emoji: string) => {
     if (quickReactionMessage) {
-      void toggleReaction(quickReactionMessage, emoji);
+      void toggleReaction(quickReactionMessage, emoji, 'quick');
     }
   }, [quickReactionMessage, toggleReaction]);
 
