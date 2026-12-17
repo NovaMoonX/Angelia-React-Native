@@ -47,7 +47,14 @@ export default {
 			googleServicesFile: './GoogleService-Info.plist',
 			infoPlist: {
 				ITSAppUsesNonExemptEncryption: false,
-				NSLocationWhenInUseUsageDescription: 'Angelia uses your location to help you connect with people nearby.',
+				// Analytics and Crashlytics wait for the person's choice (Settings > "Share usage and crash reports"):
+				// nothing is collected until the app turns it on (src/lib/analytics). No advertising ID, no ad
+				// storage or personalisation, and screens are reported by route pattern, not by the OS.
+				FIREBASE_ANALYTICS_COLLECTION_ENABLED: false,
+				FirebaseAutomaticScreenReportingEnabled: false,
+				GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_STORAGE: false,
+				GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_USER_DATA: false,
+				GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS: false,
 			},
 		},
 		android: {
@@ -59,6 +66,13 @@ export default {
 			package: 'com.angelia.app',
 			softwareKeyboardLayoutMode: 'pan',
 			googleServicesFile: './google-services.json',
+			// Firebase Analytics (play-services-measurement) adds the advertising-ID permission and the
+			// Privacy Sandbox ad-services ones; we use no ad ID or attribution (docs/analytics.md).
+			blockedPermissions: [
+				'com.google.android.gms.permission.AD_ID',
+				'android.permission.ACCESS_ADSERVICES_AD_ID',
+				'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+			],
 		},
 		web: {
 			output: 'static',
@@ -86,6 +100,8 @@ export default {
 			'./plugins/withFirebaseAppConfigure',
 			'@react-native-firebase/auth',
 			'@react-native-firebase/messaging',
+			'@react-native-firebase/crashlytics',
+			'./plugins/withFirebaseAnalytics',
 			'@react-native-google-signin/google-signin',
 			[
 				'expo-notifications',
@@ -101,7 +117,9 @@ export default {
 						useFrameworks: 'static',
 						forceStaticLinking: [
 							'RNFBApp',
+							'RNFBAnalytics',
 							'RNFBAuth',
+							'RNFBCrashlytics',
 							'RNFBFirestore',
 							'RNFBMessaging',
 							'RNFBStorage',

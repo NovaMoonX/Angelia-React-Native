@@ -32,6 +32,7 @@ import type { AvatarPreset, EmojiSkinTone, UserStatus } from '@/models/types';
 import { SKIN_TONE_OPTIONS, SKIN_TONE_SAMPLE_EMOJI, applySkinTone } from '@/lib/emoji/skinTone';
 import { SKIN_TONE_SAMPLE_OFFSET } from '@/components/skinToneSample';
 import { formatExactExpiry } from '@/lib/timeUtils';
+import { ShareReportsSwitch } from '@/components/ShareReportsSwitch';
 import { openPrivacyPolicy } from '@/lib/privacyPolicy';
 
 interface AccountTabProps {
@@ -392,6 +393,8 @@ export function AccountTab({ onDeletionRequested }: AccountTabProps) {
           })}
         </View>
       </Card>
+
+      <ShareReportsSwitch />
 
       <Separator style={{ marginVertical: 16 }} />
       <View style={styles.bottomSection}>

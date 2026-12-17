@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useAppDispatch } from '@/store/hooks';
 import { useActionModal } from '@/hooks/useActionModal';
 import { useShowError } from '@/hooks/useShowError';
+import { track } from '@/lib/analytics/analytics';
 import {
   deleteConversationMessage,
   removeConversationMessageImage,
@@ -110,10 +111,16 @@ export function useMessageActions({
     setQuickReaction(null);
   }, []);
 
-  const toggleReaction = useCallback(async (message: Message, emoji: string) => {
+  const toggleReaction = useCallback(async (
+    message: Message,
+    emoji: string,
+    source: 'quick' | 'picker' | 'joined',
+  ) => {
     if (!currentUserId || message.isSystem || !isPersistedMessage(message)) {
       return;
     }
+    // Toggling an emoji you already used removes it; only an added reaction counts.
+    const isAdding = !(message.reactions?.[emoji] ?? []).includes(currentUserId);
 
     try {
       if (context.kind === 'conversation') {
@@ -124,6 +131,7 @@ export function useMessageActions({
             emoji,
           }),
         ).unwrap();
+        if (isAdding) track('reaction_added', { target: 'message', kind: 'emoji', source });
         return;
       }
 
@@ -135,6 +143,7 @@ export function useMessageActions({
           emoji,
         }),
       ).unwrap();
+      if (isAdding) track('reaction_added', { target: 'message', kind: 'emoji', source });
     } catch (err) {
       if (isReactionInProgressRejection(err)) return;
       showError({ action: 'update your reaction', error: err, context: { ...reportIds(message), emoji } });
@@ -142,15 +151,18 @@ export function useMessageActions({
   }, [showError, reportIds, context, currentUserId, dispatch]);
 
   /** "React with this GIF" / "Remove my reaction" in a GIF's sheet, or a GIF picked in the picker: adds yours or takes it back. */
-  const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice) => {
+  const toggleMediaReaction = useCallback(async (message: Message, gif: MediaReactionChoice, source: 'picker' | 'joined') => {
     if (!currentUserId || context.kind !== 'conversation' || message.isSystem || !isPersistedMessage(message)) {
       return;
     }
+    // Toggling a GIF you already used takes it back; only an added reaction counts.
+    const isAdding = !message.mediaReactions?.[currentUserId]?.[buildMediaReactionKey(gif.source, gif.providerId)];
     await runMediaReactionToggle(mediaReactionPendingKey(message.id, gif), async () => {
       try {
         await dispatch(
           toggleConversationMessageMediaReaction({ postId: context.postId, messageId: message.id, gif }),
         ).unwrap();
+        if (isAdding) track('reaction_added', { target: 'message', kind: 'gif', source });
       } catch (err) {
         if (isReactionInProgressRejection(err)) return;
         showError({ action: 'update your GIF reaction', error: err, context: { ...reportIds(message), gif: gif.providerId } });
@@ -170,7 +182,7 @@ export function useMessageActions({
     if (target.mediaReactions?.[currentUserId]?.[key]) {
       return;
     }
-    void toggleMediaReaction(target, toMediaReactionChoice(gif));
+    void toggleMediaReaction(target, toMediaReactionChoice(gif), 'picker');
   }, [currentUserId, emojiPickerMessage, toggleMediaReaction]);
 
   const openMediaReactionPreview = useCallback((message: Message, key: string) => {
@@ -189,13 +201,13 @@ export function useMessageActions({
     if (!target) {
       return;
     }
-    void toggleReaction(target, emoji);
+    void toggleReaction(target, emoji, emojiPickerMessage ? 'picker' : 'quick');
     setEmojiPickerMessage(null);
   }, [actionMessage, emojiPickerMessage, toggleReaction]);
 
   const handleSelectQuickReaction = useCallback((emoji: string) => {
     if (quickReactionMessage) {
-      void toggleReaction(quickReactionMessage, emoji);
+      void toggleReaction(quickReactionMessage, emoji, 'quick');
     }
   }, [quickReactionMessage, toggleReaction]);
 

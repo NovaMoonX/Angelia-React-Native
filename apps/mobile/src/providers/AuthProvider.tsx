@@ -21,9 +21,10 @@ import { messageDrafts } from '@/lib/drafts';
 import { allowRecentGifSearches, clearRecentGifSearches } from '@/lib/gif/recentSearchStorage';
 import { clearKeyboardImageFiles } from '@/lib/message/keyboardImageFiles';
 import type { User } from '@/models/types';
-import { DEBUG_DETAILS_ANSWER_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
+import { setAnalyticsDemoSource, setAnalyticsUser, track } from '@/lib/analytics/analytics';
+import { authFailureReason } from '@/lib/analytics/helpers';
+import { DEBUG_DETAILS_ANSWER_KEY, DEMO_MODE_KEY, FEED_LAST_SEEN_TIMESTAMP_KEY, FEED_SEEN_POST_IDS_KEY } from '@/models/constants';
 
-const DEMO_MODE_KEY = '@angelia/demo_mode';
 /** Maximum time (ms) to wait for a Firestore profile fetch before giving up. */
 const PROFILE_FETCH_TIMEOUT_MS = 8000;
 
@@ -123,6 +124,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Signed out: the previous account's pushes and badge don't belong on screen.
         void clearAllPresentedNotifications();
       }
+      // Events and crashes are linked to the Firebase uid while signed in, and unlinked on sign-out.
+      setAnalyticsUser(user?.uid ?? null);
       setFirebaseUser(user);
       setLoading(false);
     });
@@ -130,13 +133,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [dispatch]);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const result = await signInWithEmailAndPassword(getAuth(), email, password);
-    return result.user;
+    try {
+      const result = await signInWithEmailAndPassword(getAuth(), email, password);
+      track('login', { method: 'email' });
+      return result.user;
+    } catch (err) {
+      track('auth_failed', { action: 'login', method: 'email', reason: authFailureReason(err) });
+      throw err;
+    }
   }, []);
 
   const signUp = useCallback(async (email: string, password: string) => {
-    const result = await createUserWithEmailAndPassword(getAuth(), email, password);
-    return result.user;
+    try {
+      const result = await createUserWithEmailAndPassword(getAuth(), email, password);
+      track('sign_up', { method: 'email' });
+      return result.user;
+    } catch (err) {
+      track('auth_failed', { action: 'sign_up', method: 'email', reason: authFailureReason(err) });
+      throw err;
+    }
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
@@ -149,6 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!idToken) throw new Error('Google sign-in failed — no ID token');
     const googleCredential = GoogleAuthProvider.credential(idToken);
     const result = await signInWithCredential(getAuth(), googleCredential);
+    track(result.additionalUserInfo?.isNewUser ? 'sign_up' : 'login', { method: 'google' });
     return result.user;
   }, []);
 
@@ -165,6 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ...(uid ? [DEBUG_DETAILS_ANSWER_KEY(uid)] : []),
     ]);
     setIsDemoMode(false);
+    setAnalyticsDemoSource('storage', false);
   }, []);
 
   const handleSendVerificationEmail = useCallback(async () => {
@@ -177,11 +194,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const enterDemo = useCallback(async () => {
     setIsDemoMode(true);
+    setAnalyticsDemoSource('storage', true);
     await AsyncStorage.setItem(DEMO_MODE_KEY, 'true');
   }, []);
 
   const exitDemo = useCallback(async () => {
     setIsDemoMode(false);
+    setAnalyticsDemoSource('storage', false);
     await AsyncStorage.removeItem(DEMO_MODE_KEY);
   }, []);
 

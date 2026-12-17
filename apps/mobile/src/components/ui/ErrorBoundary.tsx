@@ -1,4 +1,5 @@
 import React from 'react';
+import { reportError as reportCrash, track } from '@/lib/analytics/analytics';
 
 interface Props {
   /**
@@ -28,6 +29,13 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary caught:', error, errorInfo);
+    // Crashlytics and the usage event first, then the debug report (#130) from the caller's onError.
+    try {
+      reportCrash(error, 'error_boundary');
+      track('error_screen_shown', { kind: 'error_boundary' });
+    } catch {
+      // Reporting must never be what breaks the crash screen.
+    }
     try {
       const reportId = this.props.onError?.(error, errorInfo) ?? null;
       if (reportId) this.setState({ reportId });

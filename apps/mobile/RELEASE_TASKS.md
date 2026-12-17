@@ -22,9 +22,18 @@ Source of truth: [docs/store/PRIVACY_AND_DATA_DISCLOSURES.md](../../docs/store/P
   4. Tick this item with the date, and note the date under "Last reviewed" in `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md`.
   5. ~~Answer the five open questions~~ Answered 2026-12-13 (Decisions in the disclosures file).
 
+- [ ] **Usage and crash reports (Firebase Analytics, Crashlytics): re-submit the store privacy answers, when 1.0.11 is live.** The privacy policy page describes it from the merge to `main` (the website deploys on merge, a few days before the app ships it).
+  1. Apple: App Store Connect → Apps → Angelia → App Privacy → Edit. Add **Usage Data → Product Interaction**, **Diagnostics → Crash Data** and **Diagnostics → Performance Data**: each linked to the user, **not** used for tracking, purposes Analytics and App Functionality. Add Analytics as a purpose to **User ID** and **Device ID**. Publish. "Does this app track you" stays No (no advertising ID). Takes effect with the next version you submit for review.
+  2. Google: Play Console → Angelia → Policy and programs → App content → Data safety → Manage. Add **App activity → App interactions** and **App info and performance → Crash logs and Diagnostics**: collected, **not shared**, **optional** (the in-app switch), purpose Analytics (and App functionality for crash logs). Add Analytics as a purpose to **User IDs** and **Device or other IDs**. Also Play Console → App content → **Advertising ID** → **No** (the app declares no advertising ID use; the `AD_ID` and ad-services permissions are removed). Save, and send for review with the release.
+  3. Tick this item with the date, and note the date under "Last reviewed" in `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md`.
 - [ ] **Account deletion in the app: update the Play answer, once the update is live.** Play Console → Angelia → Policy and programs → App content → Data safety → Manage → "Data deletion": say users can request deletion **in the app and on the web**, with the URL `https://angelia.moondreams.dev/data-deletion` (it now says so). No data type changes; Apple needs nothing beyond the update (the Delete account row is in the app). Tick this with the date.
 
 ## One-time production tasks
+
+- [x] **Usage and crash reports: Google Analytics is on for the Firebase project.** Confirmed by the owner 2026-12-14. The `IS_ANALYTICS_ENABLED` key in `GoogleService-Info.plist` reads `false`, but current Firebase SDKs ignore it; analytics follows the project's Google Analytics link. No new app files are needed. If the app files ever do change, `npm run release:refresh-firebase-files` puts them in `apps/mobile`, EAS and the CI secrets in one go.
+- [ ] **Usage and crash reports: first-build check (lead, no owner step).** On the first 1.0.11 build, confirm events arrive in DebugView (`npm run start:analytics`, see docs/analytics.md) and that a test crash reaches Crashlytics with its fixed label.
+
+- [ ] **Usage and crash reports: after 1.0.11 is on phones.** Analytics → Admin → Data settings → Data retention: 14 months. Admin → Custom definitions → create event-scoped dimensions for the params worth slicing by: `media_type`, `source`, `reason`, `via`, `outcome`, `step`, `kind`, `target`, `circle_kind`, `origin`, `notification_type`, `method`. Crashlytics: open the dashboard once a first report has arrived and finish its setup prompt.
 
 - [x] **#84: backfill the circle invite previews.** Done 2026-12-11: 49 circles, 31 previews written, 18 Daily circles skipped. Function deleted; code removed in #98.
 

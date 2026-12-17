@@ -60,6 +60,7 @@ import { buildMediaReactionKey, getMediaReactionGroups, type MediaReactionChoice
 import { KEYBOARD_VERTICAL_OFFSET, KEYBOARD_BEHAVIOR } from '@/constants/layout';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { updatePostReactions, removePostReactionEmojiForUser, deletePostAction, togglePostMediaReaction } from '@/store/actions/postActions';
+import { track } from '@/lib/analytics/analytics';
 import { markUserInboxReadForPost, subscribeToMessages } from '@/services/firebase/firestore';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { CircleJoinSuggestionsModal } from '@/components/CircleJoinSuggestionsModal';
@@ -445,6 +446,7 @@ export default function PostDetailScreen() {
 						inviteCode: suggestedChannel.inviteCode ?? '',
 						channelOwnerId: suggestedChannel.ownerId,
 						message: '',
+						via: 'post_suggestion',
 					}),
 				).unwrap();
 				await markCircleSuggestionsSeen([suggestedChannel.id]);
@@ -547,7 +549,7 @@ export default function PostDetailScreen() {
 		return base;
 	})();
 
-	const handleReaction = async (emoji: string) => {
+	const handleReaction = async (emoji: string, source: 'quick' | 'picker' | 'joined') => {
 		// Prevent adding the same reaction twice
 		const alreadyReactedWithEmoji = post.reactions.some((r) => r.userId === currentUser.id && r.emoji === emoji);
 		if (alreadyReactedWithEmoji) return;
@@ -565,16 +567,18 @@ export default function PostDetailScreen() {
 
 		try {
 			await dispatch(updatePostReactions({ postId: post.id, newReaction })).unwrap();
+			track('reaction_added', { target: 'post', kind: 'emoji', source });
 		} catch (err) {
 			showError({ action: 'add your reaction', error: err, context: { postId: post.id } });
 		}
 	};
 
 	// "React with this GIF" / "Remove my reaction" in a GIF's sheet (a tap on the chip opens the sheet), or a GIF picked in the picker.
-	const handleToggleMediaReaction = (gif: MediaReactionChoice) => {
+	const handleToggleMediaReaction = (gif: MediaReactionChoice, source: 'picker' | 'joined') => {
 		return runMediaReactionToggle(mediaReactionPendingKey(post.id, gif), async () => {
 			try {
-				await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
+				const result = await dispatch(togglePostMediaReaction({ postId: post.id, gif })).unwrap();
+				if (result.added) track('reaction_added', { target: 'post', kind: 'gif', source });
 			} catch (err) {
 				if (isReactionInProgressRejection(err)) return;
 				showError({ action: 'update your reaction', error: err, context: { postId: post.id } });
@@ -587,7 +591,7 @@ export default function PostDetailScreen() {
 		setEmojiPickerVisible(false);
 		const key = buildMediaReactionKey(gif.source, gif.providerId);
 		if (post.mediaReactions?.[currentUser.id]?.[key]) return;
-		void handleToggleMediaReaction(toMediaReactionChoice(gif));
+		void handleToggleMediaReaction(toMediaReactionChoice(gif), 'picker');
 	};
 
 	const mediaReactionGroups = getMediaReactionGroups(post.mediaReactions, currentUser.id, fixtureGifsAllowed);
@@ -604,7 +608,7 @@ export default function PostDetailScreen() {
 			return;
 		}
 		// Joining someone's 👍🏿 adds 👍 in your own tone.
-		await handleReaction(applySkinTone(group.emoji, emojiSkinTone));
+		await handleReaction(applySkinTone(group.emoji, emojiSkinTone), 'joined');
 	};
 
 	const handleRemoveSingleEmojiReaction = async (emoji: string) => {
@@ -829,7 +833,7 @@ export default function PostDetailScreen() {
 				<ReactionPill
 					emojis={suggestedReactionEmojis}
 					onSelect={(emoji) => {
-						void handleReaction(emoji);
+						void handleReaction(emoji, 'quick');
 					}}
 					onOpenGifPicker={() => {
 						setEmojiPickerTab('gif');
@@ -977,7 +981,7 @@ export default function PostDetailScreen() {
 			<EmojiPicker
 				visible={emojiPickerVisible}
 				onSelect={(emoji) => {
-					handleReaction(emoji);
+					handleReaction(emoji, 'picker');
 					setEmojiPickerVisible(false);
 				}}
 				onSelectGif={handleSelectGif}
@@ -993,7 +997,7 @@ export default function PostDetailScreen() {
 				onClose={() => setMediaPreviewKey(null)}
 				pending={previewedMediaReaction != null && isMediaReactionPending(mediaReactionPendingKey(post.id, previewedMediaReaction.key))}
 				onToggle={() => {
-					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction);
+					if (previewedMediaReaction) void handleToggleMediaReaction(previewedMediaReaction.reaction, 'joined');
 				}}
 			/>
 

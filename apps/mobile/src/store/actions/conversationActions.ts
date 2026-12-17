@@ -41,9 +41,11 @@ import {
   validateMessageContent,
 } from '@/lib/message/messageImageUpload';
 import { deleteMessageImages } from '@/services/firebase/storage';
+import { isGifMimeType } from '@/lib/media/gif';
 import { deleteKeyboardImageFiles } from '@/lib/message/keyboardImageFiles';
 import { resolveMessageLineage } from '@/lib/conversation/threadLineage';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
 import { userFacing } from '@/lib/errors/friendlyError';
 import { rejectWithError } from '@/lib/errors/rejectWithError';
 import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
@@ -193,6 +195,13 @@ export const sendMessage = createAsyncThunk(
         createAppNotification(messageNotification).catch(() => {});
       }
 
+      track('reply_sent', {
+        surface: 'conversation',
+        is_reply: parentId !== null,
+        starts_conversation: shouldSendJoinMessage,
+        image_count: pendingImages.length,
+        has_gif: pendingImages.some((image) => isGifMimeType(image.mimeType)),
+      });
       return sentMessage;
     } catch (err) {
       dispatch(removeMessageOptimistic({ postId, messageId }));

@@ -45,6 +45,7 @@ import { toMediaReactionChoice, type GifResult } from '@/lib/gif/klipy';
 import { formatTimeRemaining } from '@/lib/timeUtils';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { updatePostReactions, togglePostMediaReaction } from '@/store/actions/postActions';
+import { track } from '@/lib/analytics/analytics';
 import { saveStatus, clearStatus } from '@/store/actions/userActions';
 import { completeTask } from '@/store/actions/taskActions';
 import {
@@ -458,7 +459,7 @@ export default function FeedScreen() {
 		setReactionTargetPostId(null);
 	}, []);
 
-	const submitFeedReaction = useCallback(async (postId: string, emoji: string) => {
+	const submitFeedReaction = useCallback(async (postId: string, emoji: string, source: 'quick' | 'picker') => {
 		const userId = currentUser?.id ?? null;
 		if (!userId) return;
 
@@ -483,6 +484,7 @@ export default function FeedScreen() {
 
 		try {
 			await dispatch(updatePostReactions({ postId, newReaction })).unwrap();
+			track('reaction_added', { target: 'post', kind: 'emoji', source });
 			if (showFeedReactionHint) {
 				await markFeedReactionHintUsed();
 			}
@@ -500,7 +502,7 @@ export default function FeedScreen() {
 
 	const handleFeedReactionSelectFromPill = useCallback(async (postId: string, emoji: string) => {
 		setActiveReactionPeelPostId(null);
-		await submitFeedReaction(postId, emoji);
+		await submitFeedReaction(postId, emoji, 'quick');
 	}, [submitFeedReaction]);
 
 	const handleFeedReactionSelect = useCallback(async (emoji: string) => {
@@ -510,7 +512,7 @@ export default function FeedScreen() {
 			return;
 		}
 		closeFeedReactionPicker();
-		await submitFeedReaction(targetPostId, emoji);
+		await submitFeedReaction(targetPostId, emoji, 'picker');
 	}, [
 		closeFeedReactionPicker,
 		reactionTargetPostId,
@@ -535,7 +537,8 @@ export default function FeedScreen() {
 		const choice = toMediaReactionChoice(gif);
 		await runMediaReactionToggle(mediaReactionPendingKey(targetPostId, choice), async () => {
 			try {
-				await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: choice })).unwrap();
+				const result = await dispatch(togglePostMediaReaction({ postId: targetPostId, gif: choice })).unwrap();
+				if (result.added) track('reaction_added', { target: 'post', kind: 'gif', source: 'picker' });
 				if (showFeedReactionHint) {
 					await markFeedReactionHintUsed();
 				}
@@ -601,6 +604,7 @@ export default function FeedScreen() {
 		return runMediaReactionToggle(mediaReactionPendingKey(postId, gif), async () => {
 			try {
 				const result = await dispatch(togglePostMediaReaction({ postId, gif })).unwrap();
+				if (result.added) track('reaction_added', { target: 'post', kind: 'gif', source: 'joined' });
 				if (result.added && showFeedReactionHint) {
 					feedHintUsedPendingRef.current = true;
 					void rememberFeedReactionHintUsed();

@@ -17,6 +17,7 @@ import { checkVideo } from '@/lib/media/videoLimits';
 import { isPermissionBlocked } from '@/lib/media/permissionBlocked';
 import { deleteAsync, getInfoAsync } from 'expo-file-system/legacy';
 import { useToast } from '@/hooks/useToast';
+import { trackMediaAttached, trackMediaRefused } from '@/lib/analytics/media';
 import { useShowError } from '@/hooks/useShowError';
 import { MAX_FILES, MAX_VIDEO_SECONDS, VIDEO_TARGET_BITRATE_MBPS } from '@/models/constants';
 
@@ -136,6 +137,7 @@ export default function CameraScreen() {
 	useEffect(() => {
 		if (recording && recordingSeconds >= MAX_VIDEO_SECONDS) {
 			void camera.current?.stopRecording();
+			trackMediaRefused('post', 'too_long', 'video/mp4');
 			addToast({ type: 'info', title: `Video capped at ${MAX_VIDEO_SECONDS}s ⏱️` });
 		}
 	}, [recording, recordingSeconds]);
@@ -258,6 +260,7 @@ export default function CameraScreen() {
 
 			const { uri: compressedUri } = await compressImage(rawUri, 'image/jpeg');
 			const file: MediaFile = { uri: compressedUri, name: `photo-${generateId()}.jpg`, type: 'image/jpeg', caption: null };
+			trackMediaAttached('post', 'camera', [file.type]);
 			const newCount = totalCount + 1;
 			if (newCount >= MAX_FILES) {
 				// Immediately confirm once we hit the limit
@@ -315,6 +318,7 @@ export default function CameraScreen() {
 					thumbnailUri,
 					caption: null,
 				};
+				trackMediaAttached('post', 'camera', [file.type]);
 				const newCount = totalCount + 1;
 				if (newCount >= MAX_FILES) {
 					confirmCaptures(file);

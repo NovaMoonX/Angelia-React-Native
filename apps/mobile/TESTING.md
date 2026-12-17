@@ -1,6 +1,6 @@
 # Testing Guide — 1.0.10
 
-**Branches:** feature/gif-recent-searches (over the air) → feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air) → feature/share-intent → feature/keyboard-gifs  
+**Branches:** feature/gif-recent-searches (over the air) → feature/debug-users-friendly-errors (over the air) → feature/ota-on-resume (over the air) → feature/video-phase-1 (over the air) → fix/keep-image-transparency (over the air) → feature/message-reactions-actions (#87) → … → fix/section-1-core-bug-fixes (#84) → feature/linear-replies → feature/quick-reaction-picker → feature/gif-reactions → feature/message-drafts (over the air) → feature/share-intent → feature/keyboard-gifs → feature/analytics-crash-reporting (store build 1.0.11, not over the air)  
 **Last updated:** December 16, 2026
 
 ---
@@ -11,6 +11,7 @@
 - [ ] Run `npm run env:pull` if this is a fresh clone or env values changed
 - [ ] Rebuild the native app before the first test pass on this branch
 - [ ] **Share-to-Angelia (Feature 24) adds a native package and an iOS share extension.** Re-run `npm install`, then `npm run prebuild:clean` and rebuild both dev clients (`npm run ios`, `npm run android`). Don't commit `ios/` or `android/`. The extension needs a signing team: if Xcode complains, set the team on the `AngeliaShare` target. An older dev client still runs but won't show Angelia in the share sheet
+- [ ] **Analytics and Crashlytics add native packages** (`@react-native-firebase/analytics`, `/crashlytics`) and a new config plugin: run `npm install`, then a **fresh** `npm run prebuild:clean` and a new dev-client or release build on both platforms (an old build crashes or ignores them).
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] **`feature/keyboard-gifs` adds a native module** (`modules/keyboard-image-input`, autolinked): do a fresh native build (`npm run prebuild:clean`, then `npm run android` / `npm run ios`); a JS reload or an older dev build won't show it. Feature 26 needs Gboard on the Android emulator (see its Setup)
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
@@ -33,6 +34,12 @@ Use the iPhone when:
 ---
 
 ## This branch — 1.0.10 scope
+
+**New in `feature/analytics-crash-reporting`** (test these before merge; ships with store build 1.0.11, not over the air):
+
+| # | Feature | Section |
+|---|---|---|
+| 1 | Usage and crash reports (Firebase Analytics + Crashlytics), the Account switch, no ad ID | [Feature 27](#feature-27-usage-and-crash-reports) |
 
 **New in `feature/debug-users-friendly-errors`** (test these before merge):
 
@@ -1222,6 +1229,39 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 
 ---
 
+## Feature 27: Usage and crash reports
+
+**Branch:** feature/analytics-crash-reporting (#114). **Ships with store build 1.0.11, not over the air.** **Devices:** Android + iPhone (DebugView is per device, so do both). Needs a native build with the new packages and the Firebase project's Google Analytics enabled. Standard and steps: `docs/analytics.md`.
+
+**Setup:** the seeded emulators (`npm run emulators`, `npm run seed:reset`), then `npm run start:analytics`: it runs on the emulators and turns collection on for the dev build, so events reach DebugView while the data stays local. Sign in as `alex@angelia.test` / `angelia-fixture` (sign-up steps use a new emulator account). `npm run start:emulators` alone sends nothing. Android: `adb shell setprop debug.firebase.analytics.app com.angelia.app`. iOS simulator: launch with `-FIRAnalyticsDebugEnabled`. Open Firebase console → Analytics → DebugView and pick the device.
+
+- [ ] Account → "Share usage and crash reports" is **on** for a fresh install; its text promises no name, messages or photos
+- [ ] Sign in → DebugView shows `login` (`method: email`) and `screen_view` for each screen as you move (`/feed`, `/post/[id]`, `/account`: a pattern, never a real id)
+- [ ] iPhone: open a conversation from a push/deep link while the app is in the background, then DebugView shows its screen_view.
+- [ ] Sign up a new account → `sign_up`, `onboarding_step_viewed` for each step, `onboarding_completed`, `email_verified` after verifying. A wrong password → `auth_failed` (`reason: wrong_credentials`), and nothing with the email in it
+- [ ] Create a post: text only → `post_created` (`media_type: none`); with a photo, a GIF and a video → `post_created` (`mixed`), then `post_upload_completed` with `duration_ms`; turn off Wi-Fi mid-upload → `post_upload_failed` (`will_retry: true`)
+- [ ] Attach: camera photo, library GIF, a recorded clip → `media_attached` (source and type); in a conversation, a GIF or sticker from the Android keyboard → `media_attached` (`surface: message`, `source: keyboard`), and an image pasted on iPhone (and Android) → `source: paste`; an image skipped for size or the photo limit sends no `media_attached`; a file over 10 MB, a recording to 3 minutes, a sixth file → `media_refused` (`too_large`, `too_long`, `too_many`)
+- [ ] Share a photo into Angelia from the share sheet and post it → `post_created` with `origin: share`; a post from the composer → `origin: composer`
+- [ ] Circles: create a custom Circle → `circle_created`; leave one → `circle_left`; send and answer a join request or invite → `circle_join_requested` (`via`), `circle_join_responded`, `circle_invite_sent`, `circle_invite_responded`
+- [ ] React from the quick row, the full picker and by tapping someone's reaction, on a post and on a message → `reaction_added` with `target`, `kind` (`emoji`) and `source`; pick a GIF in the GIF tab, and join a GIF from its sheet → `reaction_added` with `kind: gif` (`picker` / `joined`), on a post (feed and post detail) and on a message; removing a reaction sends nothing
+- [ ] Reply with text, with a GIF → `reply_sent` (`has_gif`); send a private note → `private_note_sent`
+- [ ] Tap a push notification → `push_opened` with its type; open the update prompt (Firestore `appConfig/mobile` min version above the app's) → `update_prompt_shown`, then `update_prompt_accepted` or `update_prompt_dismissed`
+- [ ] No event has a name, email, text, caption, message or id in any param
+- [ ] Turn the switch **off** → DebugView stops showing events from that device (also after killing and reopening the app), and the device's user id is cleared (the Android log shows no "Analytics is disabled. User property not removed"); turn it **on** → events resume with the user id set again. The switch stays where you left it after a restart
+- [ ] Demo mode ("Try demo" from the home screen, the About screen's "Try Demo Mode" and the sign-in screen's demo link) → only `demo_started`; nothing after it until you leave demo mode, and a test crash while in demo mode does **not** reach Crashlytics. Kill and reopen the app in demo mode → still nothing from launch
+- [ ] About screen (signed out): the "Share usage and crash reports" row on the last step is on, aligned with the buttons above it, and works the same as the Account switch (turn it off before signing up → no events after sign-up)
+- [ ] TalkBack / VoiceOver on the switch (Account and About) reads "Share usage and crash reports, switch, on" (once, not the inner control again), and tapping the text or the card toggles it, as does tapping the switch itself (one toggle per tap)
+- [ ] A crash or error report in Crashlytics has a fixed label as its message (`js_fatal`, `error_boundary` …), never the error's own text, and still has readable stack frames
+- [ ] Against the emulators without the analytics flag (`npm run start:emulators`) → nothing in DebugView
+- [ ] Crashlytics records are dropped in debug builds by design (`firebase.json` is left as is), so a dev client shows no Crashlytics data; non-fatals (`error_boundary`, `js_error`, `unhandled_rejection`) are checked on the first 1.0.11 TestFlight / Play internal build. Events in DebugView are checked with `npm run start:analytics`
+- [ ] Crashlytics: a release-like build, collection on, call `crash()` from a throwaway button → after relaunch the crash shows in the Crashlytics dashboard with `app_version`, `update_id`, `channel` and `platform` keys. With the switch off, a second test crash does **not** arrive
+- [ ] Root crash screen (Feature 15's throwaway `throw`, dev only): the friendly screen shows with its Try again button, `error_screen_shown` (`kind: error_boundary`) appears in DebugView, and a non-fatal `error_boundary` report is in Crashlytics. With the switch off, neither is sent
+- [ ] Android: `adb shell dumpsys package com.angelia.app | grep -i 'AD_ID\|ADSERVICES'` shows no `AD_ID`, `ACCESS_ADSERVICES_AD_ID` or `ACCESS_ADSERVICES_ATTRIBUTION` permission; iOS: no tracking permission prompt ever appears
+
+**Edge cases:** airplane mode (events queue on the device and send later); two quick toggles of the switch; sign out → the next sign-in as someone else shows the new person's user id in DebugView's device details, never the previous one.
+
+---
+
 ## Known Limitations / Notes
 
 - **Share-to-Angelia:** a share held while signed out lives in memory only (lost if the app is killed first). Older app versions don't show Angelia in the share sheet. Details in the feature doc.
@@ -1231,6 +1271,7 @@ Details and the full "When it fails" table: `docs/2026/12/11/VIDEO_PHASE_1.md`.
 - **Video phase 1:** Android gallery and shared originals can still be large until on-device compression ships in 1.0.11 (iOS converts them now); both platforms share one 150 MB cap because the iOS export preset has no fixed bitrate. The Storage rules cap is loose (200 MB) on purpose so 1.0.10's uploads still pass. A background upload that finally fails shows a message but has no "Try again" or "Discard" card yet; those are on the post-creation screen only. The share extension has not adopted the video checks yet.
 - **Inbox migration:** existing AsyncStorage seen state does not backfill. Users may see a one-time badge reset after deploy until new activity arrives.
 - Deploy `firestore.rules`, `firestore.indexes.json`, and Cloud Functions before testing inbox or private-note reply writes.
+- Usage and crash reports ship with store build 1.0.11, not over the air (new native code). A crash before the JavaScript starts on the very first launch after install isn't reported; later launches are.
 - **GIF reactions** (phase 1): posts and conversation messages only (not private-note messages); feed post cards show up to 3 GIF chips and "+N" (post detail shows them all). Needs `EXPO_PUBLIC_KLIPY_API_KEY` in the production EAS environment (`npm run release:set-klipy-key`); without it the GIF tab says GIFs aren't set up.
 - **Debug reports** are kept in memory only (the last 25) and never sent anywhere; a full close or a change of signed-in account empties Error reports. System alerts (video checks) can't hold a Details link: their raw error is in Error reports.
 - Private note threads are flat lists (no nested reply threading like post conversations).

@@ -16,6 +16,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppDispatch } from '@/store/hooks';
 import { enterDemoMode } from '@/store/actions/demoActions';
+import { track } from '@/lib/analytics/analytics';
 
 const SPLASH_TO_ACTIONS_DELAY = 600;
 
@@ -134,6 +135,7 @@ export default function HomeScreen() {
   ]);
 
   const handleTryDemo = async () => {
+    track('demo_started');
     await enterDemo();
     dispatch(enterDemoMode());
     router.replace('/(protected)/feed');

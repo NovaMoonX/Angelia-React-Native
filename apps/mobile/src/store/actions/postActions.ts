@@ -72,6 +72,9 @@ import {
   removeJob,
 } from '@/lib/media/uploadQueue';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
+import { postMediaType } from '@/lib/analytics/helpers';
+import type { EventParams } from '@/lib/analytics/events';
 import { userFacing } from '@/lib/errors/friendlyError';
 import { rejectWithError } from '@/lib/errors/rejectWithError';
 import { REACTION_IN_PROGRESS_MESSAGE } from '@/lib/reaction/reactionInProgress';
@@ -424,6 +427,12 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
     );
 
     dispatch(clearPostUploadProgress({ postId: job.postId }));
+    track('post_upload_completed', {
+      media_type: postMediaType(job.media.map((file) => file.type)),
+      media_count: job.media.length,
+      duration_ms: Date.now() - job.queuedAt,
+      retries: job.retries,
+    });
     await sendPostReadyNotificationFromQueue();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Upload failed';
@@ -433,6 +442,11 @@ async function processSingleQueuedUpload(job: QueuedPostUploadJob, dispatch: Dis
     // without using up a retry. Timeouts and unknown errors do spend one, so a stuck job can't
     // keep the posts behind it waiting forever (the queue also moves a failed job to the back).
     const action = decideAfterUploadFailure(error, job.retries);
+    track('post_upload_failed', {
+      media_type: postMediaType(job.media.map((file) => file.type)),
+      attempt: job.retries + 1,
+      will_retry: action !== 'give-up',
+    });
     dispatch(
       action === 'wait'
         ? setPostUploadWaiting({ postId: job.postId })
@@ -544,10 +558,19 @@ async function handleQueuedPostCreateFailure(
   dispatch(updatePostFields({ postId, data: { status: 'error' } }));
 }
 
+/** Where a post was made, as the analytics catalogue lists it. */
+type PostOrigin = EventParams<'post_created'>['origin'];
+
 export const uploadPost = createAsyncThunk(
   'posts/uploadPost',
   async (
-    { channelId, text, media, tier = 'everyday' }: { channelId: string; text: string; media: MediaFile[]; tier?: PostTier },
+    {
+      channelId,
+      text,
+      media,
+      tier = 'everyday',
+      origin = 'composer',
+    }: { channelId: string; text: string; media: MediaFile[]; tier?: PostTier; origin?: PostOrigin },
     { rejectWithValue, getState, dispatch },
   ) => {
     const state = getState() as RootState;
@@ -599,6 +622,18 @@ export const uploadPost = createAsyncThunk(
       } else {
         await createPost(uploadingPost);
       }
+      track('post_created', {
+        media_type: postMediaType(media.map((file) => file.type)),
+        media_count: media.length,
+        tier,
+        circle_kind: channelIsDaily
+          ? 'daily'
+          : state.channels.connectionChannels.some((c) => c.id === channelId)
+            ? 'connection'
+            : 'custom',
+        origin,
+        has_text: text.trim().length > 0,
+      });
 
       if (!hasMedia) {
         void sendPostNotification(

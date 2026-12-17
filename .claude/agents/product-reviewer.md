@@ -48,3 +48,4 @@ You wear the product manager's hat and judge the app a person meets, not the dif
     - a limit is told before the work where it can be ("Videos can be up to 3 minutes" at pick time, not after a long upload)
 
     The PR body's "When it fails" table must match what you saw. A state you couldn't force goes in Not checked. (Miss: video upload from the gallery was "flaky" with no clear message for large phone videos.)
+11. **What we can learn from it:** the PR's "Tracking" section lists the events (from the catalogue, `src/lib/analytics/events.ts`) that answer this feature's product question (do people find it, finish it, hit its limits and failures?), or says why none. A feature whose success or failure we couldn't tell from the data is a finding; so is an event with no question a decision would turn on (`apps/mobile/docs/analytics.md`).

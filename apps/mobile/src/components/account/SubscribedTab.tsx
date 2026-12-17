@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
+import { track } from '@/lib/analytics/analytics';
 import { Card } from '@/components/ui/Card';
 import { ChannelCard } from '@/components/ChannelCard';
 import { ChannelModal } from '@/components/ChannelModal';
@@ -65,6 +66,7 @@ export function SubscribedTab() {
       await dispatch(
         unsubscribeFromChannel({ channelId, userId: currentUser.id })
       ).unwrap();
+      track('circle_left');
       addToast({ type: 'success', title: 'Unsubscribed' });
     } catch (err) {
       showError({ action: 'leave the Circle', error: err, context: { channelId } });

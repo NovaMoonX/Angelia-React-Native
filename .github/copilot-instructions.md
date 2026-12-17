@@ -286,6 +286,7 @@ Each of those is given as a script to run, where one can be written.
 - `release-process.md` — production release checklist, what happens on each PR event and merge, and how a change ships: pooled until a version bump, or as an over-the-air update (EAS Update) when its PR has the `ota` label (its notes go under "Shipped over the air" in `BETA_UPDATE_NOTES.txt`, not "Current branch highlights")
 - `ota-modals.md` — Firestore-driven feed modals (not EAS Update; that is in `release-process.md`)
 - `design-ux.md` — design rules (alignment first) that the design reviewer measures every visible PR against
+- `analytics.md` — what we track and why, what is never sent (no personal data), how to add an event to the catalogue (`src/lib/analytics/events.ts`), DebugView checks and the opt-out. **Every feature decides what to track while it is built:** events that answer its product question, listed in the PR body's "Tracking" section (or "none, because …"), each added to the catalogue with its question. Anything that turns collection off (demo, opt-out, emulators) reads one source of truth (`resolveCollectionEnabled`) and applies it to the SDKs, not only to `track()`. A crash or error report is data too: record a fixed label as the message, never `err.message`
 
 Update these when release workflow or modal behavior changes.
 
@@ -370,6 +371,7 @@ The top callout area in the Notifications screen is a **release-scoped, one-time
 - An **existing feature is removed or significantly changed** — remove or reword the relevant bullet.
 - The **value proposition or positioning changes** (e.g. new target audience, new differentiator).
 - A **policy URL changes** (privacy policy, data deletion page).
+- The **privacy policy text changes** (any edit to `apps/web/src/screens/PrivacyPolicy.tsx`, not only a new service): bump its `EFFECTIVE_DATE` to the date the PR will merge, in the same PR.
 - A **third-party service, SDK that contacts a server of its own, or new kind of personal data** is added or changed: update the **Privacy** section here, the privacy policy page (`apps/web/src/screens/PrivacyPolicy.tsx`, with its `EFFECTIVE_DATE`) and `docs/store/PRIVACY_AND_DATA_DISCLOSURES.md` (services table, Apple "App Privacy" and Google Play "Data safety" answers, last-reviewed date, changelog) in the same PR, and add an owner item to `apps/mobile/RELEASE_TASKS.md` to re-submit the store privacy answers when any of them changed.
 
 When updating, preserve the casual, warm, and welcoming tone. Write like a friendly teammate explaining the app — avoid corporate or formal language. Lead with the user's problem, not the feature list.

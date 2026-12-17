@@ -1,5 +1,12 @@
 import React, { useEffect } from 'react';
-import { Stack, useGlobalSearchParams, usePathname } from 'expo-router';
+import {
+	ErrorBoundary as DefaultRouteErrorBoundary,
+	Stack,
+	useGlobalSearchParams,
+	usePathname,
+	useSegments,
+	type ErrorBoundaryProps,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -13,11 +20,14 @@ import { ThemeProvider } from '@/providers/ThemeProvider';
 import { ToastProvider } from '@/providers/ToastProvider';
 import { ActionModalProvider } from '@/providers/ActionModalProvider';
 import { AuthProvider } from '@/providers/AuthProvider';
-import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { ErrorBoundary as RenderErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ShareIntentHandler } from '@/components/ShareIntentHandler';
 import { RootCrashScreen } from '@/components/RootCrashScreen';
 import { useTheme } from '@/hooks/useTheme';
 import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
+import { initAnalytics, reportError as reportCrash, track, trackScreen, watchDemoMode } from '@/lib/analytics/analytics';
+import { isTrackedScreen, routePatternFromSegments } from '@/lib/analytics/track';
+import { useAuth } from '@/hooks/useAuth';
 import { startDebugAccess } from '@/lib/debugProfiles/debugAccess';
 import { formatRoute } from '@/lib/errors/errorReport';
 import { reportError, setCurrentRoute } from '@/lib/errors/reportError';
@@ -85,6 +95,36 @@ Notifications.setNotificationHandler({
 	},
 });
 
+/**
+ * Expo Router shows this when a screen throws while rendering. It is the stock error screen, plus a
+ * Crashlytics report (the error is otherwise caught and never reaches the crash handler) and an event.
+ */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+	const { error } = props;
+	useEffect(() => {
+		reportCrash(error, 'error_boundary');
+		track('error_screen_shown', { kind: 'error_boundary' });
+	}, [error]);
+	return <DefaultRouteErrorBoundary {...props} />;
+}
+
+/**
+ * One screen view per route change, by route pattern ("/post/[id]"), never the real path. It renders
+ * nothing, so a route change re-renders only this and not the Stack. Moving between two posts has the
+ * same pattern, so it logs once. The index route ("/") counts only as the signed-out welcome screen;
+ * for a signed-in person it's a splash that redirects to the feed.
+ */
+function ScreenTracker() {
+	const segments = useSegments();
+	const screenPattern = routePatternFromSegments(segments);
+	const { firebaseUser, loading } = useAuth();
+	const signedOut = !loading && !firebaseUser;
+	useEffect(() => {
+		if (isTrackedScreen(screenPattern, signedOut)) trackScreen(screenPattern);
+	}, [screenPattern, signedOut]);
+	return null;
+}
+
 // Whether this account sees error Details (debug users), followed from the first render, outside React.
 startDebugAccess();
 
@@ -121,6 +161,7 @@ function NavigationLayout() {
 	return (
 		<>
 			<StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
+			<ScreenTracker />
 			<RouteTrackerForReports />
 			<ShareIntentHandler />
 			<Stack
@@ -151,6 +192,14 @@ function NavigationLayout() {
 }
 
 export default function RootLayout() {
+	// Reads the person's "Share usage and crash reports" choice and turns collection on or off.
+	useEffect(() => {
+		// Demo mode (however a screen enters it) turns collection off, crashes included.
+		const unwatch = watchDemoMode(store);
+		void initAnalytics();
+		return unwatch;
+	}, []);
+
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
 			{/* Outermost, so the share sheet's files are picked up before anything else mounts. */}
@@ -158,7 +207,7 @@ export default function RootLayout() {
 				<ReduxProvider store={store}>
 					<SafeAreaProvider>
 						<ThemeProvider>
-							<ErrorBoundary
+							<RenderErrorBoundary
 								onError={handleRootCrash}
 								fallback={({ reset, reportId }) => <RootCrashScreen reportId={reportId} onRetry={reset} />}
 							>
@@ -169,7 +218,7 @@ export default function RootLayout() {
 										</AuthProvider>
 									</ActionModalProvider>
 								</ToastProvider>
-							</ErrorBoundary>
+							</RenderErrorBoundary>
 						</ThemeProvider>
 					</SafeAreaProvider>
 				</ReduxProvider>

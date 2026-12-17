@@ -5,6 +5,7 @@ import { createPrivateNote, createAppNotification } from '@/services/firebase/fi
 import { addPrivateNoteOptimistic, removePrivateNoteOptimistic } from '@/store/slices/privateNotesSlice';
 import { generateId } from '@/utils/generateId';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
 import { rejectWithError } from '@/lib/errors/rejectWithError';
 
 /**
@@ -55,6 +56,7 @@ export const sendPrivateNote = createAsyncThunk(
       };
       createAppNotification(notification).catch(() => {});
 
+      track('private_note_sent');
       return note;
     } catch (err) {
       dispatch(removePrivateNoteOptimistic({ postId, noteId: note.id }));

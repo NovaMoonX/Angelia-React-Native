@@ -6,6 +6,7 @@ import { ChannelCard } from '@/components/ChannelCard';
 import { ChannelFormModal } from '@/components/ChannelFormModal';
 import { ChannelModal } from '@/components/ChannelModal';
 import { useToast } from '@/hooks/useToast';
+import { track } from '@/lib/analytics/analytics';
 import { useShowError } from '@/hooks/useShowError';
 import { useTheme } from '@/hooks/useTheme';
 import { useActionModal } from '@/hooks/useActionModal';
@@ -124,6 +125,7 @@ export function MyChannelsTab() {
     const createCustomCircleTaskId = tasks.find((t) => t.type === 'create_custom_circle')?.id ?? null;
     try {
       await dispatch(createCustomChannel(data)).unwrap();
+      track('circle_created', { is_private: data.isPrivate });
       addToast({ type: 'success', title: 'Circle created!' });
       setChannelFormOpen(false);
 

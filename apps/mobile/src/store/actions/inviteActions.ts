@@ -17,6 +17,7 @@ import type {
   JoinChannelRequestNotification,
 } from '@/models/types';
 import { isDemoActive } from './globalActions';
+import { track } from '@/lib/analytics/analytics';
 import { generateId } from '@/utils/generateId';
 import { dismissNotificationsByData } from '@/services/notifications';
 import { userFacing } from '@/lib/errors/friendlyError';
@@ -46,6 +47,7 @@ export const respondToJoinRequest = createAsyncThunk(
       dispatch(updateJoinRequest(updatedRequest));
       // Dismiss the matching FCM push from the host's tray regardless of accept/decline
       dismissNotificationsByData({ type: 'join_channel_request', joinRequestId: request.id });
+      track('circle_join_responded', { outcome: accept ? 'accepted' : 'declined' });
 
       if (accept) {
         const state = getState() as RootState;
@@ -84,11 +86,14 @@ export const sendJoinRequest = createAsyncThunk(
       inviteCode,
       channelOwnerId,
       message,
+      via,
     }: {
       channelId: string;
       inviteCode: string;
       channelOwnerId: string;
       message: string;
+      /** Where the person found the Circle (only used to count which invite route works). */
+      via: 'code' | 'link' | 'post_suggestion';
     },
     { getState, rejectWithValue },
   ) => {
@@ -137,6 +142,7 @@ export const sendJoinRequest = createAsyncThunk(
       // Fire-and-forget — delivery failure must not block the join request
       createAppNotification(notification).catch(() => {});
 
+      track('circle_join_requested', { via });
       return { channelId, message: message.trim() };
     } catch (err) {
       return rejectWithError(err, rejectWithValue);
@@ -162,6 +168,7 @@ export const processPendingInvite = createAsyncThunk(
           inviteCode: channel.inviteCode || '',
           channelOwnerId: channel.ownerId,
           message: '',
+          via: 'link',
         }),
       ).unwrap();
 
@@ -228,6 +235,7 @@ export const sendCustomCircleInvite = createAsyncThunk(
         user.id,
         targetUserId,
       );
+      track('circle_invite_sent');
       return inviteRequest;
     } catch (err) {
       return rejectWithError(err, rejectWithValue);
@@ -259,6 +267,7 @@ export const respondToCircleInviteRequest = createAsyncThunk(
       dispatch(updateCircleInviteRequest(updatedRequest));
       // Dismiss the matching FCM push from the invitee's tray regardless of accept/decline
       dismissNotificationsByData({ type: 'custom_circle_invite', requestId: request.id });
+      track('circle_invite_responded', { outcome: accept ? 'accepted' : 'declined' });
       return updatedRequest;
     } catch (err) {
       return rejectWithError(err, rejectWithValue);

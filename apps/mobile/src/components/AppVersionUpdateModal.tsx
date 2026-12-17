@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -9,6 +9,7 @@ import {
 } from '@/models/constants';
 import type { MobileAppConfig } from '@/services/firebase/firestore';
 import { useTheme } from '@/hooks/useTheme';
+import { track } from '@/lib/analytics/analytics';
 
 type MobilePlatform = 'ios' | 'android';
 
@@ -25,7 +26,22 @@ interface AppVersionUpdateModalProps {
 export function AppVersionUpdateModal({ visible, onClose, mobileConfig, deviceVersion, targetVersion }: AppVersionUpdateModalProps) {
   const { theme } = useTheme();
 
+  // The prompt's own version params: only version strings pass track()'s check, so an unknown target is left out.
+  const versionParams = { current_version: deviceVersion, target_version: targetVersion ?? undefined };
+
+  useEffect(() => {
+    if (visible) track('update_prompt_shown', versionParams);
+    // Once per time the prompt opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  const handleLater = () => {
+    track('update_prompt_dismissed', versionParams);
+    onClose();
+  };
+
   const handleOpenUpdateDestination = async () => {
+    track('update_prompt_accepted', versionParams);
     onClose();
 
     if (CURRENT_PLATFORM === 'ios') {
@@ -56,7 +72,7 @@ export function AppVersionUpdateModal({ visible, onClose, mobileConfig, deviceVe
       title={title}
       footer={
         <View style={styles.footerButtons}>
-          <Button variant='outline' onPress={onClose} style={styles.footerButton}>
+          <Button variant='outline' onPress={handleLater} style={styles.footerButton}>
             Later
           </Button>
           <Button onPress={handleOpenUpdateDestination} style={styles.footerButton}>

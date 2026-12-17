@@ -7,6 +7,7 @@ import {
   type KeyboardImagesEvent,
 } from '../../modules/keyboard-image-input';
 import { useToast } from '@/hooks/useToast';
+import { trackMediaAttached } from '@/lib/analytics/media';
 import { planKeyboardImages } from '@/lib/message/keyboardImages';
 import { MAX_MESSAGE_IMAGES, MAX_MESSAGE_IMAGE_MB } from '@/models/constants';
 import type { PendingMessageImage } from '@/models/types';
@@ -61,6 +62,10 @@ export function useKeyboardImageInput(
         nativeFailed: event.failedCount,
       });
       current.addPending(plan.accepted);
+      // Android keyboard (`keyboard`) or paste (`paste`); only what was added counts.
+      if (plan.accepted.length > 0) {
+        trackMediaAttached('message', event.source, plan.accepted.map((image) => image.mimeType));
+      }
 
       if (plan.skippedForRoom > 0 || (room <= 0 && event.images.length > 0)) {
         toast({

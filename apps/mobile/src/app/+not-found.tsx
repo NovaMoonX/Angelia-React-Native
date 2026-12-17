@@ -4,6 +4,7 @@ import { Stack, useRouter } from 'expo-router';
 import { VersionLine } from '@/components/VersionLine';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
+import { track } from '@/lib/analytics/analytics';
 
 export default function NotFoundScreen() {
   const router = useRouter();
@@ -12,6 +13,10 @@ export default function NotFoundScreen() {
   // Signed in (or in demo): home is the feed. Replacing to '/' would land on the welcome screen,
   // whose own redirect only runs once per mount, so a signed-in person could get stuck there.
   const home = firebaseUser || isDemoMode ? '/(protected)/feed' : '/';
+
+  useEffect(() => {
+    track('error_screen_shown', { kind: 'not_found' });
+  }, []);
 
   useEffect(() => {
     if (authLoading) return undefined;
