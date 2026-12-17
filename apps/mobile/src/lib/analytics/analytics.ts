@@ -171,6 +171,7 @@ function apply(): Promise<void> {
 
 async function doApply(): Promise<void> {
   const target = computeEnabled();
+  const wasEnabled = enabled;
   enabled = target;
 
   // Turning off clears the user id first: a disabled SDK ignores the clear (see applyOrder).
@@ -178,6 +179,10 @@ async function doApply(): Promise<void> {
     if (part === 'user') await applyUser();
     else await applyCollection(target);
   }
+
+  // The screen entered while collection was off was never logged: log it now, so the next view has a real previous screen.
+  // logScreenIfDue does nothing before init (initAnalytics sends what waited) and never repeats a screen already logged.
+  if (target && !wasEnabled) logScreenIfDue();
 }
 
 async function applyCollection(target: boolean): Promise<void> {
