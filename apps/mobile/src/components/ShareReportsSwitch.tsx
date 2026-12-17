@@ -23,9 +23,11 @@ const HINT = 'Helps us fix problems and see what to improve. Never your name, me
 export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps) {
   const { theme } = useTheme();
   const { addToast } = useToast();
-  // The title's `lineHeight: 22` scales with the font scale, so the switch's slot does too, or the
-  // switch drifts off the first line at large text sizes.
+  // The switch's slot is as tall as the title's first line, as laid out, so the switch stays on that
+  // line at any text size. Not `22 * fontScale`: Android 14+ scales large text non-linearly, so that
+  // overshot by about 5dp at font scale 2.0. Until the first layout, the scaled line height is close.
   const { fontScale } = useWindowDimensions();
+  const [firstLineHeight, setFirstLineHeight] = useState<number | null>(null);
   const [shareReports, setShareReports] = useState(true);
   // What the switch shows right now. Every tap flips this, not the value from the render it was
   // handled in, so a fast second tap flips the latest value.
@@ -67,8 +69,16 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
   const body = (
     <>
       <View style={styles.titleRow}>
-        <Text style={[styles.title, { color: theme.foreground }]}>{LABEL}</Text>
-        <View style={[styles.switchSlot, { height: LINE_HEIGHT * fontScale }]}>
+        <Text
+          style={[styles.title, { color: theme.foreground }]}
+          onTextLayout={(event) => {
+            const height = event.nativeEvent.lines[0]?.height;
+            if (height && height !== firstLineHeight) setFirstLineHeight(height);
+          }}
+        >
+          {LABEL}
+        </Text>
+        <View style={[styles.switchSlot, { height: firstLineHeight ?? LINE_HEIGHT * fontScale }]}>
           <Toggle checked={shareReports} onToggle={handleToggle} hiddenFromAccessibility />
         </View>
       </View>
@@ -81,7 +91,8 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
   // The whole card or row is the control: one accessible switch, and a tap anywhere on it toggles.
   // Pressed dims the row to 0.7 like the plain rows in Notification settings. The card keeps full
   // opacity and dims only its content: on Android, opacity on a view with elevation shows the shadow
-  // through as a grey frame around a white rectangle.
+  // through as a grey frame around a white rectangle. The dimmed view composites offscreen, so the
+  // switch dims as one piece instead of its orange track showing through the dimmed thumb.
   return (
     <Pressable
       onPress={handleToggle}
@@ -90,13 +101,16 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
       accessibilityLabel={LABEL}
       accessibilityHint={HINT}
       style={({ pressed }) => (isRow ? [styles.rowPlain, { opacity: pressed ? 0.7 : 1 }] : styles.cardWrap)}
+      needsOffscreenAlphaCompositing={isRow}
     >
       {({ pressed }) =>
         isRow ? (
           body
         ) : (
           <Card style={styles.card}>
-            <View style={[styles.cardContent, { opacity: pressed ? 0.8 : 1 }]}>{body}</View>
+            <View style={[styles.cardContent, { opacity: pressed ? 0.8 : 1 }]} needsOffscreenAlphaCompositing>
+              {body}
+            </View>
           </Card>
         )
       }
@@ -106,7 +120,7 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
 
 const styles = StyleSheet.create({
   // iOS's `Switch` is `alignSelf: 'flex-start'` and ignores a parent's `alignItems: 'center'`, so the
-  // row is top-aligned and `switchSlot` (the title's line height) centres the switch on the first line.
+  // row is top-aligned and `switchSlot` (the title's first line, as laid out) centres the switch on it.
   titleRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',

@@ -109,7 +109,6 @@ export function routePatternFromSegments(segments: readonly string[]): string {
   return `/${parts.join('/')}`;
 }
 
-/** Route patterns that are never reported: "/" is the index route, a splash that redirects on to the real first screen. */
 /**
  * Whether a route pattern is a screen worth a `screen_view`. The index route ("/") is the signed-out
  * welcome screen, but for a signed-in person it's only a splash that redirects to the feed: count it
