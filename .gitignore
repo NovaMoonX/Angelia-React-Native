@@ -51,6 +51,7 @@ apps/mobile/functions/lib
 # generated native folders
 apps/mobile/ios/
 apps/mobile/android/
+apps/mobile/modules/*/android/build/
 
 # root-level ios/ leftover from pre-mono-repo restructure
 ios/
