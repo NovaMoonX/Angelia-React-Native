@@ -36,7 +36,7 @@ Current branch highlights (1.0.10):
 
 Next version highlights (1.0.11):
 - Share photos, GIFs and videos to Angelia from your gallery or any app: pick Angelia in the share sheet and a new post opens with them attached. A post you were already writing is left exactly as it was, and comes back when you finish or cancel the shared one. A shared video that's too big for iPhone to take points you to pick it from your gallery instead, where Angelia makes it smaller. If getting your photos ready takes a moment, a short note says so.
-- Account has a new "Share usage and crash reports" switch, on by default: it helps us fix crashes and see which parts of Angelia are useful, and never includes your name, messages or photos. Turn it off any time and nothing more is sent.
+- Account has a new "Share usage and crash reports" switch (it is also on the last step of the sign-in tour), on by default: it helps us fix crashes and see which parts of Angelia are useful, and never includes your name, messages or photos. Turn it off any time and nothing more is sent.
 
 Shipped over the air (left out of the next What's new):
 Changes that already reached people as an over-the-air update go here, not under "Current branch highlights", each with its version and update number, e.g. "1.0.10+2: ..." (the version as Account shows it: 1.0.10+2 is update 2 of 1.0.10). The version-bump PR writes What's new from "Current branch highlights" only.

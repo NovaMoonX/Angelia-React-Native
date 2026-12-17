@@ -11,7 +11,7 @@
 - [ ] Run `npm run env:pull` if this is a fresh clone or env values changed
 - [ ] Rebuild the native app before the first test pass on this branch
 - [ ] **Share-to-Angelia (Feature 24) adds a native package and an iOS share extension.** Re-run `npm install`, then `npm run prebuild:clean` and rebuild both dev clients (`npm run ios`, `npm run android`). Don't commit `ios/` or `android/`. The extension needs a signing team: if Xcode complains, set the team on the `AngeliaShare` target. An older dev client still runs but won't show Angelia in the share sheet
-- [ ] **Analytics and Crashlytics add native packages** (`@react-native-firebase/analytics`, `/crashlytics`) and a new config plugin: run `npm install`, then a **fresh** `npm run prebuild:clean` and a new dev-client or release build on both platforms (an old build crashes or ignores them). Feature 27 needs the Firebase project to have Google Analytics enabled and both config files re-downloaded (`RELEASE_TASKS.md`)
+- [ ] **Analytics and Crashlytics add native packages** (`@react-native-firebase/analytics`, `/crashlytics`) and a new config plugin: run `npm install`, then a **fresh** `npm run prebuild:clean` and a new dev-client or release build on both platforms (an old build crashes or ignores them).
 - [ ] Android rebuild path: `npm run prebuild:android` then `npm run prod:android`
 - [ ] **`feature/keyboard-gifs` adds a native module** (`modules/keyboard-image-input`, autolinked): do a fresh native build (`npm run prebuild:clean`, then `npm run android` / `npm run ios`); a JS reload or an older dev build won't show it. Feature 26 needs Gboard on the Android emulator (see its Setup)
 - [ ] If you are testing on iPhone too, use a fresh iOS native build before starting that pass
