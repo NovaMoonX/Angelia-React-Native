@@ -27,6 +27,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useCheckForUpdatesOnForeground } from '@/hooks/useCheckForUpdatesOnForeground';
 import { initAnalytics, reportError as reportCrash, track, trackScreen, watchDemoMode } from '@/lib/analytics/analytics';
 import { isTrackedScreen, routePatternFromSegments } from '@/lib/analytics/track';
+import { useAuth } from '@/hooks/useAuth';
 import { startDebugAccess } from '@/lib/debugProfiles/debugAccess';
 import { formatRoute } from '@/lib/errors/errorReport';
 import { reportError, setCurrentRoute } from '@/lib/errors/reportError';
@@ -110,14 +111,17 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 /**
  * One screen view per route change, by route pattern ("/post/[id]"), never the real path. It renders
  * nothing, so a route change re-renders only this and not the Stack. Moving between two posts has the
- * same pattern, so it logs once. The index route ("/", a splash that redirects) is skipped.
+ * same pattern, so it logs once. The index route ("/") counts only as the signed-out welcome screen;
+ * for a signed-in person it's a splash that redirects to the feed.
  */
 function ScreenTracker() {
 	const segments = useSegments();
 	const screenPattern = routePatternFromSegments(segments);
+	const { firebaseUser, loading } = useAuth();
+	const signedOut = !loading && !firebaseUser;
 	useEffect(() => {
-		if (isTrackedScreen(screenPattern)) trackScreen(screenPattern);
-	}, [screenPattern]);
+		if (isTrackedScreen(screenPattern, signedOut)) trackScreen(screenPattern);
+	}, [screenPattern, signedOut]);
 	return null;
 }
 

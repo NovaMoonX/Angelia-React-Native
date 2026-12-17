@@ -110,9 +110,11 @@ export function routePatternFromSegments(segments: readonly string[]): string {
 }
 
 /** Route patterns that are never reported: "/" is the index route, a splash that redirects on to the real first screen. */
-const UNTRACKED_SCREENS: readonly string[] = ['/'];
-
-/** Whether a route pattern is a screen worth a `screen_view`. */
-export function isTrackedScreen(routePattern: string): boolean {
-  return !UNTRACKED_SCREENS.includes(routePattern);
+/**
+ * Whether a route pattern is a screen worth a `screen_view`. The index route ("/") is the signed-out
+ * welcome screen, but for a signed-in person it's only a splash that redirects to the feed: count it
+ * only once auth has settled with nobody signed in.
+ */
+export function isTrackedScreen(routePattern: string, signedOut: boolean): boolean {
+  return routePattern !== '/' || signedOut;
 }

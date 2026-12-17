@@ -170,10 +170,11 @@ describe('routePatternFromSegments', () => {
 });
 
 describe('isTrackedScreen', () => {
-  it('skips the index route, a splash that redirects, and keeps real screens', () => {
-    assert.equal(isTrackedScreen(routePatternFromSegments([])), false);
-    assert.equal(isTrackedScreen('/feed'), true);
-    assert.equal(isTrackedScreen('/post/[id]'), true);
+  it('counts the index route only as the signed-out welcome screen, and every real screen always', () => {
+    assert.equal(isTrackedScreen(routePatternFromSegments([]), false), false);
+    assert.equal(isTrackedScreen(routePatternFromSegments([]), true), true);
+    assert.equal(isTrackedScreen('/feed', false), true);
+    assert.equal(isTrackedScreen('/post/[id]', true), true);
   });
 });
 
