@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Card } from '@/components/ui/Card';
 import { Toggle } from '@/components/ui/Toggle';
 import { useTheme } from '@/hooks/useTheme';
@@ -12,6 +12,7 @@ interface ShareReportsSwitchProps {
 }
 
 const LABEL = 'Share usage and crash reports';
+const LINE_HEIGHT = 22; // the title's lineHeight
 const HINT = 'Helps us fix problems and see what to improve. Never your name, messages or photos.';
 
 /**
@@ -22,6 +23,9 @@ const HINT = 'Helps us fix problems and see what to improve. Never your name, me
 export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps) {
   const { theme } = useTheme();
   const { addToast } = useToast();
+  // The title's `lineHeight: 22` scales with the font scale, so the switch's slot does too, or the
+  // switch drifts off the first line at large text sizes.
+  const { fontScale } = useWindowDimensions();
   const [shareReports, setShareReports] = useState(true);
   // What the switch shows right now. Every tap flips this, not the value from the render it was
   // handled in, so a fast second tap flips the latest value.
@@ -64,7 +68,7 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
     <>
       <View style={styles.titleRow}>
         <Text style={[styles.title, { color: theme.foreground }]}>{LABEL}</Text>
-        <View style={styles.switchSlot}>
+        <View style={[styles.switchSlot, { height: LINE_HEIGHT * fontScale }]}>
           <Toggle checked={shareReports} onToggle={handleToggle} hiddenFromAccessibility />
         </View>
       </View>
@@ -75,8 +79,9 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
   );
 
   // The whole card or row is the control: one accessible switch, and a tap anywhere on it toggles.
-  // Pressed dims it like the other pressable cards (My People, 0.8) and plain rows (Notification
-  // settings, 0.7).
+  // Pressed dims the row to 0.7 like the plain rows in Notification settings. The card keeps full
+  // opacity and dims only its content: on Android, opacity on a view with elevation shows the shadow
+  // through as a grey frame around a white rectangle.
   return (
     <Pressable
       onPress={handleToggle}
@@ -84,12 +89,17 @@ export function ShareReportsSwitch({ variant = 'card' }: ShareReportsSwitchProps
       accessibilityState={{ checked: shareReports }}
       accessibilityLabel={LABEL}
       accessibilityHint={HINT}
-      style={({ pressed }) => [
-        isRow ? styles.rowPlain : styles.cardWrap,
-        { opacity: pressed ? (isRow ? 0.7 : 0.8) : 1 },
-      ]}
+      style={({ pressed }) => (isRow ? [styles.rowPlain, { opacity: pressed ? 0.7 : 1 }] : styles.cardWrap)}
     >
-      {isRow ? body : <Card style={styles.card}>{body}</Card>}
+      {({ pressed }) =>
+        isRow ? (
+          body
+        ) : (
+          <Card style={styles.card}>
+            <View style={[styles.cardContent, { opacity: pressed ? 0.8 : 1 }]}>{body}</View>
+          </Card>
+        )
+      }
     </Pressable>
   );
 }
@@ -103,7 +113,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   switchSlot: {
-    height: 22,
     justifyContent: 'center',
     // Android draws the track and thumb about 4dp inside the switch's box. Pull the box out so the ink
     // ends on the buttons' right edge (About) and 16dp from the card's edge, like the text on the left.
@@ -114,6 +123,8 @@ const styles = StyleSheet.create({
   },
   card: {
     padding: 16,
+  },
+  cardContent: {
     gap: 8,
   },
   // Same column as the buttons above it (About's `ctaButtons`): full width of the padded step, no
