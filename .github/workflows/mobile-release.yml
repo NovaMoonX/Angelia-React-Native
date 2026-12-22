@@ -528,7 +528,7 @@ jobs:
     needs: prepare
     if: ${{ (needs.prepare.outputs.mode == 'build' && !inputs.dry_run) || inputs.build_only }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 240
     outputs:
       source: ${{ steps.build.outputs.source }}
       build_id: ${{ steps.build.outputs.build-id }}
@@ -552,12 +552,17 @@ jobs:
       # Maven Central answers bursts from GitHub's shared runners with 429 Too Many Requests. Gradle's default (3 tries,
       # 1s then 2s apart) gives up within 3 seconds and drops the repository for the rest of the build; this waits up to
       # about a minute (6 tries, 2s doubling) per file instead.
-      - name: Gradle waits out repository rate limits
+      # The memory: the generated android/gradle.properties gives Gradle 2 GiB of heap and 512 MiB of Metaspace, which
+      # ran out in lintVitalAnalyzeRelease on the first runner build (Dec 22) and left the daemon hung until the job's
+      # timeout. The runner has 16 GB, and these user-level settings win over the project's.
+      - name: Gradle waits out repository rate limits and has the memory a release build needs
         run: |
           home="${GRADLE_USER_HOME:-$HOME/.gradle}"
           mkdir -p "$home"
           printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=6 \
-            systemProp.org.gradle.internal.repository.initial.backoff=2000 >> "$home/gradle.properties"
+            systemProp.org.gradle.internal.repository.initial.backoff=2000 \
+            'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' \
+            'kotlin.daemon.jvmargs=-Xmx2g' >> "$home/gradle.properties"
       # Runs before the Expo token is in the job's environment, so no install script can read it.
       - working-directory: .
         run: npm ci
@@ -605,7 +610,7 @@ jobs:
     # runner picks up fails with "not acquired"): re-run it, or point the MOBILE_IOS_RUNNER repository variable at
     # another macOS image. MOBILE_IOS_XCODE (for example 26.1) picks another Xcode installed on the image.
     runs-on: ${{ vars.MOBILE_IOS_RUNNER || 'macos-latest' }}
-    timeout-minutes: 180
+    timeout-minutes: 240
     outputs:
       source: ${{ steps.build.outputs.source }}
       build_id: ${{ steps.build.outputs.build-id }}

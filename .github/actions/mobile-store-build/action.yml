@@ -98,9 +98,12 @@ runs:
         cp google-services.json "$firebase/google-services.json"
         cp GoogleService-Info.plist "$firebase/GoogleService-Info.plist"
         if [ "$PLATFORM" = ios ]; then xcodebuild -version; fi
+        # Its own limit, under the job's, so a hung build (a Gradle daemon out of memory waits forever) still ends here
+        # and can fall back, instead of the job being killed with nothing reported.
+        limit=(); if command -v timeout >/dev/null; then limit=(timeout --kill-after=2m 120m); elif command -v gtimeout >/dev/null; then limit=(gtimeout --kill-after=2m 120m); fi
         rc=0
         GOOGLE_SERVICES_JSON="$firebase/google-services.json" GOOGLE_SERVICE_INFO_PLIST="$firebase/GoogleService-Info.plist" \
-          eas build --local --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --output "$out" 2>&1 | tee "$log" || rc=$?
+          "${limit[@]}" eas build --local --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --output "$out" 2>&1 | tee "$log" || rc=$?
         # eas takes the next number from EAS's remote counter before it builds, so local and cloud builds share one sequence.
         number=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE '(Incremented|Initialized) (buildNumber|versionCode) (from [^ ]+ to|with) [0-9]+' | tail -1 | grep -oE '[0-9]+$' || true)
         if [ "$PLATFORM" = ios ] && [ -s "$out" ]; then
@@ -124,7 +127,8 @@ runs:
           echo "Built $out (build number ${number:-unknown})."
         else
           echo "ok=false" >> "$GITHUB_OUTPUT"
-          echo "::warning::The $PLATFORM build on GitHub's runner failed (exit $rc); its log is above."
+          if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then why="it ran past 120 minutes and was stopped"; else why="exit $rc"; fi
+          echo "::warning::The $PLATFORM build on GitHub's runner failed ($why); its log is above."
         fi
 
     - name: Check the Expo cloud build budget
