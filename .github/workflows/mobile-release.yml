@@ -3,8 +3,11 @@ name: Mobile release
 # On every merge to main that touches the mobile app, what ships depends on the version and the PR's labels
 # (the decision table is in apps/mobile/docs/release-process.md, "When does what happen"):
 #   - The version in app.config.js is NEW (no `mobile-v<version>` tag yet): a release. Builds iOS and Android
-#     (production profile), submits to TestFlight and Google Play internal testing, waits for TestFlight,
-#     publishes the version gate (appConfig/mobile) so older apps prompt to update, tags `mobile-v<version>`.
+#     (production profile) on GitHub's own machines (eas build --local through .github/actions/mobile-store-build:
+#     Android on Ubuntu, iOS on macOS, each falling back to an Expo cloud build only when the account's monthly cloud
+#     builds allow), submits to TestFlight and Google Play internal testing, waits for TestFlight, publishes the
+#     version gate (appConfig/mobile) so older apps prompt to update, tags `mobile-v<version>` (its message records
+#     the iOS build number and each build's native fingerprint, which the over-the-air check reads).
 #   - Same version and ANY merge since the last update or release (the last `mobile-v<version>-ota.<N>` or
 #     `mobile-v<version>` tag) has a PR with the `ota` label: an over-the-air update (EAS Update) to the production
 #     channel, numbered within the version (1.0.10 update 1, 2, 3...). The tag `mobile-v<version>-ota.<N>` is pushed
@@ -22,6 +25,12 @@ name: Mobile release
 # One-time setup and what stays manual: apps/mobile/docs/release-process.md (`npm run release:setup`).
 # Dry run (run it by hand with dry_run): the same checks plus a test of every secret, the deploy plan and the
 # decision, without deploying, building, submitting, publishing or tagging anything.
+# Build only (run it by hand with build_only, on any branch): builds both platforms with the production profile on
+# GitHub's machines, with no cloud backup, and deploys, submits, publishes and tags nothing. It takes no build number
+# from EAS's counter, so it uses up nothing a store build needs. This is how a change to the release build is checked.
+# Jobs: prepare (version, decision, backend deploy, over-the-air update), build-android and build-ios (a release or
+# build_only), finish (a release: Android prompt, TestFlight, tag, version gate), summary. A failed build job can be
+# re-run alone: the other platform's submission stays as it is and the tag waits for both.
 on:
   push:
     branches: [main]
@@ -35,6 +44,10 @@ on:
         description: 'Dry run: check versions, secrets and access, print the deploy plan and whether it would build or publish an update; build, submit, deploy and publish nothing'
         type: boolean
         default: false
+      build_only:
+        description: "Build only: build both platforms on GitHub's machines with the production profile; deploy, submit, publish and tag nothing, and take no build number"
+        type: boolean
+        default: false
       publish_ota:
         description: 'Publish what is on main now as an over-the-air update, as if the merged PR had the ota label (the current version must be released already: on an unreleased version it fails instead of building). Same checks as a merge: fails when native code changed'
         type: boolean
@@ -42,7 +55,8 @@ on:
 
 permissions:
   contents: write
-  pull-requests: read
+  # Reads each merge's labels, and tells the merged PR when Expo's cloud backup is refused or running low.
+  pull-requests: write
   # Starts mobile-version-gate.yml once the release is tagged.
   actions: write
 
@@ -50,13 +64,22 @@ concurrency:
   # A dry run never waits behind (or holds up) a real release. cancel-in-progress: false keeps a RUNNING release
   # alive, but a group holds one pending run: a newer one replaces an older pending one, which is cancelled.
   # So a merge may never get its own run; the decision step reads every merge since the last update instead.
-  group: mobile-release${{ inputs.dry_run && '-dry-run' || '' }}
+  # A build-only check has its own group too.
+  group: mobile-release${{ inputs.dry_run && '-dry-run' || '' }}${{ inputs.build_only && '-build-only' || '' }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      new_version: ${{ steps.version.outputs.new_version }}
+      mode: ${{ steps.mode.outputs.mode }}
+      reason: ${{ steps.mode.outputs.reason }}
+      fingerprint_ios: ${{ steps.fingerprints.outputs.ios }}
+      fingerprint_android: ${{ steps.fingerprints.outputs.android }}
     defaults:
       run:
         working-directory: apps/mobile
@@ -100,6 +123,7 @@ jobs:
       # commits; the PR number in the commit subject ("Title (#12)", "Merge pull request #12") is the fallback.
       - name: Decide what these merges ship
         id: mode
+        if: ${{ !inputs.build_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           NEW_VERSION: ${{ steps.version.outputs.new_version }}
@@ -243,6 +267,7 @@ jobs:
         run: npm run release:check-whats-new
 
       - name: Write the Firebase service account
+        if: ${{ !inputs.build_only }}
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
         run: |
@@ -250,6 +275,7 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
 
       - name: Deploy Firebase backend changes
+        if: ${{ !inputs.build_only }}
         # Deploys whatever changed since the last successful backend deploy, marked by the moving
         # `mobile-backend-deployed` tag (so changes merged before this workflow existed, or by an
         # earlier run that failed later, still go out). With no tag yet, it deploys everything once.
@@ -291,20 +317,21 @@ jobs:
           git tag -f mobile-backend-deployed "$GITHUB_SHA"
           git push -f origin "$marker"
 
-      # EAS is only needed to build or publish an update, or for a dry run's access checks; pooled changes skip it.
+      # EAS is only needed to fingerprint a build or publish an update, or for a dry run's access checks; pooled
+      # changes skip it. (Under build_only the decision step is skipped, so mode is empty.)
       - uses: expo/expo-github-action@v8
         if: ${{ steps.mode.outputs.mode != 'pool' || inputs.dry_run }}
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Point iOS submissions at the App Store Connect app
-        if: ${{ steps.mode.outputs.mode == 'build' || inputs.dry_run }}
+      # The iOS build job writes it into its own eas.json; checked here so a missing variable fails before any build.
+      - name: Check iOS submissions have an App Store Connect app
+        if: ${{ (steps.mode.outputs.mode == 'build' || inputs.dry_run) && !inputs.build_only }}
         env:
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
         run: |
           [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
-          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
 
       # The app config points at the Firebase app files, which aren't in git (EAS's build servers get them from
       # its environment variables). Both are gitignored, so writing them doesn't put them in an upload. They are
@@ -312,7 +339,7 @@ jobs:
       # and the runtime version `eas update` stamps on an update) hashes them, so without them an `ota` run
       # computes a fingerprint no store build has. `eas build` also reads the config here before uploading.
       - name: Write the Firebase app config files
-        if: ${{ steps.mode.outputs.mode == 'build' || steps.mode.outputs.mode == 'ota' }}
+        if: ${{ steps.mode.outputs.mode == 'build' || steps.mode.outputs.mode == 'ota' || inputs.build_only }}
         env:
           GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
@@ -323,6 +350,19 @@ jobs:
           }
           echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
           echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
+
+      # On the machine the over-the-air check runs on, so finish can say when a build's own fingerprint differs from it
+      # (an update to this version would then be refused for that platform).
+      - name: Fingerprint the native code (release)
+        id: fingerprints
+        if: ${{ steps.mode.outputs.mode == 'build' || inputs.build_only }}
+        run: |
+          for platform in ios android; do
+            hash=$(eas fingerprint:generate --platform "$platform" --environment production --json --non-interactive 2>/dev/null \
+              | node -e 'const s=require("fs").readFileSync(0,"utf8");try{console.log(JSON.parse(s.slice(s.search(/[[{]/))).hash||"")}catch{console.log("")}') || hash=""
+            echo "$platform: ${hash:-unknown}"
+            echo "$platform=$hash" >> "$GITHUB_OUTPUT"
+          done
 
       # An `ota` PR can only ship if an installed store build runs the same native code: the fingerprint of this
       # commit must match a finished production build on both platforms. If it doesn't (native code changed, or
@@ -380,42 +420,6 @@ jobs:
           echo "✓ eas.json and app.config.js resolve for the production profile"
           npm run release:check-access -- ci
 
-      - name: Build iOS and Android
-        id: build
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          eas build --platform all --profile production --non-interactive --wait --json \
-            --message "Release $VERSION (${GITHUB_SHA::7})" > builds.json
-          {
-            echo "ios_id=$(node -p "require('./builds.json').find((b) => b.platform === 'IOS').id")"
-            echo "android_id=$(node -p "require('./builds.json').find((b) => b.platform === 'ANDROID').id")"
-            echo "ios_build_number=$(node -p "require('./builds.json').find((b) => b.platform === 'IOS').appBuildVersion")"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Submit to TestFlight
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
-        run: eas submit --platform ios --profile production --id "${{ steps.build.outputs.ios_id }}" --non-interactive --wait
-
-      - name: Submit to Google Play internal testing
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' }}
-        run: eas submit --platform android --profile production --id "${{ steps.build.outputs.android_id }}" --non-interactive --wait
-
-      # Each platform's update prompt goes out as soon as that platform's build can be installed. Play's internal
-      # track has no review: a finished submission is installable by internal testers within minutes, so Android
-      # is prompted here. iOS waits for Family & Friends' Beta App Review (mobile-version-gate.yml). If this step
-      # fails, the gate workflow publishes Android on its next check instead.
-      - name: Prompt Android users to update (new version only)
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
-        continue-on-error: true
-        env:
-          APP_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          PLATFORMS=android npm run release:publish-version
-          git tag "mobile-gate-android-v$APP_VERSION" "$GITHUB_SHA"
-          git push origin "refs/tags/mobile-gate-android-v$APP_VERSION"
-
       # Same version, same native code, and a merge said `ota`: no build. Devices on the production channel download
       # this on a launch and run it from the next one. The bundle is built with EXPO_PUBLIC_OTA_LABEL=<N>, so Account
       # shows "Version <version>+<N>". (Don't create that name in the EAS environment variables.)
@@ -464,73 +468,13 @@ jobs:
           fi
           echo "group=$(node -p "try{const j=require('./update.json');(Array.isArray(j)?j[0]:j).group||''}catch(e){''}")" >> "$GITHUB_OUTPUT"
 
-      # The build can only go to the external TestFlight group once TestFlight has finished processing it
-      # (minutes to an hour after the upload).
-      - name: Wait for TestFlight processing (new version only)
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
-        env:
-          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
-          APP_VERSION: ${{ steps.version.outputs.version }}
-          BUILD_NUMBER: ${{ steps.build.outputs.ios_build_number }}
-          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
-        run: |
-          if [ -n "$ASC_API_KEY_ID" ] && [ -n "$ASC_API_ISSUER_ID" ] && [ -n "$ASC_API_KEY_P8" ]; then
-            npm run release:wait-testflight
-          else
-            echo "::warning::App Store Connect API secrets aren't set, so waiting a fixed 45 minutes for TestFlight processing instead of checking."
-            sleep 2700
-          fi
-
-      # Family & Friends (an external TestFlight group) only get a build once it is in their group and Apple's
-      # Beta App Review approves it. Sets "What to Test" from the version's What's new entries. A failure here
-      # warns instead of stopping the release: add the build by hand (TestFlight → the group → Builds → +).
-      - name: Give the build to the external TestFlight group (new version only)
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
-        continue-on-error: true
-        env:
-          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
-          APP_VERSION: ${{ steps.version.outputs.version }}
-          BUILD_NUMBER: ${{ steps.build.outputs.ios_build_number }}
-          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
-          TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
-        run: |
-          npm run release:distribute-testflight || {
-            echo "::warning::Couldn't give the build to the \"$TESTFLIGHT_EXTERNAL_GROUP\" TestFlight group; add it by hand in App Store Connect (TestFlight → the group → Builds → +)."
-            exit 1
-          }
-
-      # The update prompt (version gate) is NOT published here: Family & Friends can only install the build
-      # once Apple's Beta App Review approves it, which can take a day. mobile-version-gate.yml checks every
-      # 30 minutes and publishes it once they can.
-
-      - name: Tag the release (new version only)
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          git tag "$TAG" "$GITHUB_SHA"
-          git push origin "$TAG"
-
-      # Doesn't rely on GitHub's scheduler (the 1.0.10 schedule never fired): the gate workflow polls for the
-      # iOS approval itself and re-starts itself until it's done. Its 30-minute schedule is only a backup.
-      - name: Start waiting for Family & Friends (new version only)
-        if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'build' && steps.version.outputs.new_version == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run mobile-version-gate.yml --ref main -f chain=1
-
       - name: Summary
         if: always()
         env:
           VERSION: ${{ steps.version.outputs.version }}
           NEW_VERSION: ${{ steps.version.outputs.new_version }}
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
-          IOS_ID: ${{ steps.build.outputs.ios_id }}
-          ANDROID_ID: ${{ steps.build.outputs.android_id }}
+          BUILD_ONLY: ${{ inputs.build_only && 'true' || 'false' }}
           MODE: ${{ steps.mode.outputs.mode }}
           REASON: ${{ steps.mode.outputs.reason }}
           NOTES_WARNING: ${{ steps.mode.outputs.notes_warning }}
@@ -538,7 +482,6 @@ jobs:
           NUMBER: ${{ steps.native.outputs.number }}
           OTA_GROUP: ${{ steps.ota.outputs.group }}
         run: |
-          base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
           # Steps a person still owes for merged changes (one-time jobs, checks on a phone): RELEASE_TASKS.md.
           open_tasks=$(grep -E '^- \[ \]' RELEASE_TASKS.md 2>/dev/null || true)
           if [ -n "$open_tasks" ]; then
@@ -548,9 +491,10 @@ jobs:
             echo "### Mobile release $VERSION"
             # `if`, not `[ … ] && echo`: a false test on the last line makes the step exit 1 (e.g. a dry run has no build IDs).
             if [ "$DRY_RUN" = "true" ]; then echo "- **Dry run**: checks only; nothing was deployed, built, submitted, published or tagged"; fi
+            if [ "$BUILD_ONLY" = "true" ]; then echo "- **Build only**: both platforms build on GitHub's machines (production profile, no cloud backup, no build number taken); nothing was deployed, submitted, published or tagged"; fi
             if [ -n "$MODE" ]; then
               case "$MODE" in
-                build) verb="a release: build and store submission, then the version gate and the mobile-v$VERSION tag" ;;
+                build) verb="a release: store builds on GitHub's machines and their submission, then the version gate and the mobile-v$VERSION tag (each build's result is under Builds below)" ;;
                 ota) verb="an over-the-air update (no build)"; if [ -n "$NUMBER" ]; then verb="$verb: $VERSION+$NUMBER"; fi ;;
                 *) verb="**Pooled for the next release (no build, no update).** Backend changes (rules, indexes, Functions) were still deployed; the JavaScript waits for a version bump, or for a PR labeled ota" ;;
               esac
@@ -574,10 +518,340 @@ jobs:
               if [ -n "$OTA_GROUP" ]; then echo "- This update carries everything merged since the last one (pooled changes included):"; else echo "- This update would carry everything merged since the last one (pooled changes included):"; fi
               sed 's/^/  /' "$RUNNER_TEMP/included.txt"
             fi
-            if [ -n "$IOS_ID" ]; then echo "- iOS: $base/$IOS_ID"; fi
-            if [ -n "$ANDROID_ID" ]; then echo "- Android: $base/$ANDROID_ID"; fi
             if [ -n "$open_tasks" ]; then
               echo "- **Still owed by a person** (apps/mobile/RELEASE_TASKS.md):"
               printf '%s\n' "$open_tasks" | sed -E 's/^- \[ \] /  - /' | cut -c1-300
             fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-android:
+    needs: prepare
+    if: ${{ (needs.prepare.outputs.mode == 'build' && !inputs.dry_run) || inputs.build_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    outputs:
+      source: ${{ steps.build.outputs.source }}
+      build_id: ${{ steps.build.outputs.build-id }}
+      build_number: ${{ steps.build.outputs.build-number }}
+      fingerprint: ${{ steps.build.outputs.fingerprint }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Keeps Gradle's downloads between runs (saved from main, read on branches), so fewer requests reach Maven Central.
+      - uses: gradle/actions/setup-gradle@v4
+      # Maven Central answers bursts from GitHub's shared runners with 429 Too Many Requests. Gradle's default (3 tries,
+      # 1s then 2s apart) gives up within 3 seconds and drops the repository for the rest of the build; this waits up to
+      # about a minute (6 tries, 2s doubling) per file instead.
+      # The memory: the generated android/gradle.properties gives Gradle 2 GiB of heap and 512 MiB of Metaspace, which
+      # ran out in lintVitalAnalyzeRelease on the first runner build (Dec 22) and left the daemon hung until the job's
+      # timeout. The runner has 16 GB, and these user-level settings win over the project's.
+      - name: Gradle waits out repository rate limits and has the memory a release build needs
+        run: |
+          home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$home"
+          printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=6 \
+            systemProp.org.gradle.internal.repository.initial.backoff=2000 \
+            'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' \
+            'kotlin.daemon.jvmargs=-Xmx2g' >> "$home/gradle.properties"
+      # Runs before the Expo token is in the job's environment, so no install script can read it.
+      - working-directory: .
+        run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Write the Firebase app config files
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
+            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
+            exit 1
+          }
+          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
+
+      - name: Build Android
+        id: build
+        uses: ./.github/actions/mobile-store-build
+        with:
+          platform: android
+          profile: production
+          message: Release ${{ needs.prepare.outputs.version }} (${{ github.sha }})
+          cloud-fallback: ${{ !inputs.build_only }}
+          take-build-number: ${{ !inputs.build_only }}
+          github-token: ${{ github.token }}
+
+      - name: Submit to Google Play internal testing
+        if: ${{ !inputs.build_only }}
+        env:
+          SOURCE: ${{ steps.build.outputs.source }}
+          BUILD_PATH: ${{ steps.build.outputs.path }}
+          BUILD_ID: ${{ steps.build.outputs.build-id }}
+        run: |
+          if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          eas submit --platform android --profile production "${from[@]}" --non-interactive --wait
+
+  build-ios:
+    needs: prepare
+    if: ${{ (needs.prepare.outputs.mode == 'build' && !inputs.dry_run) || inputs.build_only }}
+    # GitHub's macOS image with its default Xcode, fastlane and CocoaPods. Its arm64 Macs are sometimes short (a job no
+    # runner picks up fails with "not acquired"): re-run it, or point the MOBILE_IOS_RUNNER repository variable at
+    # another macOS image. MOBILE_IOS_XCODE (for example 26.1) picks another Xcode installed on the image.
+    runs-on: ${{ vars.MOBILE_IOS_RUNNER || 'macos-latest' }}
+    timeout-minutes: 240
+    outputs:
+      source: ${{ steps.build.outputs.source }}
+      build_id: ${{ steps.build.outputs.build-id }}
+      build_number: ${{ steps.build.outputs.build-number }}
+      fingerprint: ${{ steps.build.outputs.fingerprint }}
+    env:
+      ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the Xcode
+        if: vars.MOBILE_IOS_XCODE != ''
+        env:
+          XCODE: ${{ vars.MOBILE_IOS_XCODE }}
+        run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app" && xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Runs before the Expo token is in the job's environment, so no install script can read it.
+      - working-directory: .
+        run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Point iOS submissions at the App Store Connect app
+        if: ${{ !inputs.build_only }}
+        run: |
+          [ -n "$ASC_APP_ID" ] || { echo "::error::Set the ASC_APP_ID repository variable (App Store Connect → App Information → Apple ID)."; exit 1; }
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.submit.production.ios={ascAppId:process.env.ASC_APP_ID};fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+      - name: Write the Firebase app config files
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ] && [ -n "$GOOGLE_SERVICES_JSON_B64" ] || {
+            echo "::error::Add the GOOGLE_SERVICE_INFO_PLIST_B64 and GOOGLE_SERVICES_JSON_B64 repository secrets (npm run release:setup saves them from the files in apps/mobile)."
+            exit 1
+          }
+          echo "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > GoogleService-Info.plist
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > google-services.json
+
+      - name: Build iOS
+        id: build
+        uses: ./.github/actions/mobile-store-build
+        with:
+          platform: ios
+          profile: production
+          message: Release ${{ needs.prepare.outputs.version }} (${{ github.sha }})
+          cloud-fallback: ${{ !inputs.build_only }}
+          take-build-number: ${{ !inputs.build_only }}
+          github-token: ${{ github.token }}
+
+      - name: Submit to TestFlight
+        if: ${{ !inputs.build_only }}
+        env:
+          SOURCE: ${{ steps.build.outputs.source }}
+          BUILD_PATH: ${{ steps.build.outputs.path }}
+          BUILD_ID: ${{ steps.build.outputs.build-id }}
+        run: |
+          if [ "$SOURCE" = github ]; then from=(--path "$BUILD_PATH"); else from=(--id "$BUILD_ID"); fi
+          eas submit --platform ios --profile production "${from[@]}" --non-interactive --wait
+
+  # Both stores have the build: prompt Android, wait for TestFlight, hand the build to Family & Friends, tag the release
+  # and start the version gate for iOS.
+  finish:
+    needs: [prepare, build-android, build-ios]
+    if: ${{ needs.prepare.outputs.mode == 'build' && needs.prepare.outputs.new_version == 'true' && !inputs.dry_run && !inputs.build_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The release helpers (publishAppVersion, waitForTestFlight, distributeTestFlight) run with tsx and firebase-admin.
+      - working-directory: .
+        run: npm ci
+      - name: Write the Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANGELIA_020726 }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/gcp-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+
+      # Each platform's update prompt goes out as soon as that platform's build can be installed. Play's internal
+      # track has no review: a finished submission is installable by internal testers within minutes, so Android
+      # is prompted here. iOS waits for Family & Friends' Beta App Review (mobile-version-gate.yml). If this step
+      # fails, the gate workflow publishes Android on its next check instead.
+      - name: Prompt Android users to update
+        continue-on-error: true
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          PLATFORMS=android npm run release:publish-version
+          git tag "mobile-gate-android-v$APP_VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/mobile-gate-android-v$APP_VERSION"
+
+      # The build can only go to the external TestFlight group once TestFlight has finished processing it
+      # (minutes to an hour after the upload).
+      - name: Wait for TestFlight processing
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.build-ios.outputs.build_number }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          if [ -z "$BUILD_NUMBER" ]; then
+            echo "::warning::The iOS build's number couldn't be read, so waiting a fixed 45 minutes for TestFlight processing instead of checking; the external group gets the newest build of $APP_VERSION."
+            sleep 2700
+          elif [ -n "$ASC_API_KEY_ID" ] && [ -n "$ASC_API_ISSUER_ID" ] && [ -n "$ASC_API_KEY_P8" ]; then
+            npm run release:wait-testflight
+          else
+            echo "::warning::App Store Connect API secrets aren't set, so waiting a fixed 45 minutes for TestFlight processing instead of checking."
+            sleep 2700
+          fi
+
+      # Family & Friends (an external TestFlight group) only get a build once it is in their group and Apple's
+      # Beta App Review approves it. Sets "What to Test" from the version's What's new entries. A failure here
+      # warns instead of stopping the release: add the build by hand (TestFlight → the group → Builds → +).
+      - name: Give the build to the external TestFlight group
+        continue-on-error: true
+        env:
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.build-ios.outputs.build_number }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          TESTFLIGHT_EXTERNAL_GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP || 'Family & Friends' }}
+        run: |
+          npm run release:distribute-testflight || {
+            echo "::warning::Couldn't give the build to the \"$TESTFLIGHT_EXTERNAL_GROUP\" TestFlight group; add it by hand in App Store Connect (TestFlight → the group → Builds → +)."
+            exit 1
+          }
+
+      # The update prompt (version gate) is NOT published here: Family & Friends can only install the build
+      # once Apple's Beta App Review approves it, which can take a day. mobile-version-gate.yml checks every
+      # 30 minutes and publishes it once they can.
+
+      # The message records the iOS build number and each build's native fingerprint. A build made on GitHub's machines
+      # isn't listed on EAS, so the over-the-air check (scripts/releaseOta.sh --check) reads its fingerprint here.
+      - name: Tag the release
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          IOS_BUILD_NUMBER: ${{ needs.build-ios.outputs.build_number }}
+          IOS_FINGERPRINT: ${{ needs.build-ios.outputs.fingerprint }}
+          ANDROID_FINGERPRINT: ${{ needs.build-android.outputs.fingerprint }}
+          LINUX_IOS: ${{ needs.prepare.outputs.fingerprint_ios }}
+          LINUX_ANDROID: ${{ needs.prepare.outputs.fingerprint_android }}
+        run: |
+          for pair in "ios|$IOS_FINGERPRINT|$LINUX_IOS" "android|$ANDROID_FINGERPRINT|$LINUX_ANDROID"; do
+            IFS='|' read -r platform built linux <<<"$pair"
+            if [ -n "$built" ] && [ -n "$linux" ] && [ "$built" != "$linux" ]; then
+              echo "::warning::The $platform build's fingerprint (${built:0:7}) differs from the one the over-the-air check computes (${linux:0:7}), so an update to $VERSION would be refused for $platform until the next version."
+            fi
+          done
+          message=(-m "Angelia $VERSION (${GITHUB_SHA::7})")
+          if [ -n "$IOS_BUILD_NUMBER" ]; then message+=(-m "ios-build: $IOS_BUILD_NUMBER"); fi
+          lines=$(printf '%s\n' "${IOS_FINGERPRINT:+fingerprint-ios: $IOS_FINGERPRINT}" "${ANDROID_FINGERPRINT:+fingerprint-android: $ANDROID_FINGERPRINT}" | sed '/^$/d')
+          if [ -n "$lines" ]; then message+=(-m "$lines"); fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -a "$TAG" "${message[@]}" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      # Doesn't rely on GitHub's scheduler (the 1.0.10 schedule never fired): the gate workflow polls for the
+      # iOS approval itself and re-starts itself until it's done. Its 30-minute schedule is only a backup.
+      - name: Start waiting for Family & Friends
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run mobile-version-gate.yml --ref main -f chain=1
+
+  summary:
+    needs: [prepare, build-android, build-ios, finish]
+    if: always() && (needs.build-android.result != 'skipped' || needs.build-ios.result != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - working-directory: .
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: expo/expo-github-action@v8
+        continue-on-error: true
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Read the Expo cloud build budget
+        continue-on-error: true
+        run: npm run --silent release:build-budget -- --report > "$RUNNER_TEMP/budget.txt" 2>&1 || true
+
+      - name: Builds
+        env:
+          BUILD_ONLY: ${{ inputs.build_only && 'true' || 'false' }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          IOS_RESULT: ${{ needs.build-ios.result }}
+          IOS_SOURCE: ${{ needs.build-ios.outputs.source }}
+          IOS_ID: ${{ needs.build-ios.outputs.build_id }}
+          IOS_NUMBER: ${{ needs.build-ios.outputs.build_number }}
+          ANDROID_RESULT: ${{ needs.build-android.result }}
+          ANDROID_SOURCE: ${{ needs.build-android.outputs.source }}
+          ANDROID_ID: ${{ needs.build-android.outputs.build_id }}
+          ANDROID_NUMBER: ${{ needs.build-android.outputs.build_number }}
+          FINISH_RESULT: ${{ needs.finish.result }}
+        run: |
+          base="https://expo.dev/accounts/novamoon/projects/angelia/builds"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          what="submitted"; [ "$BUILD_ONLY" = true ] && what="not submitted (build only)"
+          # platform result source id number
+          build_line() {
+            case "$3" in
+              github) echo "- $1: built on GitHub's machines (build ${5:-number unknown}), $what: $run_url" ;;
+              expo) echo "- $1: built on Expo's cloud backup (build ${5:-number unknown}), $what: $base/$4" ;;
+              *) echo "- $1: $2, so nothing was submitted: $run_url" ;;
+            esac
+          }
+          {
+            echo "### Builds"
+            build_line iOS "$IOS_RESULT" "$IOS_SOURCE" "$IOS_ID" "$IOS_NUMBER"
+            build_line Android "$ANDROID_RESULT" "$ANDROID_SOURCE" "$ANDROID_ID" "$ANDROID_NUMBER"
+            if [ "$BUILD_ONLY" != true ]; then
+              if [ "$FINISH_RESULT" = success ]; then echo "- Android prompted, TestFlight processed, tagged $TAG; the version gate is waiting for Family & Friends"
+              else echo "- **Not tagged yet** ($FINISH_RESULT): re-run the failed jobs; a platform already submitted stays as it is"; fi
+            fi
+            if [ -s "$RUNNER_TEMP/budget.txt" ]; then echo "- Expo cloud backup:"; sed 's/^/  - /' "$RUNNER_TEMP/budget.txt"; fi
           } >> "$GITHUB_STEP_SUMMARY"

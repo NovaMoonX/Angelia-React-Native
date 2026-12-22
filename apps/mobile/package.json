@@ -65,6 +65,8 @@
     "release:check-access": "tsx scripts/checkReleaseAccess.ts",
     "release:check-whats-new": "tsx scripts/checkWhatsNew.ts",
     "release:ota": "bash scripts/releaseOta.sh",
+    "release:build-budget": "tsx scripts/expoBuildBudget.ts",
+    "test:build-budget": "tsx --test scripts/__tests__/expoBuildBudget.test.ts",
     "release:rollback-version": "tsx scripts/rollbackAppVersion.ts",
     "release:setup-deletion-alert": "bash scripts/setupDeletionAlert.sh",
     "test:deletion-alert": "tsx scripts/testDeletionAlert.ts"

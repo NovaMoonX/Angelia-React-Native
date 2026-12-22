@@ -103,7 +103,7 @@ jobs:
           APP_VERSION: ${{ steps.state.outputs.version }}
         run: |
           PLATFORMS=android npm run release:publish-version
-          git tag "mobile-gate-android-v$APP_VERSION" "refs/tags/mobile-v$APP_VERSION"
+          git tag "mobile-gate-android-v$APP_VERSION" "mobile-v$APP_VERSION^{commit}"
           git push origin "refs/tags/mobile-gate-android-v$APP_VERSION"
           echo "Prompted Android users to update to $APP_VERSION." >> "$GITHUB_STEP_SUMMARY"
 
@@ -122,7 +122,7 @@ jobs:
         run: |
           publish_ios() {
             PLATFORMS=ios npm run release:publish-version
-            git tag "mobile-gate-ios-v$APP_VERSION" "refs/tags/mobile-v$APP_VERSION"
+            git tag "mobile-gate-ios-v$APP_VERSION" "mobile-v$APP_VERSION^{commit}"
             git push origin "refs/tags/mobile-gate-ios-v$APP_VERSION"
             echo "Prompted iOS users to update to $APP_VERSION." >> "$GITHUB_STEP_SUMMARY"
             echo "done=true" >> "$GITHUB_OUTPUT"
