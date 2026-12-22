@@ -117,7 +117,8 @@ runs:
           if [ -n "$number" ]; then echo "Build number $number read back from EAS's counter (the log didn't say)."; fi
         fi
         # The runtime version the build embedded, which an over-the-air update has to match.
-        embedded=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE 'fingerprint from EXPO_UPDATES_FINGERPRINT_OVERRIDE: [0-9a-f]+' | tail -1 | grep -oE '[0-9a-f]+$' || true)
+        # eas prints it as "Resolved runtime version: <hash>" (CALCULATE_EXPO_UPDATES_RUNTIME_VERSION), or as an override.
+        embedded=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE '(fingerprint from EXPO_UPDATES_FINGERPRINT_OVERRIDE|Resolved runtime version): [0-9a-f]{20,}' | tail -1 | grep -oE '[0-9a-f]+$' || true)
         if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
           printf 'ok=true\npath=%s\nbuild_number=%s\nfingerprint=%s\n' "$out" "$number" "$embedded" >> "$GITHUB_OUTPUT"
           echo "Built $out (build number ${number:-unknown})."
