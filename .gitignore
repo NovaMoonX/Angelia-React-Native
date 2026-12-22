@@ -79,6 +79,9 @@ apps/mobile/scripts/*
 !apps/mobile/scripts/rollbackAppVersion.ts
 !apps/mobile/scripts/setupShareExtension.sh
 !apps/mobile/scripts/distributeTestFlight.ts
+# The Expo cloud build guard and the account's project list (ids only, no keys; it reads EXPO_TOKEN at run time).
+!apps/mobile/scripts/expoBuildBudget.ts
+!apps/mobile/scripts/expoProjects.json
 # Account deletion: the admin script and its emulator checks. They hold no keys (Application Default Credentials in production).
 !apps/mobile/scripts/accountDeletion.ts
 !apps/mobile/scripts/testAccountDeletion.ts

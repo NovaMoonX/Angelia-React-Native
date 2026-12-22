@@ -20,4 +20,4 @@ Before building anything visible, read `apps/mobile/docs/design-ux.md`, **Alignm
 
 ## Releases
 
-`apps/mobile/docs/release-process.md`. Opening a PR that touches `apps/mobile` starts iOS and Android EAS builds that go to TestFlight and Play internal testing; merging to `main` builds, submits, and (for a new version) publishes the version gate in Firestore and tags the release.
+`apps/mobile/docs/release-process.md`. Store builds run on GitHub's own machines (`eas build --local`), with Expo's cloud only as a backup guarded by the account's monthly build budget (`apps/mobile/scripts/expoBuildBudget.ts`; "Where the store builds run"). A PR gets iOS and Android builds (to TestFlight and Play internal testing) only when the owner adds the `eas-build` label; opening it, marking it ready or pushing builds nothing, and agents never add that label, they ask her. Merging to `main` builds, submits, and (for a new version) publishes the version gate in Firestore and tags the release; a code-only change ships over the air with the `ota` label. Never start an Expo cloud build by hand or in a new workflow step without that budget check.

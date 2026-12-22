@@ -1,0 +1,18 @@
+{
+  "account": "novamoon",
+  "limits": { "android": 15, "ios": 15 },
+  "refuseWhenFewerLeftThan": 4,
+  "warnAtUsed": 10,
+  "projects": [
+    {
+      "name": "Angelia",
+      "repo": "NovaMoonX/Angelia-React-Native",
+      "projectId": "966178ad-a43f-425c-9ca2-b31b4a367d7c"
+    },
+    {
+      "name": "Waybi",
+      "repo": "NovaMoonX/moondreams-dev-apps",
+      "projectId": "dc01b60c-831e-478b-a27e-3932c877e150"
+    }
+  ]
+}

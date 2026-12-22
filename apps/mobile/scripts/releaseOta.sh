@@ -4,6 +4,9 @@
 #   npm run release:ota -- --dry-run                         the same checks and the plan; publishes nothing
 #   npm run release:ota -- --check                           read-only: is the native code the same as a production build's?
 #                                                            (the release workflow uses this to decide whether an `ota` PR can ship)
+#                                                            A store build made on GitHub's machines isn't listed on EAS, so its
+#                                                            release tag records the fingerprint ("fingerprint-<platform>: <hash>"
+#                                                            in the mobile-v<version> tag's message); either record counts.
 #   npm run release:ota -- --next                            read-only: prints the number the next update of this version would get
 # An update is numbered within its version (1.0.10+1, +2, +3...): the JavaScript bundle is built with
 # EXPO_PUBLIC_OTA_LABEL=<number> so Account shows it, and the commit is tagged mobile-v<version>-ota.<number>.
@@ -61,19 +64,36 @@ builds_for() { # platform [fingerprint]
     | json 'j.map((b)=>[b.appBuildVersion,b.appVersion,(b.fingerprint&&b.fingerprint.hash)||"",String(b.completedAt||b.createdAt).slice(0,10),b.id].join("|")).join("\n")'; } 2>/dev/null
 }
 
+# The release tag of a store build made on GitHub's machines, as "tag|date", when its message records this fingerprint.
+# Prints nothing when no release tag does.
+tagged_build() { # platform fingerprint
+  local tag date
+  while IFS='|' read -r tag date; do
+    [[ "$tag" =~ ^mobile-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+    if grep -qx "fingerprint-$1: $2" <<<"$(git -C "$ROOT" tag -l --format='%(contents)' "$tag")"; then echo "$tag|$date"; return 0; fi
+  done < <(git -C "$ROOT" for-each-ref 'refs/tags/mobile-v*' --sort=-creatordate --format='%(refname:short)|%(creatordate:short)')
+  return 0
+}
+
 # Prints one line per platform: the build whose fingerprint matches, or what the latest build has instead.
 # Returns 0 when every platform has a matching build, 10 when one doesn't, 2 when it can't tell (a failed eas call).
 NATIVE_CHANGED=0
 check_native() {
-  local platform hash match latest number version fp date id
+  local platform hash match tagged latest number version fp date id tag
+  git -C "$ROOT" fetch --tags --force --quiet 2>/dev/null || echo "⚠ Couldn't fetch tags, so a store build made on GitHub's machines may be missed." >&2
   for platform in "${PLATFORMS[@]}"; do
     hash="$(fingerprint_of "$platform" || true)"
     [[ -n "$hash" ]] || { echo "✗ Couldn't compute the $platform fingerprint (eas fingerprint:generate failed). Run it by hand: cd apps/mobile && eas fingerprint:generate --platform $platform --environment production" >&2; return 2; }
     match="$(builds_for "$platform" "$hash")" \
       || { echo "✗ Couldn't list the $platform production builds (eas build:list failed), so the native code can't be compared. This is not a native-code change. Run it by hand: cd apps/mobile && eas build:list --platform $platform --build-profile production --status finished --limit 1" >&2; return 2; }
+    tagged=""
+    [[ -n "$match" ]] || tagged="$(tagged_build "$platform" "$hash")"
     if [[ -n "$match" ]]; then
       IFS='|' read -r number version _ date id <<<"$match"
       echo "✓ $platform  ${hash:0:7}  matches production build $number (v$version, $date): an update reaches it  $BUILDS_URL/$id"
+    elif [[ -n "$tagged" ]]; then
+      IFS='|' read -r tag date <<<"$tagged"
+      echo "✓ $platform  ${hash:0:7}  matches the store build released as $tag ($date, built on GitHub's machines): an update reaches it"
     else
       NATIVE_CHANGED=1
       latest="$(builds_for "$platform")" || latest="?"

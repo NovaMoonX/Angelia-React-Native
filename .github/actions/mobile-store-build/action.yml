@@ -1,0 +1,221 @@
+name: Mobile store build
+description: >-
+  Builds one platform of the app on this GitHub runner (eas build --local). When that fails it falls back to an Expo
+  cloud build, only if the Expo account's monthly cloud builds allow it (apps/mobile/scripts/expoBuildBudget.ts), and
+  tells the owner when the backup is refused or running low. It submits nothing. apps/mobile/docs/release-process.md
+  "Where the store builds run".
+# Before it: actions/checkout, actions/setup-node, `npm ci` at the repo root, expo/expo-github-action (which puts
+# EXPO_TOKEN in the environment), the Firebase config files written in apps/mobile, and for Android a JDK 17.
+inputs:
+  platform:
+    description: android or ios
+    required: true
+  profile:
+    description: The eas.json build profile (production or pr)
+    required: true
+  message:
+    description: The message an Expo cloud build carries
+    required: true
+  cloud-fallback:
+    description: "'true' lets a failed build here fall back to Expo's cloud when the budget allows"
+    default: 'true'
+  take-build-number:
+    description: >-
+      'true' (a build for the stores) takes the next number from EAS's remote counter; 'false' (a build-only check)
+      builds with the current number and takes none, so no store build number is used up
+    default: 'true'
+  notify-pr:
+    description: The pull request to tell when the cloud backup is refused or running low; empty tells the PR merged as this commit
+    default: ''
+  github-token:
+    description: A token that can comment on pull requests
+    required: true
+outputs:
+  source:
+    description: github (built on this runner) or expo (built on Expo's cloud)
+    value: ${{ steps.result.outputs.source }}
+  path:
+    description: The .aab or .ipa built here (source github)
+    value: ${{ steps.result.outputs.path }}
+  build-id:
+    description: The Expo build id (source expo)
+    value: ${{ steps.result.outputs.build_id }}
+  build-number:
+    description: The build's versionCode (Android) or build number (iOS)
+    value: ${{ steps.result.outputs.build_number }}
+  fingerprint:
+    description: The build's native fingerprint (the one a runner build embedded, else this checkout's, computed here first)
+    value: ${{ steps.result.outputs.fingerprint }}
+  budget-note:
+    description: What the Expo cloud budget check said, when it ran
+    value: ${{ steps.budget.outputs.note }}
+runs:
+  using: composite
+  steps:
+    - name: Fingerprint the native code
+      id: fingerprint
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        hash=$(eas fingerprint:generate --platform "$PLATFORM" --environment production --json --non-interactive 2>/dev/null \
+          | node -e 'const s=require("fs").readFileSync(0,"utf8");try{console.log(JSON.parse(s.slice(s.search(/[[{]/))).hash||"")}catch{console.log("")}') || hash=""
+        if [ -z "$hash" ]; then echo "::warning::Couldn't compute the $PLATFORM fingerprint here; the release tag won't record it, so an over-the-air update can't be matched to this build."; fi
+        echo "$PLATFORM fingerprint: ${hash:-unknown}"
+        echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+    # A build-only check builds with the number EAS has now instead of taking the next one. eas.json is outside the
+    # fingerprint (fingerprint.config.js), so this changes nothing in the build itself.
+    - name: Take no build number (build-only check)
+      if: inputs.take-build-number != 'true'
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('eas.json','utf8'));j.build[process.env.PROFILE].autoIncrement=false;fs.writeFileSync('eas.json',JSON.stringify(j,null,2))"
+        echo "This build takes no number from EAS's counter: it is a check, and nothing submits it."
+
+    # eas build --local copies the repository without its gitignored files, so the Firebase config files go to
+    # app.config.js through GOOGLE_SERVICES_JSON and GOOGLE_SERVICE_INFO_PLIST (the way EAS hands its file variables
+    # over), and it copies them back to ./google-services.json and ./GoogleService-Info.plist in the build's copy.
+    - name: Build on this runner
+      id: local
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        # Never stops on its own: whether the build worked is decided below, so a failure can still fall back.
+        set +e -o pipefail
+        ext=aab; [ "$PLATFORM" = ios ] && ext=ipa
+        out="$RUNNER_TEMP/angelia-$PLATFORM-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.$ext"
+        log="$RUNNER_TEMP/angelia-$PLATFORM-build.log"
+        firebase="$RUNNER_TEMP/firebase-config"
+        mkdir -p "$firebase"
+        cp google-services.json "$firebase/google-services.json"
+        cp GoogleService-Info.plist "$firebase/GoogleService-Info.plist"
+        if [ "$PLATFORM" = ios ]; then xcodebuild -version; fi
+        rc=0
+        GOOGLE_SERVICES_JSON="$firebase/google-services.json" GOOGLE_SERVICE_INFO_PLIST="$firebase/GoogleService-Info.plist" \
+          eas build --local --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --output "$out" 2>&1 | tee "$log" || rc=$?
+        # eas takes the next number from EAS's remote counter before it builds, so local and cloud builds share one sequence.
+        number=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE '(Incremented|Initialized) (buildNumber|versionCode) (from [^ ]+ to|with) [0-9]+' | tail -1 | grep -oE '[0-9]+$' || true)
+        if [ "$PLATFORM" = ios ] && [ -s "$out" ]; then
+          rm -rf "$RUNNER_TEMP/ipa-info" && mkdir -p "$RUNNER_TEMP/ipa-info"
+          unzip -q -o "$out" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa-info" || true
+          plist=$(find "$RUNNER_TEMP/ipa-info/Payload" -maxdepth 2 -name Info.plist 2>/dev/null | head -1)
+          from_ipa=$([ -n "$plist" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist" 2>/dev/null || true)
+          if [ -n "$from_ipa" ]; then number="$from_ipa"; fi
+        fi
+        # The runtime version the build embedded, which an over-the-air update has to match.
+        embedded=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE 'fingerprint from EXPO_UPDATES_FINGERPRINT_OVERRIDE: [0-9a-f]+' | tail -1 | grep -oE '[0-9a-f]+$' || true)
+        if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+          printf 'ok=true\npath=%s\nbuild_number=%s\nfingerprint=%s\n' "$out" "$number" "$embedded" >> "$GITHUB_OUTPUT"
+          echo "Built $out (build number ${number:-unknown})."
+        else
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::The $PLATFORM build on GitHub's runner failed (exit $rc); its log is above."
+        fi
+
+    - name: Check the Expo cloud build budget
+      id: budget
+      if: steps.local.outputs.ok != 'true' && inputs.cloud-fallback == 'true'
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        out="$RUNNER_TEMP/budget-$PLATFORM.out"
+        : > "$out"
+        rc=0
+        GITHUB_OUTPUT="$out" npm run --silent release:build-budget -- --platform "$PLATFORM" || rc=$?
+        echo "Budget check exit code: $rc"
+        if grep -q '^allowed=' "$out"; then
+          cat "$out" >> "$GITHUB_OUTPUT"
+        else
+          # The check itself didn't run (no packages, a crash before it counted): no count means no cloud build.
+          printf 'allowed=false\nwarn=false\nnote=%s\n' "The Expo cloud build budget couldn't be checked (exit $rc, see this step's log), so no $PLATFORM cloud build was started. Builds on GitHub's machines aren't affected." >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Tell the owner about the cloud budget
+      if: steps.budget.outputs.note != '' && (steps.budget.outputs.allowed != 'true' || steps.budget.outputs.warn == 'true')
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.notify-pr }}
+        PLATFORM: ${{ inputs.platform }}
+        ALLOWED: ${{ steps.budget.outputs.allowed }}
+        NOTE: ${{ steps.budget.outputs.note }}
+      run: |
+        run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        if [ "$ALLOWED" = true ]; then
+          head="⚠️ **Angelia $PLATFORM: the build on GitHub's machines failed, so it went to Expo's cloud backup**"
+        else
+          head="🛑 **Angelia $PLATFORM: the build on GitHub's machines failed, and Expo's cloud backup was not used**"
+        fi
+        body=$(printf '%s\n\n%s\n\nRun: %s\n\n---\n_Posted by the mobile build workflow (apps/mobile/scripts/expoBuildBudget.ts)_\n' "$head" "$NOTE" "$run_url")
+        target="$PR_NUMBER"
+        if [ -z "$target" ]; then
+          # A release: tell the PR that was merged as this commit, where the owner reads about her merges.
+          target=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty' 2>/dev/null || true)
+        fi
+        if [ -n "$target" ]; then
+          gh pr comment "$target" --repo "$GITHUB_REPOSITORY" --body "$body" || echo "::warning::Couldn't comment on #$target."
+        else
+          echo "::warning::No pull request to tell; the run summary has the note."
+        fi
+        if [ "$ALLOWED" = true ]; then echo "::warning::$NOTE"; else echo "::error::$NOTE"; fi
+
+    - name: Build on Expo's cloud (backup)
+      id: cloud
+      if: steps.budget.outputs.allowed == 'true'
+      shell: bash
+      working-directory: apps/mobile
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        PROFILE: ${{ inputs.profile }}
+        MESSAGE: ${{ inputs.message }}
+      run: |
+        eas build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --wait --json --message "$MESSAGE (cloud backup)" > "$RUNNER_TEMP/cloud-$PLATFORM.json"
+        # shellcheck disable=SC2016
+        node -e '
+          const b = require(process.argv[1]);
+          const build = (Array.isArray(b) ? b : [b])[0];
+          console.log(`build_id=${build.id}\nbuild_number=${build.appBuildVersion ?? ""}`);
+        ' "$RUNNER_TEMP/cloud-$PLATFORM.json" >> "$GITHUB_OUTPUT"
+
+    - name: Report where the build came from
+      id: result
+      if: always()
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        LOCAL_OK: ${{ steps.local.outputs.ok }}
+        LOCAL_PATH: ${{ steps.local.outputs.path }}
+        LOCAL_NUMBER: ${{ steps.local.outputs.build_number }}
+        FALLBACK: ${{ inputs.cloud-fallback }}
+        ALLOWED: ${{ steps.budget.outputs.allowed }}
+        NOTE: ${{ steps.budget.outputs.note }}
+        CLOUD_ID: ${{ steps.cloud.outputs.build_id }}
+        CLOUD_NUMBER: ${{ steps.cloud.outputs.build_number }}
+        EMBEDDED: ${{ steps.local.outputs.fingerprint }}
+        COMPUTED: ${{ steps.fingerprint.outputs.hash }}
+      run: |
+        if [ -n "$EMBEDDED" ] && [ -n "$COMPUTED" ] && [ "$EMBEDDED" != "$COMPUTED" ]; then
+          echo "::warning::The $PLATFORM build embedded fingerprint ${EMBEDDED:0:7}, not ${COMPUTED:0:7} computed before it; the release tag records the embedded one."
+        fi
+        echo "fingerprint=${EMBEDDED:-$COMPUTED}" >> "$GITHUB_OUTPUT"
+        if [ "$LOCAL_OK" = true ]; then
+          printf 'source=github\npath=%s\nbuild_number=%s\n' "$LOCAL_PATH" "$LOCAL_NUMBER" >> "$GITHUB_OUTPUT"
+        elif [ -n "$CLOUD_ID" ]; then
+          printf 'source=expo\nbuild_id=%s\nbuild_number=%s\n' "$CLOUD_ID" "$CLOUD_NUMBER" >> "$GITHUB_OUTPUT"
+        elif [ "$FALLBACK" != true ]; then
+          echo "::error::The $PLATFORM build on GitHub's runner failed (see Build on this runner), and this run doesn't fall back to Expo's cloud."; exit 1
+        elif [ "$ALLOWED" = true ]; then
+          echo "::error::The $PLATFORM build failed on GitHub's runner and on Expo's cloud backup."; exit 1
+        else
+          echo "::error::The $PLATFORM build on GitHub's runner failed, and the Expo cloud backup was refused: $NOTE"; exit 1
+        fi
