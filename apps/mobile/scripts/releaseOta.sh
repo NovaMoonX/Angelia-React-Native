@@ -84,10 +84,15 @@ check_native() {
   for platform in "${PLATFORMS[@]}"; do
     hash="$(fingerprint_of "$platform" || true)"
     [[ -n "$hash" ]] || { echo "✗ Couldn't compute the $platform fingerprint (eas fingerprint:generate failed). Run it by hand: cd apps/mobile && eas fingerprint:generate --platform $platform --environment production" >&2; return 2; }
-    match="$(builds_for "$platform" "$hash")" \
-      || { echo "✗ Couldn't list the $platform production builds (eas build:list failed), so the native code can't be compared. This is not a native-code change. Run it by hand: cd apps/mobile && eas build:list --platform $platform --build-profile production --status finished --limit 1" >&2; return 2; }
+    listed=1
+    match="$(builds_for "$platform" "$hash")" || { match=""; listed=0; }
     tagged=""
     [[ -n "$match" ]] || tagged="$(tagged_build "$platform" "$hash")"
+    # A release tag that records this fingerprint is enough on its own; otherwise a failed lookup can't tell.
+    if (( ! listed )) && [[ -z "$tagged" ]]; then
+      echo "✗ Couldn't list the $platform production builds (eas build:list failed), and no release tag records ${hash:0:7}, so the native code can't be compared. This is not a native-code change. Run it by hand: cd apps/mobile && eas build:list --platform $platform --build-profile production --status finished --limit 1" >&2
+      return 2
+    fi
     if [[ -n "$match" ]]; then
       IFS='|' read -r number version _ date id <<<"$match"
       echo "✓ $platform  ${hash:0:7}  matches production build $number (v$version, $date): an update reaches it  $BUILDS_URL/$id"

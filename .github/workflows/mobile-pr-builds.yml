@@ -38,9 +38,9 @@ permissions:
   contents: read
   pull-requests: write
 
-concurrency:
-  group: mobile-pr-builds-${{ github.event.pull_request.number || github.ref }}${{ inputs.dry_run && '-dry-run' || '' }}${{ inputs.build_only && '-build-only' || '' }}
-  cancel-in-progress: false
+# No workflow-wide concurrency: every label added to a PR starts a run of this workflow (all of it skipped unless the
+# label is eas-build), and a shared group would let such a run cancel a queued build, and hold the label's removal
+# behind a build still running. Each build job queues on its own instead (below).
 
 jobs:
   # Right away, not after the builds, so the owner can label a later push while these still build (it waits its turn).
@@ -154,6 +154,10 @@ jobs:
   android:
     needs: check
     if: ${{ !inputs.dry_run && inputs.platform != 'ios' }}
+    # A later eas-build label waits for this PR's build still running; a newer waiting one replaces an older one.
+    concurrency:
+      group: mobile-pr-builds-android-${{ github.event.pull_request.number || github.ref }}${{ inputs.build_only && '-build-only' || '' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 150
     outputs:
@@ -227,6 +231,9 @@ jobs:
   ios:
     needs: check
     if: ${{ !inputs.dry_run && inputs.platform != 'android' }}
+    concurrency:
+      group: mobile-pr-builds-ios-${{ github.event.pull_request.number || github.ref }}${{ inputs.build_only && '-build-only' || '' }}
+      cancel-in-progress: false
     # GitHub's macOS image with its default Xcode, fastlane and CocoaPods. Its arm64 Macs are sometimes short (a job no
     # runner picks up fails with "not acquired"): re-run it, or point the MOBILE_IOS_RUNNER repository variable at
     # another macOS image. MOBILE_IOS_XCODE (for example 26.1) picks another Xcode installed on the image.

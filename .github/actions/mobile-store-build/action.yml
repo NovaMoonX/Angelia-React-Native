@@ -25,7 +25,7 @@ inputs:
       builds with the current number and takes none, so no store build number is used up
     default: 'true'
   notify-pr:
-    description: The pull request to tell when the cloud backup is refused or running low; empty tells the PR merged as this commit
+    description: The pull request to tell when the cloud backup is refused or running low; empty tells the PR merged as this commit on a push to main, else only the run's log
     default: ''
   github-token:
     description: A token that can comment on pull requests
@@ -110,6 +110,12 @@ runs:
           from_ipa=$([ -n "$plist" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist" 2>/dev/null || true)
           if [ -n "$from_ipa" ]; then number="$from_ipa"; fi
         fi
+        # Read back from EAS's counter when neither the log nor the .ipa said (a store build always takes one).
+        if [ -z "$number" ] && [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+          number=$(eas build:version:get --platform "$PLATFORM" --profile "$PROFILE" --json --non-interactive 2>/dev/null \
+            | node -e 'const s=require("fs").readFileSync(0,"utf8");try{const j=JSON.parse(s.slice(s.search(/[[{]/)));console.log(j.buildNumber||j.versionCode||"")}catch{console.log("")}' || true)
+          if [ -n "$number" ]; then echo "Build number $number read back from EAS's counter (the log didn't say)."; fi
+        fi
         # The runtime version the build embedded, which an over-the-air update has to match.
         embedded=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log" | grep -oE 'fingerprint from EXPO_UPDATES_FINGERPRINT_OVERRIDE: [0-9a-f]+' | tail -1 | grep -oE '[0-9a-f]+$' || true)
         if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
@@ -158,7 +164,7 @@ runs:
         fi
         body=$(printf '%s\n\n%s\n\nRun: %s\n\n---\n_Posted by the mobile build workflow (apps/mobile/scripts/expoBuildBudget.ts)_\n' "$head" "$NOTE" "$run_url")
         target="$PR_NUMBER"
-        if [ -z "$target" ]; then
+        if [ -z "$target" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
           # A release: tell the PR that was merged as this commit, where the owner reads about her merges.
           target=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty' 2>/dev/null || true)
         fi

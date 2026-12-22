@@ -724,7 +724,10 @@ jobs:
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
-          if [ -n "$ASC_API_KEY_ID" ] && [ -n "$ASC_API_ISSUER_ID" ] && [ -n "$ASC_API_KEY_P8" ]; then
+          if [ -z "$BUILD_NUMBER" ]; then
+            echo "::warning::The iOS build's number couldn't be read, so waiting a fixed 45 minutes for TestFlight processing instead of checking; the external group gets the newest build of $APP_VERSION."
+            sleep 2700
+          elif [ -n "$ASC_API_KEY_ID" ] && [ -n "$ASC_API_ISSUER_ID" ] && [ -n "$ASC_API_KEY_P8" ]; then
             npm run release:wait-testflight
           else
             echo "::warning::App Store Connect API secrets aren't set, so waiting a fixed 45 minutes for TestFlight processing instead of checking."
